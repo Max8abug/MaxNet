@@ -557,6 +557,53 @@ const GAME_DIAGNOSTIC_BOOTSTRAP = `<script>
 })();
 </script>`;
 
+const UNDERTALE_SYNC_BOOTSTRAP = `<script>
+/* ported-game-undertale-save-sync */
+(() => {
+  const install = () => {
+    const fs = window.FS || window.Module?.FS;
+    if (!fs || typeof fs.syncfs !== "function" || typeof fs.close !== "function") return false;
+    if (fs.__portedGameSaveSyncInstalled) return true;
+    const originalSync = fs.syncfs.bind(fs);
+    const originalClose = fs.close.bind(fs);
+    let syncQueue = Promise.resolve();
+    let debounce;
+    fs.syncfs = (populate, callback) => {
+      if (typeof populate === "function") { callback = populate; populate = false; }
+      syncQueue = syncQueue.catch(() => {}).then(() => new Promise(resolve => {
+        let finished = false;
+        const done = error => {
+          if (finished) return;
+          finished = true;
+          try {
+            if (error) console.error("Undertale save sync failed", error);
+            if (typeof callback === "function") callback(error);
+          } finally { resolve(); }
+        };
+        try { originalSync(populate, done); } catch (error) { done(error); }
+      }));
+    };
+    const scheduleSaveSync = () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => fs.syncfs(false, error => {
+        if (error) console.error("Undertale save sync failed", error);
+      }), 350);
+    };
+    fs.close = stream => {
+      const wasWrite = typeof stream?.flags === "number" && (stream.flags & 3) !== 0;
+      const result = originalClose(stream);
+      if (wasWrite) scheduleSaveSync();
+      return result;
+    };
+    Object.defineProperty(fs, "__portedGameSaveSyncInstalled", { value: true });
+    return true;
+  };
+  if (install()) return;
+  const timer = setInterval(() => { if (install()) clearInterval(timer); }, 50);
+  setTimeout(() => clearInterval(timer), 30000);
+})();
+</script>`;
+
 function instrumentGameHtml(html: string): string {
   let instrumented = html;
   if (html.includes('mergeFiles(getParts("game.unx"')) {
@@ -614,6 +661,11 @@ if (tickWorkerScript) {
     if (/<\/head>/i.test(instrumented)) {
       instrumented = instrumented.replace(/<\/head>/i, `${GAME_INDEXEDDB_BOOTSTRAP}</head>`);
     } else inject(GAME_INDEXEDDB_BOOTSTRAP);
+  }
+  if (html.includes('mergeFiles(getParts("game.unx"') && !instrumented.includes("ported-game-undertale-save-sync")) {
+    if (/<\/head>/i.test(instrumented)) {
+      instrumented = instrumented.replace(/<\/head>/i, `${UNDERTALE_SYNC_BOOTSTRAP}</head>`);
+    } else inject(UNDERTALE_SYNC_BOOTSTRAP);
   }
   return instrumented;
 }
