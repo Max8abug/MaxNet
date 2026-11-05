@@ -119,6 +119,7 @@ mergeFiles(getParts("game.unx", 1, 5)).then(async url => {
   const gameHtml = await response.text();
   assert.match(gameHtml, /source: "ported-game-diagnostics"/);
   assert.match(gameHtml, /ported-game-indexeddb-save-bridge/);
+  assert.doesNotMatch(gameHtml, /ported-game-undertale-save-sync/);
   assert.match(gameHtml, /createObjectStore/);
   const indexedDbBridge = gameHtml.match(/\/\* ported-game-indexeddb-save-bridge \*\/([\s\S]*?)<\/script>/);
   assert(indexedDbBridge, "IndexedDB bridge script is present");
@@ -136,6 +137,38 @@ mergeFiles(getParts("game.unx", 1, 5)).then(async url => {
   assert.match(undertaleHtml, /worker\?\.postMessage/);
   assert.match(undertaleHtml, /index\.crossOrigin = "anonymous"/);
   assert.match(undertaleHtml, /runner\.crossOrigin = "anonymous"/);
+  assert.match(undertaleHtml, /ported-game-undertale-save-sync/);
+  const undertaleSyncBridge = undertaleHtml.match(/\/\* ported-game-undertale-save-sync \*\/([\s\S]*?)<\/script>/);
+  assert(undertaleSyncBridge, "Undertale save sync bridge script is present");
+  assert.doesNotThrow(() => new Function(undertaleSyncBridge[1]), "Undertale save sync bridge script parses");
+  let syncActive = 0;
+  let maxConcurrentSyncs = 0;
+  let syncCalls = 0;
+  const mockFs = {
+    syncfs: (_populate: boolean, callback: (error?: Error) => void) => {
+      syncCalls += 1;
+      syncActive += 1;
+      maxConcurrentSyncs = Math.max(maxConcurrentSyncs, syncActive);
+      setTimeout(() => { syncActive -= 1; callback(); }, 5);
+    },
+    close: (stream: { flags: number }) => stream,
+  };
+  runInNewContext(undertaleSyncBridge[1], {
+    window: { FS: mockFs },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    Promise,
+    console,
+  });
+  mockFs.syncfs(false, () => {});
+  mockFs.syncfs(false, () => {});
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.equal(maxConcurrentSyncs, 1, "Undertale syncfs calls are serialized");
+  mockFs.close({ flags: 1 });
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.equal(syncCalls, 3, "closing a writable game file schedules a save sync");
   const fallbackStart = undertaleHtml.indexOf("const tickWorkerScript");
   const fallbackScript = undertaleHtml.slice(
     undertaleHtml.lastIndexOf("<script>", fallbackStart) + "<script>".length,
