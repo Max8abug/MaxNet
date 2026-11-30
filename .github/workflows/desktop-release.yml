@@ -22,12 +22,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with:
-          version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - name: Check and set release version
+        shell: bash
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
@@ -62,6 +61,7 @@ jobs:
       - name: Create release and upload installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           gh release create "v$RELEASE_VERSION" generated-artifacts/release/MaxNet-* --title "MaxNet Desktop v$RELEASE_VERSION" --notes "Unsigned installers for Linux, Windows, and macOS. Windows SmartScreen or macOS Gatekeeper may display a warning."
