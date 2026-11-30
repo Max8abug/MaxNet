@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, desktopCapturer, dialog, ipcMain, shell, systemPreferences } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
@@ -89,6 +89,29 @@ function openCompanion(url) {
     if (result.response !== 0) { callback(false); return; }
     if (process.platform === "darwin") { callback(await systemPreferences.askForMediaAccess("microphone")); return; }
     callback(true);
+  });
+  ses.setDisplayMediaRequestHandler(async (request, callback) => {
+    if (!isAppUrl(request.securityOrigin) || !request.userGesture || !request.videoRequested || request.audioRequested || !win || win.isDestroyed()) {
+      callback(null); return;
+    }
+    try {
+      const sources = await desktopCapturer.getSources({ types: ["screen"] });
+      if (!sources.length || !win || win.isDestroyed()) { callback(null); return; }
+      const cancelId = sources.length;
+      const result = await dialog.showMessageBox(win, {
+        type: "question",
+        title: "Choose a screen to share",
+        message: "Choose which display to share",
+        detail: "People in this voice channel can see everything shown on the selected display. Computer audio is not shared.",
+        buttons: [...sources.map((source, index) => `${index + 1}. ${source.name}`), "Cancel"],
+        defaultId: 0,
+        cancelId,
+      });
+      if (result.response < sources.length) callback({ video: sources[result.response] });
+      else callback(null);
+    } catch {
+      callback(null);
+    }
   });
   ses.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "mainFrame" || !isAppUrl(details.url)) { callback({ responseHeaders: details.responseHeaders }); return; }
