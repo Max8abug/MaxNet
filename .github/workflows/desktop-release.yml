@@ -31,8 +31,8 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           node -e 'const fs = require("node:fs"); const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")); const version = process.env.RELEASE_VERSION; if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version || "")) throw new Error("Enter a semantic version such as 0.1.0."); pkg.version = version; fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");'
-      - name: Check automatic companion connection
-        run: node --test connection.test.cjs launcher.test.cjs
+      - name: Check desktop connection and updates
+        run: node --test connection.test.cjs launcher.test.cjs updates.test.cjs
       - name: Install desktop dependencies
         run: pnpm install --ignore-workspace --frozen-lockfile
       - name: Install Electron runtime
@@ -44,7 +44,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MaxNet-${{ matrix.os }}
-          path: generated-artifacts/desktop/MaxNet-*
+          path: |
+            generated-artifacts/desktop/MaxNet-*
+            generated-artifacts/desktop/latest*.yml
           if-no-files-found: error
           retention-days: 14
 
@@ -66,4 +68,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          gh release create "v$RELEASE_VERSION" generated-artifacts/release/MaxNet-* --title "MaxNet Desktop v$RELEASE_VERSION" --notes "Unsigned installers for Linux, Windows, and macOS. Windows SmartScreen or macOS Gatekeeper may display a warning."
+          gh release create "v$RELEASE_VERSION" generated-artifacts/release/MaxNet-* generated-artifacts/release/latest*.yml --title "MaxNet Desktop v$RELEASE_VERSION" --notes "Unsigned installers for Linux, Windows, and macOS. Windows SmartScreen or macOS Gatekeeper may display a warning. macOS in-app updates remain unavailable until the app is signed."
