@@ -15,6 +15,7 @@ import {
 } from "./lib/ported-game-assets";
 import { GAME_PORT_DATA_ROOT } from "./lib/game-port-data";
 import { createCompanionApp } from "./companion/app";
+import { loopbackSiteOrigin } from "./companion/lib/site-connection";
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -50,6 +51,7 @@ if (isSelfHostedStatic) {
   app.get(/^\/companion$/, (_req, res) => res.redirect(308, "/companion/"));
   app.use("/companion", createCompanionApp(
     path.resolve(repoRoot, "artifacts/maxnet-desktop/dist/public"),
+    { siteOrigin: loopbackSiteOrigin(process.env.PORT) },
   ));
 }
 

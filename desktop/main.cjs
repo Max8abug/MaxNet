@@ -1,6 +1,6 @@
-const { app, BrowserWindow, Menu, desktopCapturer, dialog, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, desktopCapturer, dialog, net, shell, systemPreferences } = require("electron");
 const path = require("node:path");
-const { COMPANION_URL, isCompanionOrigin, isCompanionUrl, checkCompanion } = require("./connection.cjs");
+const { COMPANION_URL, isCompanionOrigin, isCompanionUrl, checkCompanion, connectionFailureReason } = require("./connection.cjs");
 
 let win;
 const serverUrl = COMPANION_URL;
@@ -13,14 +13,16 @@ async function connectCompanion() {
   try {
     for (;;) {
       try {
-        await checkCompanion();
+        // Use Chromium's network stack, like BrowserWindow, including system
+        // proxy configuration. Node's global fetch uses a separate stack.
+        await checkCompanion(net.fetch.bind(net));
         openCompanion();
         return;
-      } catch {
+      } catch (error) {
         const { response } = await dialog.showMessageBox({
           type: "error", title: "Can't reach MaxNet",
           message: "MaxNet's companion service could not be reached.",
-          detail: "Check your internet connection. The website owner may need to update or restart the self-hosted site. No server address is required.",
+          detail: `${connectionFailureReason(error)}\n\nCheck your internet connection or ask the website owner to check the companion service. No server address is required.`,
           buttons: ["Retry", "Quit"], defaultId: 0, cancelId: 1,
         });
         if (response === 1) { app.quit(); return; }
@@ -52,12 +54,12 @@ function openCompanion() {
     }
   });
   win.webContents.on("will-redirect", (event, target) => { if (!isAppUrl(target)) event.preventDefault(); });
-  win.webContents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => {
+  win.webContents.on("did-fail-load", (_event, code, description, _url, mainFrame) => {
     if (!mainFrame || code === -3) return;
     void dialog.showMessageBox(win, {
       type: "error", title: "Can't reach the companion",
       message: "MaxNet's companion service could not be reached.",
-      detail: "Check your connection or ask the website owner to check the self-hosted companion service.",
+      detail: `Page load error: ${description} (${code}).\n\nCheck your connection or ask the website owner to check the self-hosted companion service.`,
       buttons: ["Retry", "Quit"],
     }).then(({ response }) => response === 0 ? connectCompanion() : app.quit());
   });

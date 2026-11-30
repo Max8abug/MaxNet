@@ -43,6 +43,14 @@ and indexes, transactionally and idempotently, before listening. A bootstrap
 failure aborts startup instead of serving an apparently healthy broken app.
 The regular website routes and session middleware remain separate.
 
+The companion calls the existing website API through
+`http://127.0.0.1:$PORT/api/` inside the host. This is a server-only local
+connection: users still use HTTPS at `moonbat.ddns.net/companion/`, and no
+additional port is exposed. It avoids depending on the host reaching its own
+public hostname, DNS, TLS route or router hairpin configuration. Trusted local
+forwarding preserves the original client IP and HTTPS session-cookie behavior.
+Remote/browser requests cannot choose a different bridge destination.
+
 Website authentication and features still use the website's existing APIs.
 App-only room/voice data uses `companion_*` tables in the site's PostgreSQL
 database. No website tables or existing records are deleted or replaced.
@@ -82,7 +90,7 @@ pnpm --filter @workspace/api-server run typecheck
 pnpm --filter @workspace/maxnet-desktop run typecheck
 pnpm --filter @workspace/api-server run build
 PORT=5000 BASE_PATH=/companion/ pnpm --filter @workspace/maxnet-desktop run build
-node --test desktop/connection.test.cjs selfhost/tests/update.test.mjs
+node --test desktop/connection.test.cjs desktop/launcher.test.cjs selfhost/tests/update.test.mjs
 cd artifacts/api-server
 node tests/run-companion-tests.mjs
 ```

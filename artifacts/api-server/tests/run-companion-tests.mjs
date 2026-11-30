@@ -23,6 +23,7 @@ try {
     stdin: {
       contents: `export { createCompanionApp } from "./src/companion/app";
 export { companionSchema, ensureCompanionSchema } from "./src/companion/schema";
+export { loopbackSiteOrigin, useLocalSite, siteConnection } from "./src/companion/lib/site-connection";
 export { saveSiteCookie, clearSiteCookie, siteCookie } from "./src/companion/lib/maxnet";`,
       resolveDir: process.cwd(), loader: "ts",
     },
@@ -34,18 +35,23 @@ export { saveSiteCookie, clearSiteCookie, siteCookie } from "./src/companion/lib
         build.onResolve({ filter: /^@workspace\/db$/ }, () => ({ path: "db", namespace: "test" }));
         build.onLoad({ filter: /.*/, namespace: "test" }, () => ({
           contents: `const client = {query: async () => ({rows: []}), release() {}};
-export const pool = {query: async () => { throw Error("Unexpected database access"); }, connect: async () => client};`,
+export const pool = {query: async (sql) => {
+  if (sql.startsWith("INSERT INTO companion_profiles")) return {rows: []};
+  throw Error("Unexpected database access");
+}, connect: async () => client};`,
         }));
       },
     }],
   });
   // Production logging avoids background transport workers in this test.
   process.env.NODE_ENV = "production";
-  const { createCompanionApp, companionSchema, ensureCompanionSchema, saveSiteCookie, clearSiteCookie } =
+  const { createCompanionApp, companionSchema, ensureCompanionSchema, saveSiteCookie, clearSiteCookie,
+    loopbackSiteOrigin, useLocalSite, siteConnection } =
     await import(pathToFileURL(outfile).href);
   const html = "<!doctype html><title>Companion fixture</title>";
   await writeFile(path.join(directory, "index.html"), html);
   const app = express();
+  app.set("trust proxy", 1);
   app.get(/^\/companion$/, (_req, res) => res.redirect(308, "/companion/"));
   app.use("/companion", createCompanionApp(directory));
   app.get("/api/healthz", (_req, res) => res.json({ website: true }));
@@ -98,6 +104,60 @@ export const pool = {query: async () => { throw Error("Unexpected database acces
   assert.equal(cookies[0][2].httpOnly, true);
   assert.equal(cookies[0][2].secure, true);
   assert.equal(cookies[1][1].path, "/companion");
+  // Reproduce the co-hosted case without public DNS, TLS or router loopback.
+  // These fixture routes mimic the website's existing session API.
+  const fixtureIps = [];
+  app.get("/api/news", (_req, res) => res.json([]));
+  app.get("/api/users", (_req, res) => res.json([]));
+  app.get("/api/chat", (_req, res) => res.json([]));
+  app.get("/api/auth/me", (req, res) => {
+    res.json({ user: req.headers.cookie?.includes("sid=fixture-session")
+      ? { id: 1001, username: "fixture-user" } : null });
+  });
+  app.post("/api/auth/login", express.json(), (req, res) => {
+    assert.equal(req.secure, true, "preserve HTTPS secure-session handling over the internal hop");
+    assert.equal(req.hostname, "moonbat.ddns.net");
+    assert.equal(req.body.username, "fixture-user");
+    fixtureIps.push(req.ip);
+    res.cookie("sid", "fixture-session", { httpOnly: true, secure: true });
+    res.json({ ok: true });
+  });
+  app.use("/cohost", createCompanionApp(directory, { siteOrigin: base }));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (url, options) => {
+    if (String(url).startsWith("https://moonbat.ddns.net")) {
+      throw new Error("The public site hostname cannot be reached from this host");
+    }
+    return originalFetch(url, options);
+  };
+  try {
+    const state = await (await request("/cohost/api/desktop/state")).json();
+    assert.equal(state.connected, true);
+    assert.equal(state.siteUrl, "https://moonbat.ddns.net");
+    for (const ip of ["198.51.100.11", "198.51.100.22"]) {
+      const login = await request("/cohost/api/desktop/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": `spoofed, ${ip}` },
+        body: JSON.stringify({ action: "login", username: "fixture-user", password: "fixture-password" }),
+      });
+      assert.equal(login.status, 200);
+      assert.match(login.headers.get("set-cookie"), /maxnet_companion=/);
+      assert.match(login.headers.get("set-cookie"), /Path=\/companion;/);
+    }
+    assert.deepEqual(fixtureIps, ["198.51.100.11", "198.51.100.22"]);
+    assert.equal(siteConnection(), undefined, "request connection context must not leak");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(loopbackSiteOrigin("3000"), "http://127.0.0.1:3000");
+  for (const port of [undefined, "", "0", "65536", "3000/evil", "http://evil"]) {
+    assert.throws(() => loopbackSiteOrigin(port));
+  }
+  for (const origin of ["https://evil.example", "http://localhost:3000", "http://127.0.0.1:3000/companion/",
+    "http://user:pass@127.0.0.1:3000", "http://127.0.0.1:3000/?destination=evil"]) {
+    assert.throws(() => useLocalSite(origin));
+  }
+  console.log("PASS: self-hosted state and sign-in work with public hostname unavailable; secure cookies and client IPs preserved");
   await ensureCompanionSchema();
   console.log("PASS: companion routing, API isolation, auth gates, cookies and missing assets");
   // Bootstrap twice alongside a sentinel website table in a disposable cluster.

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import type { Request, Response } from "express";
+import { siteConnection } from "./site-connection";
 
 export const SITE_URL = "https://moonbat.ddns.net";
 const COOKIE_NAME = "maxnet_companion";
@@ -64,10 +65,23 @@ export async function siteFetch(path: string, cookie = "", method = "GET", paylo
     throw new HttpError(400, "Invalid site API path.");
   }
   let response: globalThis.Response;
+  const local = siteConnection();
   try {
-    response = await fetch(`${SITE_URL}/api${path}`, {
+    response = await fetch(`${local?.origin ?? SITE_URL}/api${path}`, {
       method,
-      headers: { Accept: "application/json", ...(cookie ? { Cookie: cookie } : {}), ...(payload !== undefined ? { "Content-Type": "application/json" } : {}) },
+      headers: {
+        Accept: "application/json",
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(payload !== undefined ? { "Content-Type": "application/json" } : {}),
+        // This is a loopback-only, server-created proxy hop to the website's
+        // existing auth/session middleware. Preserve secure-cookie handling
+        // and IP-ban/account-audit behavior without trusting client headers.
+        ...(local ? {
+          "X-Forwarded-Host": new URL(SITE_URL).host,
+          "X-Forwarded-Proto": "https",
+          ...(local.clientIp ? { "X-Forwarded-For": local.clientIp } : {}),
+        } : {}),
+      },
       ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
       redirect: "error",
       signal: AbortSignal.timeout(18000),
