@@ -1,0 +1,63 @@
+{
+  "name": "maxnet-companion",
+  "productName": "MaxNet",
+  "desktopName": "MaxNet",
+  "version": "0.1.0",
+  "description": "MaxNet desktop companion for Linux, Windows and macOS",
+  "author": "MaxNet",
+  "homepage": "https://github.com/Max8abug/MaxNet",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "package": "electron-builder --publish never",
+    "package:dir": "electron-builder --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "net.moonbat.maxnet",
+    "productName": "MaxNet",
+    "directories": {
+      "output": "../generated-artifacts/desktop"
+    },
+    "files": [
+      "main.cjs",
+      "setup-preload.cjs",
+      "setup.html",
+      "setup.js",
+      "setup.css",
+      "icon.svg",
+      "package.json"
+    ],
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Network",
+      "synopsis": "Your MaxNet community on your desktop"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.social-networking",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "MaxNet uses your microphone only when you join an app-room voice channel."
+      }
+    },
+    "artifactName": "MaxNet-${version}-${os}-${arch}.${ext}"
+  }
+}

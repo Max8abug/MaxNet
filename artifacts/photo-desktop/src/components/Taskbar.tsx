@@ -21,11 +21,13 @@ import { useServerNow } from '../lib/server-clock';
 import { fetchDueReminders } from '../lib/planner-api';
 import type { ArchivableFeatureId } from '@workspace/feature-registry';
 import { WindowOverview } from './WindowOverview';
+import { DesktopDownloadDialog } from './DesktopDownloadDialog';
 
 export function Taskbar({ page }: { page: string }) {
   const { addWindow, isStringMode, setStringMode, resetState, windows, toggleWindowState, bringToFront } = useDesktopStore();
   const [startOpen, setStartOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [desktopDownloadOpen, setDesktopDownloadOpen] = useState(false);
   useEffect(() => {
     const openLogin = () => setLoginOpen(true);
     window.addEventListener("maxnet:open-login", openLogin);
@@ -359,6 +361,7 @@ export function Taskbar({ page }: { page: string }) {
   if (user?.isAdmin) settingsItems.push({ label: "★ Theme Lab", protected: true, act: () => open({ type: 'themelab', title: 'Theme Lab', width: 780, height: 640 }) });
   if (user?.isAdmin) settingsItems.push({ label: "★ Site Backup / Restore", protected: true, act: () => open({ type: 'sitebackup', title: 'Site Backup', width: 480, height: 420 }) });
   if (user?.isAdmin) settingsItems.push({ label: "★ Diagnostics", protected: true, act: () => open({ type: 'diagnostics', title: 'Server Diagnostics', width: 640, height: 460 }) });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Download MaxNet Desktop", protected: true, act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } });
 
   const archivedFeatures = new Set(siteSettings.archivedFeatures || []);
   const categoryMenus: { label: string; items: StartMenuItem[] }[] = [
@@ -661,6 +664,7 @@ export function Taskbar({ page }: { page: string }) {
         {formatLocalTime(serverNow)}
       </div>
 
+      {user?.isAdmin && desktopDownloadOpen && <DesktopDownloadDialog onClose={() => setDesktopDownloadOpen(false)} />}
       {loginOpen && <LoginDialog onClose={() => setLoginOpen(false)} />}
       <Toaster onClick={(toast) => toast.kind === "planner" ? openPlanner() : openDms()} />
       {overviewOpen && <WindowOverview page={page} onClose={() => setOverviewOpen(false)} />}

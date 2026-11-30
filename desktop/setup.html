@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'" />
+  <title>Connect MaxNet</title>
+  <link rel="stylesheet" href="setup.css" />
+</head>
+<body>
+  <main>
+    <img src="icon.svg" alt="" width="64" height="64" />
+    <p class="eyebrow">YOUR COMMUNITY, ON YOUR DESKTOP</p>
+    <h1>Make yourself<br />at home.</h1>
+    <p>Connect this app to your MaxNet companion service. Your existing MaxNet account, global chat, and site features will be waiting.</p>
+    <form id="connect">
+      <label for="address">Companion service address</label>
+      <input id="address" type="url" required placeholder="https://your-companion-address/" autocomplete="url" />
+      <p class="hint">Use the address where the companion service is running, not moonbat.ddns.net.</p>
+      <button type="submit" id="submit">Connect to MaxNet</button>
+      <p role="alert" id="error"></p>
+    </form>
+    <footer>MaxNet Desktop · Linux / Windows / macOS</footer>
+  </main>
+  <script src="setup.js"></script>
+</body>
+</html>
