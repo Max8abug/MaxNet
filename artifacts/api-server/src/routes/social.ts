@@ -15,6 +15,7 @@ import {
 import { asc, desc, sql, eq, inArray, and, lt } from "drizzle-orm";
 import { requireAuth, requireAdmin, isAdminUsername } from "../lib/auth";
 import { getUserPermissions } from "./ranks";
+import { getModerationCapabilities } from "../lib/moderation-access";
 import { sendPushToUser } from "../lib/push";
 import { flagDevicesForUsername } from "../lib/device-tracking";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
@@ -62,6 +63,12 @@ export async function audit(area: string, action: string, actor: string, target 
 }
 
 const router: IRouter = Router();
+
+router.get("/moderation/capabilities", requireAuth, async (req, res) => {
+  const isAdmin = !!req.session.isAdmin;
+  const permissions = isAdmin ? [] : await getUserPermissions(req.session.username);
+  res.json(getModerationCapabilities({ authenticated: true, isAdmin, permissions }));
+});
 
 function validImageData(s: unknown, max = 2_000_000): s is string {
   return typeof s === "string" && s.startsWith("data:image/") && s.length <= max;

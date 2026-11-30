@@ -220,12 +220,15 @@ const readPaths = [
   /^\/social\/feed(?:\?[^#]*)?$/, /^\/social\/posts\/\d+\/comments$/, /^\/social\/profile\/[^/?#]+$/,
   /^\/forum\/threads$/, /^\/forum\/threads\/\d+$/, /^\/youtube\/sync$/,
   /^\/drawings$/, /^\/users\/[^/?#]+$/, /^\/news\/\d+\/comments$/,
+  /^\/moderation\/capabilities$/, /^\/bans$/, /^\/chat-mutes$/, /^\/dms\/moderation\/reports$/, /^\/audit$/,
 ];
 const writePaths: Record<string, RegExp[]> = {
   POST: [/^\/social\/posts$/, /^\/social\/posts\/\d+\/(?:like|comments)$/, /^\/forum\/threads$/,
-    /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news\/\d+\/comments$/],
-  PATCH: [/^\/auth\/profile$/],
-  DELETE: [/^\/youtube\/queue\/[A-Za-z0-9-]+$/],
+    /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news\/\d+\/comments$/,
+    /^\/bans$/, /^\/chat-mutes$/],
+  PATCH: [/^\/auth\/profile$/, /^\/dms\/moderation\/reports\/\d+$/],
+  DELETE: [/^\/youtube\/queue\/[A-Za-z0-9-]+$/, /^\/chat\/\d+$/, /^\/bans\/[^/?#]+$/, /^\/chat-mutes\/[^/?#]+$/,
+    /^\/dms\/moderation\/messages\/\d+$/],
 };
 
 router.get("/desktop/site", async (req, res): Promise<void> => {
