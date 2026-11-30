@@ -1200,6 +1200,50 @@ def read_previous_manifest() -> dict:
         return {}
 
 
+def game_is_installed_from_manifest(
+    game: dict,
+    previous: dict,
+    asset_root: Path | None = None,
+) -> bool:
+    """Validate a complete local install without depending on its source repository."""
+    recorded = previous.get("games", {}).get(game["id"], {})
+    if recorded.get("installed") is not True or recorded.get("commit") != game["commit"]:
+        return False
+
+    root = asset_root or ASSET_ROOT
+    game_root = root / game["id"]
+    if not game_root.is_dir() or game_root.is_symlink():
+        return False
+
+    entries = list(game_root.rglob("*"))
+    if any(path.is_symlink() for path in entries):
+        return False
+    entry = urllib.parse.urlsplit(game.get("entry", "index.html")).path
+    entry_path = PurePosixPath(entry)
+    if entry_path.is_absolute() or ".." in entry_path.parts:
+        return False
+    if not game_root.joinpath(*entry_path.parts).is_file():
+        return False
+    installed_files = [path for path in entries if path.is_file()]
+    actual_bytes = sum(path.stat().st_size for path in installed_files)
+
+    if game.get("build_vite_site"):
+        return (
+            bool(installed_files)
+            and recorded.get("entry") == game.get("entry", "index.html")
+            and recorded.get("files") == len(installed_files)
+            and recorded.get("bytes") == actual_bytes
+            and (game_root / "index.html").is_file()
+        )
+
+    return (
+        recorded.get("files") == expected_local_files(game)
+        and recorded.get("bytes") == expected_local_bytes(game)
+        and len(installed_files) == expected_local_files(game)
+        and actual_bytes == expected_local_bytes(game)
+    )
+
+
 def game_is_installed(game: dict, files: list[dict], previous: dict) -> bool:
     recorded = previous.get("games", {}).get(game["id"], {})
     if game.get("build_vite_site"):
@@ -1397,14 +1441,30 @@ def main() -> int:
         prepared = []
         total_bytes = 0
         previous = read_previous_manifest()
-        for game in GAMES:
-            files = source_tree(game)
-            game["_files"] = files
+        for definition in GAMES:
+            game = dict(definition)
             game_bytes = game["expected_bytes"] + (
                 RUFFLE_BYTES if game.get("ruffle") else 0
             )
             total_bytes += game_bytes
             prepared.append(game)
+            if not args.force and game_is_installed_from_manifest(game, previous):
+                game["_already_installed"] = True
+                print(f"{game['id']}: verified local install; source fetch skipped")
+                continue
+
+            try:
+                files = source_tree(game)
+            except Exception as error:
+                raise RuntimeError(
+                    f"{game['id']}: could not read pinned source "
+                    f"https://github.com/{game['repo']} at {game['commit']}. "
+                    "No complete matching local installation was verified. "
+                    "Restore the installed asset backup or check source access; "
+                    "do not delete existing assets. "
+                    f"Details: {error}"
+                ) from error
+            game["_files"] = files
             print(
                 f"{game['id']}: {len(files)} files, {game_bytes:,} bytes "
                 f"from {game['repo']}@{game['commit'][:12]}"
@@ -1422,6 +1482,8 @@ def main() -> int:
             return 0
 
         for game in prepared:
+            if game.get("_already_installed"):
+                continue
             files = game["_files"]
             if not args.force and game_is_installed(game, files, previous):
                 print(f"{game['id']}: already installed; skipping")
