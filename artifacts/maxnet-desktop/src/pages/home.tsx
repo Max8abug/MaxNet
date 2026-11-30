@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useGetDesktopState, getGetDesktopStateQueryKey, useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
-import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Settings2, LogIn, AlertTriangle, RotateCw } from "lucide-react";
+import { useGetDesktopState, getGetDesktopStateQueryKey, useGetSiteContent, getGetSiteContentQueryKey, useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
+import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Settings2, LogIn, AlertTriangle, RotateCw, ShieldCheck } from "lucide-react";
 import { useVoice } from "@/lib/use-voice";
 import { AnalogClock } from "@/components/clock";
 import { ConversationPicker } from "@/components/conversation-picker";
@@ -17,6 +17,7 @@ import { ForumsPane } from "@/components/panes/forums-pane";
 import { DrawingPane } from "@/components/panes/drawing-pane";
 import { UsersPane } from "@/components/panes/users-pane";
 import { SettingsPane } from "@/components/panes/settings-pane";
+import { ModerationPane, type ModerationCapabilities } from "@/components/panes/moderation-pane";
 import { errMsg, type PaneId, type View } from "@/lib/maxnet";
 import { cn } from "@/lib/utils";
 
@@ -39,17 +40,30 @@ export default function Home() {
   const health = useHealthCheck({ query: { queryKey: getHealthCheckQueryKey(), refetchInterval: 30000 } });
   const state = st.data;
   const user = state?.user ?? null;
+  const capabilityPath = "/moderation/capabilities";
+  const capabilityQuery = useGetSiteContent({ path: capabilityPath }, {
+    query: { queryKey: getGetSiteContentQueryKey({ path: capabilityPath }), enabled: !!user, refetchInterval: 30_000 },
+  });
+  const capabilities = capabilityQuery.isError ? undefined : capabilityQuery.data as ModerationCapabilities | undefined;
   const lastUser = useRef<string | null>(null);
   useEffect(() => {
     if (lastUser.current !== null && lastUser.current !== user?.username) setView({ kind: "chat", source: "global" });
     lastUser.current = user?.username ?? null;
   }, [user?.username]);
+  useEffect(() => {
+    if (view.kind === "pane" && view.pane === "moderation" && !capabilityQuery.isLoading && (!user || !capabilities?.canOpen)) {
+      setView({ kind: "chat", source: "global" });
+    }
+  }, [view, capabilityQuery.isLoading, capabilities?.canOpen, user?.username]);
   const voice = useVoice(user?.username);
   const login = () => setLoginOpen(true);
 
   const online = !!state?.connected && !st.isError;
   const status = st.isLoading ? "connecting" : !health.isError && online ? "online" : "offline";
   const unreadN = (state?.notifications ?? []).filter((n) => !n.read).length;
+  const navItems = capabilities?.canOpen
+    ? [...TOP, { id: "moderation" as const, label: "Staff tools", icon: ShieldCheck, tint: "bg-[hsl(263_52%_32%)] text-[#f5efff]" }]
+    : TOP;
 
   const main = view.kind === "chat" ? <ChatView key={view.source + ("target" in view ? view.target : "")} view={view} state={state} setView={setView} onLogin={login} voice={voice} />
     : view.pane === "news" ? <NewsPane state={state} loading={st.isLoading} />
@@ -58,6 +72,7 @@ export default function Home() {
     : view.pane === "forums" ? <ForumsPane state={state} onLogin={login} />
     : view.pane === "drawing" ? <DrawingPane state={state} onLogin={login} />
     : view.pane === "users" ? <UsersPane state={state} loading={st.isLoading} setView={setView} onLogin={login} />
+    : view.pane === "moderation" ? <ModerationPane state={state} capabilities={capabilities} capabilitiesLoading={capabilityQuery.isLoading} capabilitiesError={capabilityQuery.error} retryCapabilities={() => capabilityQuery.refetch()} />
     : <SettingsPane state={state} onLogin={login} />;
 
   return (
@@ -69,7 +84,7 @@ export default function Home() {
 
       {/* seven feature icons */}
       <nav className="sticker flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-card p-2 lg:justify-between lg:px-3" data-testid="nav-features">
-        {TOP.map((t) => {
+        {navItems.map((t) => {
           const active = view.kind === "pane" && view.pane === t.id; const Icon = t.icon;
           return (
             <button key={t.id} onClick={() => setView({ kind: "pane", pane: t.id })} data-testid={"button-pane-" + t.id}

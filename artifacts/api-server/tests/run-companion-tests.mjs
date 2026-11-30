@@ -110,6 +110,9 @@ export const pool = {query: async (sql) => {
   app.get("/api/news", (_req, res) => res.json([]));
   app.get("/api/users", (_req, res) => res.json([]));
   app.get("/api/chat", (_req, res) => res.json([]));
+  app.get("/api/moderation/capabilities", (_req, res) => res.json({ canOpen: false }));
+  app.get("/api/bans", (_req, res) => res.status(403).json({ error: "Admin only" }));
+  app.post("/api/bans", express.json(), (_req, res) => res.status(403).json({ error: "Need ban permission" }));
   app.get("/api/auth/me", (req, res) => {
     res.json({ user: req.headers.cookie?.includes("sid=fixture-session")
       ? { id: 1001, username: "fixture-user" } : null });
@@ -124,6 +127,7 @@ export const pool = {query: async (sql) => {
   });
   app.use("/cohost", createCompanionApp(directory, { siteOrigin: base }));
   const originalFetch = globalThis.fetch;
+  let companionCookie = "";
   globalThis.fetch = (url, options) => {
     if (String(url).startsWith("https://moonbat.ddns.net")) {
       throw new Error("The public site hostname cannot be reached from this host");
@@ -141,10 +145,32 @@ export const pool = {query: async (sql) => {
         body: JSON.stringify({ action: "login", username: "fixture-user", password: "fixture-password" }),
       });
       assert.equal(login.status, 200);
-      assert.match(login.headers.get("set-cookie"), /maxnet_companion=/);
+      const setCookie = login.headers.get("set-cookie") || "";
+      assert.match(setCookie, /maxnet_companion=/);
       assert.match(login.headers.get("set-cookie"), /Path=\/companion;/);
+      companionCookie = setCookie.split(";")[0] || "";
     }
     assert.deepEqual(fixtureIps, ["198.51.100.11", "198.51.100.22"]);
+    const bridgeHeaders = { Cookie: companionCookie };
+    res = await request(`/cohost/api/desktop/site?path=${encodeURIComponent("/moderation/capabilities")}`, { headers: bridgeHeaders });
+    assert.equal(res.status, 200, "the scoped capability endpoint is exposed through the companion bridge");
+    assert.deepEqual(await res.json(), { canOpen: false });
+    res = await request(`/cohost/api/desktop/site?path=${encodeURIComponent("/bans")}`, { headers: bridgeHeaders });
+    assert.equal(res.status, 403, "the upstream admin-only ban list stays protected");
+    res = await request(`/cohost/api/desktop/site?path=${encodeURIComponent("/ip-bans")}`, { headers: bridgeHeaders });
+    assert.equal(res.status, 400, "unlisted admin endpoints cannot be proxied");
+    res = await request("/cohost/api/desktop/site", {
+      method: "POST",
+      headers: { ...bridgeHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ path: "/bans", method: "POST", payload: { username: "member" } }),
+    });
+    assert.equal(res.status, 403, "the companion cannot bypass the website's ban permission check");
+    res = await request("/cohost/api/desktop/site", {
+      method: "POST",
+      headers: { ...bridgeHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ path: "/ip-bans", method: "POST", payload: { ip: "192.0.2.20" } }),
+    });
+    assert.equal(res.status, 400, "unlisted moderation writes are rejected by the bridge");
     assert.equal(siteConnection(), undefined, "request connection context must not leak");
   } finally {
     globalThis.fetch = originalFetch;
