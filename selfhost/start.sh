@@ -30,6 +30,11 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && source "$NVM_DIR/nvm.sh"
 
 # ---- PostgreSQL ----
+if [ ! -f "$REPO_DIR/artifacts/maxnet-desktop/dist/public/index.html" ]; then
+  echo "ERROR: Desktop companion build not found. Run selfhost/rebuild.sh first."
+  exit 1
+fi
+
 echo "[$(ts)] [postgres] Ensuring PostgreSQL is running..."
 if command -v systemctl &>/dev/null; then
   if ! sudo systemctl is-active --quiet postgresql 2>/dev/null; then
@@ -79,6 +84,7 @@ sleep 1
 if curl -sf "http://localhost:${PORT:-3000}/api/healthz" >/dev/null 2>&1; then
   echo "[$(ts)]"
   echo "[$(ts)] ✓ Portfolio98 is running at http://localhost:${PORT:-3000}"
+  echo "[$(ts)]   Desktop companion: /companion/"
 else
   echo "[$(ts)]"
   echo "[$(ts)] ⚠ Server started but health check hasn't responded yet."

@@ -31,6 +31,8 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
           node -e 'const fs = require("node:fs"); const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")); const version = process.env.RELEASE_VERSION; if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version || "")) throw new Error("Enter a semantic version such as 0.1.0."); pkg.version = version; fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");'
+      - name: Check automatic companion connection
+        run: node --test connection.test.cjs
       - name: Install desktop dependencies
         run: pnpm install --ignore-workspace --frozen-lockfile
       - name: Install Electron runtime

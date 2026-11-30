@@ -1,0 +1,118 @@
+// No configured database or external website calls. SQL is exercised separately
+// against a new private PostgreSQL cluster, never DATABASE_URL.
+import { build } from "esbuild";
+import express from "express";
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+
+const directory = await mkdtemp(path.join(tmpdir(), "maxnet-companion-"));
+let server;
+let postgresStarted = false;
+const command = (name, args, input) => {
+  const r = spawnSync(name, args, { encoding: "utf8", input });
+  assert.equal(r.status, 0, `${name}: ${r.stderr || r.stdout}`);
+  return r.stdout;
+};
+try {
+  const outfile = path.join(directory, "companion.mjs");
+  await build({
+    stdin: {
+      contents: `export { createCompanionApp } from "./src/companion/app";
+export { companionSchema, ensureCompanionSchema } from "./src/companion/schema";
+export { saveSiteCookie, clearSiteCookie, siteCookie } from "./src/companion/lib/maxnet";`,
+      resolveDir: process.cwd(), loader: "ts",
+    },
+    outfile, bundle: true, platform: "node", format: "esm",
+    banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+    plugins: [{
+      name: "isolated-companion-dependencies",
+      setup(build) {
+        build.onResolve({ filter: /^@workspace\/db$/ }, () => ({ path: "db", namespace: "test" }));
+        build.onLoad({ filter: /.*/, namespace: "test" }, () => ({
+          contents: `const client = {query: async () => ({rows: []}), release() {}};
+export const pool = {query: async () => { throw Error("Unexpected database access"); }, connect: async () => client};`,
+        }));
+      },
+    }],
+  });
+  // Production logging avoids background transport workers in this test.
+  process.env.NODE_ENV = "production";
+  const { createCompanionApp, companionSchema, ensureCompanionSchema, saveSiteCookie, clearSiteCookie } =
+    await import(pathToFileURL(outfile).href);
+  const html = "<!doctype html><title>Companion fixture</title>";
+  await writeFile(path.join(directory, "index.html"), html);
+  const app = express();
+  app.get(/^\/companion$/, (_req, res) => res.redirect(308, "/companion/"));
+  app.use("/companion", createCompanionApp(directory));
+  app.get("/api/healthz", (_req, res) => res.json({ website: true }));
+  app.get("/", (_req, res) => res.send("Original website"));
+  server = await new Promise(resolve => {
+    const s = app.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const request = (p, options) => fetch(`${base}${p}`, options);
+  let res = await request("/companion", { redirect: "manual" });
+  assert.equal(res.status, 308);
+  assert.equal(res.headers.get("location"), "/companion/");
+  assert.equal(await (await request("/companion/")).text(), html);
+  res = await request("/companion/api/healthz");
+  assert.deepEqual(await res.json(), { status: "ok" });
+  assert.equal(res.headers.get("x-maxnet-service"), "companion");
+  assert.deepEqual(await (await request("/api/healthz")).json(), { website: true });
+  assert.equal(await (await request("/")).text(), "Original website");
+  res = await request("/companion/api/unknown");
+  assert.equal(res.status, 404);
+  assert.match(res.headers.get("content-type"), /json/);
+  assert.equal((await request("/companion/assets/missing.js")).status, 404);
+  res = await request("/companion/api/desktop/action", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "createRoom", name: "unauthorized" }),
+  });
+  assert.equal(res.status, 401);
+  res = await request("/companion/api/desktop/action", {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+    body: JSON.stringify({ action: "logout" }),
+  });
+  assert.equal(res.status, 403);
+  res = await request("/companion/api/desktop/action", { method: "POST", body: "not json" });
+  assert.equal(res.status, 415);
+  res = await request("/companion/api/desktop/action", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: '{"action":"logout"}',
+  });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("set-cookie"), /Path=\/companion;/);
+  const cookies = [];
+  const fakeResponse = {
+    cookie: (...args) => cookies.push(args),
+    clearCookie: (...args) => cookies.push(args),
+  };
+  // Test a generated disposable secret, not the configured host/session key.
+  process.env.SESSION_SECRET = "disposable-companion-test-secret";
+  saveSiteCookie({ secure: true, headers: {} }, fakeResponse, "test=value");
+  clearSiteCookie(fakeResponse);
+  assert.equal(cookies[0][2].path, "/companion");
+  assert.equal(cookies[0][2].httpOnly, true);
+  assert.equal(cookies[0][2].secure, true);
+  assert.equal(cookies[1][1].path, "/companion");
+  await ensureCompanionSchema();
+  console.log("PASS: companion routing, API isolation, auth gates, cookies and missing assets");
+  // Bootstrap twice alongside a sentinel website table in a disposable cluster.
+  const pgData = path.join(directory, "postgres");
+  command("initdb", ["-D", pgData, "-A", "trust", "-U", "companion_test", "--no-locale"]);
+  command("pg_ctl", ["-D", pgData, "-l", path.join(directory, "postgres.log"),
+    "-o", `-F -h '' -k ${directory} -p 55487`, "-w", "start"]);
+  postgresStarted = true;
+  const psql = ["-h", directory, "-p", "55487", "-U", "companion_test", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"];
+  command("psql", psql, `CREATE TABLE website_sentinel (value text); INSERT INTO website_sentinel VALUES ('preserved');\nBEGIN;\n${companionSchema}\nCOMMIT;\nBEGIN;\n${companionSchema}\nCOMMIT;`);
+  const rows = command("psql", psql, "SELECT value FROM website_sentinel; SELECT count(*) FROM pg_tables WHERE tablename LIKE 'companion_%';");
+  assert.equal(rows.trim(), "preserved\n10");
+  console.log("PASS: real PostgreSQL bootstrap is idempotent and preserves unrelated website data");
+} finally {
+  if (server) await new Promise(resolve => server.close(resolve));
+  if (postgresStarted) command("pg_ctl", ["-D", path.join(directory, "postgres"), "-m", "immediate", "-w", "stop"]);
+  await rm(directory, { recursive: true, force: true });
+}

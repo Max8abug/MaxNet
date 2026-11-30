@@ -2,7 +2,7 @@
   "name": "maxnet-companion",
   "productName": "MaxNet",
   "desktopName": "MaxNet",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MaxNet desktop companion for Linux, Windows and macOS",
   "author": "MaxNet",
   "homepage": "https://github.com/Max8abug/MaxNet",
@@ -26,10 +26,7 @@
     },
     "files": [
       "main.cjs",
-      "setup-preload.cjs",
-      "setup.html",
-      "setup.js",
-      "setup.css",
+      "connection.cjs",
       "icon.svg",
       "package.json"
     ],

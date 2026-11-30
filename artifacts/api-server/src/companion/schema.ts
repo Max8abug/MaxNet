@@ -1,0 +1,72 @@
+import { pool } from "@workspace/db";
+
+// Additive and transactional: never push/drop/replace the website schema.
+// Keep aligned with lib/db/src/schema/companion.ts.
+export const companionSchema = `
+CREATE TABLE IF NOT EXISTS companion_profiles (
+  user_id integer PRIMARY KEY, username text NOT NULL UNIQUE,
+  last_seen timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS companion_rooms (
+  id text PRIMARY KEY, name text NOT NULL, description text NOT NULL DEFAULT '',
+  owner_id integer NOT NULL, owner text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS companion_channels (
+  id text PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
+  name text NOT NULL, kind text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS companion_members (
+  room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
+  user_id integer NOT NULL, username text NOT NULL,
+  joined_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (room_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS companion_messages (
+  id serial PRIMARY KEY, channel_id text NOT NULL REFERENCES companion_channels(id) ON DELETE CASCADE,
+  author_id integer NOT NULL, author text NOT NULL, body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS companion_message_channel_time ON companion_messages(channel_id,id);
+CREATE TABLE IF NOT EXISTS companion_invites (
+  code text PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
+  recipient text, created_by integer NOT NULL, expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS companion_notifications (
+  id text NOT NULL, user_id integer NOT NULL, kind text NOT NULL, title text NOT NULL,
+  body text NOT NULL, source text NOT NULL, target text NOT NULL, channel text,
+  invite_code text, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id,user_id)
+);
+CREATE TABLE IF NOT EXISTS companion_reads (
+  user_id integer NOT NULL, scope text NOT NULL, last_read timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id,scope)
+);
+CREATE TABLE IF NOT EXISTS companion_voice_peers (
+  user_id integer PRIMARY KEY, username text NOT NULL,
+  room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
+  channel_id text NOT NULL REFERENCES companion_channels(id) ON DELETE CASCADE,
+  last_seen timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS companion_voice_signals (
+  id serial PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
+  channel_id text NOT NULL REFERENCES companion_channels(id) ON DELETE CASCADE,
+  from_user text NOT NULL, to_user text NOT NULL, kind text NOT NULL, payload jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS companion_signal_recipient ON companion_voice_signals(to_user,id);
+`;
+
+export async function ensureCompanionSchema(): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(746219083)");
+    await client.query(companionSchema);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}

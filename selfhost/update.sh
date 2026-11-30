@@ -133,6 +133,8 @@ pnpm --filter @workspace/api-server run build 2>&1 | tee -a "$LOG_DIR/update.log
 
 log "Building frontend..."
 PORT=5000 BASE_PATH="/" pnpm --filter @workspace/photo-desktop run build 2>&1 | tee -a "$LOG_DIR/update.log"
+log "Building desktop companion..."
+PORT=5000 BASE_PATH="/companion/" pnpm --filter @workspace/maxnet-desktop run build 2>&1 | tee -a "$LOG_DIR/update.log"
 
 # ── 7. Restart ───────────────────────────────────────────────
 log "Starting services..."

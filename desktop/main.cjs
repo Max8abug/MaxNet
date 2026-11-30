@@ -1,45 +1,35 @@
-const { app, BrowserWindow, Menu, desktopCapturer, dialog, ipcMain, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, desktopCapturer, dialog, shell, systemPreferences } = require("electron");
 const path = require("node:path");
-const fs = require("node:fs");
-const { pathToFileURL } = require("node:url");
+const { COMPANION_URL, isCompanionOrigin, isCompanionUrl, checkCompanion } = require("./connection.cjs");
 
 let win;
-let serverUrl = "";
-const setupPath = path.join(__dirname, "setup.html");
-const setupUrl = pathToFileURL(setupPath).href;
-const configPath = () => path.join(app.getPath("userData"), "companion.json");
+const serverUrl = COMPANION_URL;
+const isAppUrl = isCompanionUrl;
+let connecting = false;
 
-function validateUrl(raw) {
-  const u = new URL(String(raw).trim());
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) throw new Error("Use an HTTPS companion address.");
-  if (u.username || u.password || u.search || u.hash) throw new Error("Use an address without credentials, query parameters, or a fragment.");
-  if (u.hostname === "moonbat.ddns.net") throw new Error("Enter the companion service address, not the original MaxNet website. The companion connects to the website for you.");
-  u.pathname = u.pathname.replace(/\/?$/, "/");
-  return u.href;
+async function connectCompanion() {
+  if (connecting) return;
+  connecting = true;
+  try {
+    for (;;) {
+      try {
+        await checkCompanion();
+        openCompanion();
+        return;
+      } catch {
+        const { response } = await dialog.showMessageBox({
+          type: "error", title: "Can't reach MaxNet",
+          message: "MaxNet's companion service could not be reached.",
+          detail: "Check your internet connection. The website owner may need to update or restart the self-hosted site. No server address is required.",
+          buttons: ["Retry", "Quit"], defaultId: 0, cancelId: 1,
+        });
+        if (response === 1) { app.quit(); return; }
+      }
+    }
+  } finally { connecting = false; }
 }
 
-function isAppUrl(url) {
-  if (!serverUrl) return false;
-  try { return new URL(url).origin === new URL(serverUrl).origin; } catch { return false; }
-}
-
-function showSetup() {
-  serverUrl = "";
-  const previous = win;
-  win = new BrowserWindow({
-    title: "Connect MaxNet", width: 630, height: 610, resizable: false,
-    backgroundColor: "#f7f2e8", icon: path.join(__dirname, "icon.svg"),
-    webPreferences: { preload: path.join(__dirname, "setup-preload.cjs"), nodeIntegration: false, contextIsolation: true, sandbox: true },
-  });
-  if (previous) previous.destroy();
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  win.webContents.on("will-navigate", (event, url) => { if (url !== setupUrl) event.preventDefault(); });
-  void win.loadFile(setupPath);
-}
-
-function openCompanion(url) {
-  serverUrl = validateUrl(url);
+function openCompanion() {
   const previous = win;
   win = new BrowserWindow({
     title: "MaxNet", width: 1480, height: 960, minWidth: 820, minHeight: 600,
@@ -67,18 +57,18 @@ function openCompanion(url) {
     void dialog.showMessageBox(win, {
       type: "error", title: "Can't reach the companion",
       message: "MaxNet's companion service could not be reached.",
-      detail: "Check your connection or choose a different companion address from the MaxNet menu.",
-      buttons: ["Retry", "Change address"],
-    }).then(({ response }) => response === 0 ? win.loadURL(serverUrl) : showSetup());
+      detail: "Check your connection or ask the website owner to check the self-hosted companion service.",
+      buttons: ["Retry", "Quit"],
+    }).then(({ response }) => response === 0 ? connectCompanion() : app.quit());
   });
   const ses = win.webContents.session;
   ses.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
-    if (!contents || !isAppUrl(contents.getURL()) || !isAppUrl(requestingOrigin)) return false;
+    if (!contents || !isAppUrl(contents.getURL()) || !isCompanionOrigin(requestingOrigin)) return false;
     return permission === "media" && details.mediaType === "audio";
   });
   ses.setPermissionRequestHandler(async (contents, permission, callback, details) => {
     const types = details.mediaTypes || [];
-    if (!isAppUrl(contents.getURL()) || permission !== "media" || types.includes("video") || !types.includes("audio") || !isAppUrl(details.requestingUrl || contents.getURL())) {
+    if (!isAppUrl(contents.getURL()) || permission !== "media" || types.includes("video") || !types.includes("audio") || !isCompanionOrigin(details.requestingUrl || contents.getURL())) {
       callback(false); return;
     }
     const result = await dialog.showMessageBox(win, {
@@ -91,7 +81,7 @@ function openCompanion(url) {
     callback(true);
   });
   ses.setDisplayMediaRequestHandler(async (request, callback) => {
-    if (!isAppUrl(request.securityOrigin) || !request.userGesture || !request.videoRequested || request.audioRequested || !win || win.isDestroyed()) {
+    if (!isCompanionOrigin(request.securityOrigin) || !isAppUrl(request.frame?.url) || !request.userGesture || !request.videoRequested || request.audioRequested || !win || win.isDestroyed()) {
       callback(null); return;
     }
     try {
@@ -125,37 +115,23 @@ function openCompanion(url) {
   void win.loadURL(serverUrl);
 }
 
-ipcMain.handle("maxnet:configure", async (event, raw) => {
-  if (event.senderFrame?.url !== setupUrl) throw new Error("Configuration is only available in the local setup window.");
-  try {
-    const url = validateUrl(raw);
-    const response = await fetch(new URL("api/healthz", url), { signal: AbortSignal.timeout(12000), redirect: "error" });
-    const body = await response.json();
-    if (!response.ok || body.status !== "ok") throw new Error("This address is not serving the MaxNet companion API.");
-    fs.writeFileSync(configPath(), JSON.stringify({ url }), { mode: 0o600 });
-    // Let the setup IPC finish before replacing its renderer.
-    setTimeout(() => openCompanion(url), 75);
-    return { ok: true };
-  } catch (error) { return { ok: false, error: error.message || "Could not connect." }; }
-});
-
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(() => {
     const menu = Menu.buildFromTemplate([
       { label: "MaxNet", submenu: [
-        { label: "Change companion address…", click: async () => {
-          const result = await dialog.showMessageBox(win, { type: "question", message: "Change companion address?", detail: "This disconnects any active voice call. Your messages and room memberships are not deleted.", buttons: ["Cancel", "Change address"], defaultId: 0, cancelId: 0 });
-          if (result.response === 1) showSetup();
+        { label: "Reconnect to MaxNet", click: async () => {
+          const result = await dialog.showMessageBox(win, { type: "question", message: "Reconnect to MaxNet?", detail: "This disconnects any active voice call. Your messages and room memberships are not deleted.", buttons: ["Cancel", "Reconnect"], defaultId: 0, cancelId: 0 });
+          if (result.response === 1) void connectCompanion();
         } },
         { type: "separator" }, { role: "quit" },
       ] },
       { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
     ]);
     Menu.setApplicationMenu(menu);
-    try { openCompanion(JSON.parse(fs.readFileSync(configPath(), "utf8")).url); } catch { showSetup(); }
-    app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) { try { openCompanion(JSON.parse(fs.readFileSync(configPath(), "utf8")).url); } catch { showSetup(); } } });
+    void connectCompanion();
+    app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void connectCompanion(); });
   });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 }

@@ -11,6 +11,7 @@ const { ensureSchema } = await import("./lib/ensure-schema");
 const { startStorageCleanup } = await import("./lib/storage-mutations");
 const { startPlannerReminders } = await import("./lib/planner-reminders");
 const { startNetworkBot } = await import("./lib/network-bot");
+const { ensureCompanionSchema } = await import("./companion/schema");
 
 const rawPort = process.env["PORT"];
 
@@ -35,6 +36,7 @@ if (Number.isNaN(port) || port <= 0) {
 async function start() {
   try {
     await ensureSchema();
+    if (process.env.SERVE_STATIC === "1") await ensureCompanionSchema();
     startStorageCleanup();
     startPlannerReminders();
     startNetworkBot();

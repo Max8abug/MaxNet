@@ -1,0 +1,129 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import type { Request, Response } from "express";
+
+export const SITE_URL = "https://moonbat.ddns.net";
+const COOKIE_NAME = "maxnet_companion";
+const LIFETIME = 30 * 24 * 60 * 60 * 1000;
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+function key() {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new HttpError(503, "Server session encryption is not configured.");
+  return createHash("sha256").update(secret).digest();
+}
+
+function seal(cookie: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key(), iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify({ cookie, expires: Date.now() + LIFETIME })), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url");
+}
+
+export function siteCookie(req: Request): string {
+  try {
+    const raw = req.headers.cookie?.split(";").map(s => s.trim()).find(s => s.startsWith(COOKIE_NAME + "="))?.slice(COOKIE_NAME.length + 1);
+    if (!raw) return "";
+    const data = Buffer.from(raw, "base64url");
+    const decipher = createDecipheriv("aes-256-gcm", key(), data.subarray(0, 12));
+    decipher.setAuthTag(data.subarray(12, 28));
+    const value = JSON.parse(Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString());
+    return value.expires > Date.now() && typeof value.cookie === "string" ? value.cookie : "";
+  } catch { return ""; }
+}
+
+export function saveSiteCookie(req: Request, res: Response, cookie: string) {
+  res.cookie(COOKIE_NAME, seal(cookie), {
+    httpOnly: true,
+    secure: req.secure || req.headers["x-forwarded-proto"] === "https",
+    sameSite: "lax",
+    maxAge: LIFETIME,
+    path: "/companion",
+  });
+}
+
+export function clearSiteCookie(res: Response) { res.clearCookie(COOKIE_NAME, { path: "/companion" }); }
+
+export function mergeCookies(current: string, incoming: string[]) {
+  const jar = new Map(current.split(";").filter(Boolean).map(part => {
+    const at = part.indexOf("=");
+    return [part.slice(0, at).trim(), part.slice(at + 1)] as const;
+  }));
+  for (const line of incoming) {
+    const part = line.split(";")[0]!;
+    const at = part.indexOf("=");
+    if (at > 0) jar.set(part.slice(0, at), part.slice(at + 1));
+  }
+  return [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+}
+
+export async function siteFetch(path: string, cookie = "", method = "GET", payload?: unknown) {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("..")) {
+    throw new HttpError(400, "Invalid site API path.");
+  }
+  let response: globalThis.Response;
+  try {
+    response = await fetch(`${SITE_URL}/api${path}`, {
+      method,
+      headers: { Accept: "application/json", ...(cookie ? { Cookie: cookie } : {}), ...(payload !== undefined ? { "Content-Type": "application/json" } : {}) },
+      ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
+      redirect: "error",
+      signal: AbortSignal.timeout(18000),
+    });
+  } catch { throw new HttpError(502, "MaxNet is unreachable. Your website or network may be offline; try again shortly."); }
+  if (!response.headers.get("content-type")?.includes("application/json")) throw new HttpError(502, "This feature is not available from the current MaxNet server.");
+  const data: any = await response.json();
+  if (!response.ok) throw new HttpError(response.status, typeof data?.error === "string" ? data.error : "MaxNet rejected the request.");
+  return { data, cookie: mergeCookies(cookie, response.headers.getSetCookie()) };
+}
+
+export interface Identity { id: number; username: string; avatarUrl?: string | null; bio?: string | null; timeZone?: string | null; isAdmin?: boolean }
+
+export async function identity(req: Request): Promise<Identity | null> {
+  const cookie = siteCookie(req);
+  if (!cookie) return null;
+  const { data } = await siteFetch("/auth/me", cookie);
+  return data.user && Number.isInteger(data.user.id) && typeof data.user.username === "string" ? data.user : null;
+}
+
+export async function requireIdentity(req: Request) {
+  const user = await identity(req);
+  if (!user) throw new HttpError(401, "Sign in with your MaxNet account to continue.");
+  return user;
+}
+
+// Only public responses are cached. Never share authenticated responses between users.
+const publicCache = new Map<string, { until: number; data: unknown }>();
+const publicPending = new Map<string, Promise<unknown>>();
+export function invalidatePublicSite(prefix: string) {
+  for (const path of publicCache.keys()) if (path.startsWith(prefix)) publicCache.delete(path);
+}
+export async function publicSite(path: string, ttl = 15000): Promise<any> {
+  const cached = publicCache.get(path);
+  if (cached && cached.until > Date.now()) return cached.data;
+  const pending = publicPending.get(path);
+  if (pending) return pending;
+  const task = siteFetch(path).then(({ data }) => {
+    publicCache.set(path, { until: Date.now() + ttl, data });
+    return data;
+  }).finally(() => publicPending.delete(path));
+  publicPending.set(path, task);
+  return task;
+}
+
+export const normalizedUser = (u: any) => ({
+  username: String(u.username),
+  online: !!u.lastSeen && Date.now() - new Date(u.lastSeen).getTime() < 5 * 60_000,
+  avatarUrl: typeof u.avatarUrl === "string" ? u.avatarUrl : null,
+  bio: typeof u.bio === "string" ? u.bio : null,
+  timeZone: typeof u.timeZone === "string" ? u.timeZone : null,
+  isAdmin: !!u.isAdmin,
+});
+
+export const normalizedMessage = (m: any) => ({
+  id: String(m.id), author: String(m.author ?? m.fromUser ?? ""), body: String(m.body ?? ""),
+  createdAt: new Date(m.createdAt).toISOString(),
+  imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : null,
+});

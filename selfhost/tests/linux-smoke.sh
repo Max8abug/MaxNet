@@ -112,6 +112,8 @@ run_isolated "API server production build" \
   pnpm --filter @workspace/api-server run build
 run_isolated "Frontend production build" \
   env PORT=5000 BASE_PATH=/ pnpm --filter @workspace/photo-desktop run build
+run_isolated "Companion production build" \
+  env PORT=5000 BASE_PATH=/companion/ pnpm --filter @workspace/maxnet-desktop run build
 
 AFTER_REPO_CONFIG="$(repo_config_hashes)"
 if [[ "$BEFORE_REPO_CONFIG" != "$AFTER_REPO_CONFIG" ]]; then
