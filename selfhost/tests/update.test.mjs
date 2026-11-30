@@ -50,7 +50,7 @@ if [[ "$*" == "install --frozen-lockfile --lockfile-only --ignore-scripts --offl
   if [[ "$TEST_FAIL_PREFLIGHT" == 1 ]]; then echo ERR_PNPM_LOCKFILE_CONFIG_MISMATCH >&2; exit 1; fi
 elif [[ "$*" == "install --frozen-lockfile" ]]; then
   echo install >> "$TEST_ROOT/events"
-elif [[ "$*" == "--filter @workspace/api-server run build" || "$*" == "--filter @workspace/photo-desktop run build" ]]; then
+elif [[ "$*" == "--filter @workspace/api-server run build" || "$*" == "--filter @workspace/photo-desktop run build" || "$*" == "--filter @workspace/maxnet-desktop run build" ]]; then
   echo build >> "$TEST_ROOT/events"
 else
   echo "Unexpected pnpm call: $*" >&2; exit 23
@@ -105,7 +105,7 @@ test("frozen-lockfile preflight failure leaves services untouched", () => {
 test("successful update validates before stopping, installing, building and starting", () => {
   const result = runUpdate();
   assert.equal(result.status, 0, result.output);
-  assert.deepEqual(result.events, ["pull", "preflight", "games", "stop", "install", "build", "build", "start"]);
+  assert.deepEqual(result.events, ["pull", "preflight", "games", "stop", "install", "build", "build", "build", "start"]);
   assert.equal(
     result.envAfter,
     [
@@ -131,7 +131,7 @@ test("up-to-date updater installs missing game assets without rebuilding", () =>
 test("up-to-date forced rebuild does not run the game installer twice", () => {
   const result = runUpdate({ noUpdate: true, forceRebuild: true });
   assert.equal(result.status, 0, result.output);
-  assert.deepEqual(result.events, ["pull", "games", "preflight", "stop", "install", "build", "build", "start"]);
+  assert.deepEqual(result.events, ["pull", "games", "preflight", "stop", "install", "build", "build", "build", "start"]);
 });
 
 test("dirty worktree fails before pulling or stopping services", () => {

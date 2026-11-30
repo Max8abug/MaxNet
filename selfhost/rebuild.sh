@@ -22,6 +22,8 @@ pnpm --filter @workspace/api-server run build
 
 echo "Building frontend..."
 PORT=5000 BASE_PATH="/" pnpm --filter @workspace/photo-desktop run build
+echo "Building desktop companion..."
+PORT=5000 BASE_PATH="/companion/" pnpm --filter @workspace/maxnet-desktop run build
 
 echo "Starting services..."
 "$REPO_DIR/selfhost/start.sh"

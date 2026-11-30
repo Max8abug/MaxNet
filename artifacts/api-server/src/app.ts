@@ -14,6 +14,7 @@ import {
   shouldServePortedGameRequest,
 } from "./lib/ported-game-assets";
 import { GAME_PORT_DATA_ROOT } from "./lib/game-port-data";
+import { createCompanionApp } from "./companion/app";
 
 const app: Express = express();
 app.set("trust proxy", 1);
@@ -42,6 +43,15 @@ const isSelfHostedStatic = process.env["SERVE_STATIC"] === "1";
 const appModuleDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(appModuleDirectory, "../../..");
 const staticDir = path.resolve(repoRoot, "artifacts/photo-desktop/dist/public");
+
+if (isSelfHostedStatic) {
+  // Mount before website sessions, routes and SPA fallback. The nested app
+  // retains /api paths internally, exposed only as /companion/api/....
+  app.get(/^\/companion$/, (_req, res) => res.redirect(308, "/companion/"));
+  app.use("/companion", createCompanionApp(
+    path.resolve(repoRoot, "artifacts/maxnet-desktop/dist/public"),
+  ));
+}
 
 if (isSelfHostedStatic) {
   const gameAssetsOnly = createPortedGameAssetsRouter(

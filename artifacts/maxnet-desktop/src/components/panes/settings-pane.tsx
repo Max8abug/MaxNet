@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from "react";
+import type { DesktopState } from "@workspace/api-client-react";
+import { Settings2, Loader2, LogOut, Globe } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { PaneFrame } from "./pane-frame";
+import { MxAvatar } from "@/components/mx-avatar";
+import { useSite, useAct, errMsg, getPrefs, setPrefs } from "@/lib/maxnet";
+import { useToast } from "@/hooks/use-toast";
+
+export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin: () => void }) {
+  const user = state?.user;
+  const [bio, setBio] = useState(""); const [tz, setTz] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const init = useRef<string | null>(null);
+  useEffect(() => { if (user && init.current !== user.username) { init.current = user.username; setBio(user.bio ?? ""); setTz(user.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone); } }, [user]);
+  const [prefs, setP] = useState(getPrefs());
+  const upd = (p: Partial<typeof prefs>) => { const n = { ...prefs, ...p }; setP(n); setPrefs(n); };
+  const site = useSite(); const act = useAct(); const { toast } = useToast();
+  const [err, setErr] = useState<string | null>(null);
+  const zones = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [tz];
+  return (
+    <PaneFrame title="Profile Settings" kicker="you, as the network sees you" icon={<Settings2 className="h-5 w-5" />}>
+      <div className="mx-auto max-w-xl space-y-5">
+        {user ? (
+          <section className="rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--primary))]">
+            <div className="flex items-center gap-4"><MxAvatar name={user.username} url={user.avatarUrl} size={64} online />
+              <div className="flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">Avatar is managed on the main site.</p></div>
+              <button onClick={async () => { try { await act.run({ action: "logout" }); toast({ title: "Signed out" }); } catch (x) { toast({ title: "Sign out failed", description: errMsg(x), variant: "destructive" }); } }} className="flex items-center gap-1 rounded-xl border-2 border-foreground px-3 py-1.5 text-sm font-bold hover:bg-destructive hover:text-destructive-foreground" data-testid="button-logout"><LogOut className="h-4 w-4" />Sign out</button>
+            </div>
+            <form className="mt-5 space-y-3" onSubmit={async (e) => { e.preventDefault(); setErr(null);
+              try { await site.run("/auth/profile", "PATCH", { bio, timeZone: tz }, []); toast({ title: "Profile saved" }); } catch (x) { setErr(errMsg(x)); } }}>
+              <label className="block"><span className="font-mono text-xs uppercase tracking-widest">Bio</span>
+                <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} maxLength={280} className="mt-1 w-full rounded-xl border-2 border-foreground bg-background px-3 py-2 outline-none" data-testid="input-bio" /></label>
+              <label className="block"><span className="flex items-center gap-1 font-mono text-xs uppercase tracking-widest"><Globe className="h-3 w-3" />Time zone</span>
+                <select value={tz} onChange={(e) => setTz(e.target.value)} className="mt-1 w-full rounded-xl border-2 border-foreground bg-background px-3 py-2" data-testid="select-timezone">{zones.map((z) => <option key={z} value={z}>{z}</option>)}</select></label>
+              {err && <p className="text-sm text-destructive" data-testid="text-profile-error">{err}</p>}
+              <button disabled={site.pending} className="sticker sticker-hover flex items-center gap-2 rounded-xl bg-primary px-5 py-2 font-bold text-primary-foreground" data-testid="button-save-profile">{site.pending && <Loader2 className="h-4 w-4 animate-spin" />}Save profile</button>
+            </form>
+          </section>
+        ) : (
+          <section className="rotate-[-1deg] rounded-2xl border-2 border-foreground bg-accent/60 p-6 text-center">
+            <p className="font-display text-3xl font-extrabold">Who goes there?</p>
+            <p className="mt-1 text-sm">Sign in with your MaxNet account to edit your bio and time zone.</p>
+            <button onClick={onLogin} className="sticker sticker-hover mx-auto mt-4 rounded-xl bg-primary px-5 py-2 font-bold text-primary-foreground" data-testid="button-settings-login">Sign in</button>
+          </section>
+        )}
+        <section className="rounded-2xl border-2 border-foreground bg-card p-5">
+          <h3 className="font-display text-xl font-extrabold">This computer</h3>
+          <p className="mb-3 text-xs text-muted-foreground">Stored locally, just for this app.</p>
+           <Row label="Dark mode" sub="Use a darker look across this app."><Switch checked={prefs.dark} onCheckedChange={(v) => upd({ dark: v })} data-testid="switch-dark-mode" /></Row>
+           <Row label="24-hour clock" sub="Switch the desk clock off AM/PM."><Switch checked={prefs.h24} onCheckedChange={(v) => upd({ h24: v })} data-testid="switch-24h" /></Row>
+           <Row label="Compact messages" sub="Tighter spacing in chats."><Switch checked={prefs.compact} onCheckedChange={(v) => upd({ compact: v })} data-testid="switch-compact" /></Row>
+        </section>
+        {state?.siteUrl && <p className="text-center font-mono text-xs text-muted-foreground">connected to {state.siteUrl}</p>}
+      </div>
+    </PaneFrame>
+  );
+}
+function Row({ label, sub, children }: { label: string; sub: string; children: React.ReactNode }) {
+  return <div className="flex items-center gap-3 border-t-2 border-dashed border-foreground/15 py-3"><div className="flex-1"><p className="font-semibold">{label}</p><p className="text-xs text-muted-foreground">{sub}</p></div>{children}</div>;
+}

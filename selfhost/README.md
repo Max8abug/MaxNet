@@ -1,6 +1,8 @@
 # Portfolio98 — Self-Host on Linux Mint / Ubuntu / Debian
 
 Everything lives in one Node.js process (API + frontend).  
+The desktop companion is included at `/companion/`; see
+[Companion setup and rollout](COMPANION.md) before releasing desktop v0.1.1.
 PostgreSQL stores records and file metadata. Wiki and mini-site uploads live
 on the server's disk.
 

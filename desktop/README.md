@@ -1,8 +1,8 @@
 # MaxNet Desktop
 
 MaxNet is an Electron desktop client for Linux, Windows, and macOS. It connects
-to the **MaxNet companion service**, which is hosted separately from the
-existing site at `https://moonbat.ddns.net`.
+automatically to the self-hosted companion at
+`https://moonbat.ddns.net/companion/` starting with version 0.1.1.
 
 ## What's included
 
@@ -11,7 +11,7 @@ existing site at `https://moonbat.ddns.net`.
   forums, shared YouTube, users, drawings, and profile bio/time-zone settings.
 - Companion-only invite rooms, persistent text channels, unread counts,
   mention/invite notifications, and voice channels.
-- A sandboxed Electron launcher with an address setup screen and persistent
+- A sandboxed Electron launcher with automatic connection and persistent
   sign-in cookies. No Node.js access is given to remote web content.
 - Packaging configuration for a Linux AppImage, Windows NSIS, and macOS dmg/zip.
 - A manually triggered GitHub Actions release workflow that builds on each
@@ -19,18 +19,17 @@ existing site at `https://moonbat.ddns.net`.
 
 ## Service requirement
 
-The companion backend must be running and reachable by all app members at a
-stable HTTPS address. This address is **different from the original website**.
-The existing MaxNet server does not have to be modified or replaced.
+Update the website host before publishing 0.1.1. See
+[self-host rollout instructions](../selfhost/COMPANION.md) for deployment order,
+backups, build commands and verification steps. The existing site's Node
+process serves both the original website and the companion, using separate
+paths. New `companion_*` tables store app-only room and voice data.
 
-Once the companion is published or hosted, enter its address on the Electron
-setup screen. Do not enter `moonbat.ddns.net`: that is the original website, not
-the new companion service. A temporary development preview address works for
-development but should not be shipped as a permanent server address.
-
-Companion room data lives in the companion PostgreSQL database; website chat,
-DMs, site posts, drawings and profiles remain stored by MaxNet itself. User
-actions on those features really do affect the existing site.
+There is no address form, and old saved server addresses are ignored.
+Startup verifies `/companion/api/healthz`, then opens `/companion/`, or offers
+Retry and Quit if unavailable. Existing Replit companion room data is not
+automatically moved. Original website DMs, Global chat, and profiles remain
+on the website.
 
 Authentication is delegated to MaxNet's existing login API, not a second account
 system. The password is forwarded once over HTTPS, never saved. The upstream
@@ -49,9 +48,9 @@ node node_modules/electron/install.js
 pnpm start
 ```
 
-For local development only, setup also accepts `http://localhost:<port>/`.
-The URL must serve both the frontend and `/api` routes. Microphone permission
-is requested only when the user joins a voice channel.
+The launcher uses the fixed production address; it does not accept localhost
+or an alternate server address. Use the browser for local interface development.
+Microphone permission is requested only when joining a voice channel.
 
 ## Produce installers
 

@@ -1,0 +1,246 @@
+import { Router, type IRouter } from "express";
+import { randomUUID, randomBytes } from "node:crypto";
+import { pool } from "@workspace/db";
+import {
+  DesktopActionBody, GetMessagesQueryParams, GetDesktopStateResponse,
+  GetMessagesResponse, GetSiteContentQueryParams, SiteActionBody,
+} from "../validation";
+import {
+  SITE_URL, HttpError, siteCookie, saveSiteCookie, clearSiteCookie, siteFetch, publicSite,
+  identity, requireIdentity, normalizedUser, normalizedMessage,
+  invalidatePublicSite,
+} from "../lib/maxnet";
+import {
+  registerProfile, roomsFor, createRoom, roomAccess, channelAccess,
+  upsertNotification, notificationsFor, markRead,
+} from "../lib/companion";
+
+const router: IRouter = Router();
+const required = (s: string | undefined, label: string) => {
+  if (!s?.trim()) throw new HttpError(400, `${label} is required.`);
+  return s.trim();
+};
+
+// Auth actions go to the existing site's auth service; no duplicate account/password database.
+router.post("/desktop/action", async (req, res): Promise<void> => {
+  const parsed = DesktopActionBody.safeParse(req.body);
+  if (!parsed.success) throw new HttpError(400, "Invalid action. Please check the form fields.");
+  const d = parsed.data;
+  if (d.action === "login") {
+    const username = required(d.username, "Username");
+    const password = d.password;
+    if (!password) throw new HttpError(400, "Password is required.");
+    const initial = await siteFetch("/auth/me");
+    const loggedIn = await siteFetch("/auth/login", initial.cookie, "POST", { username, password });
+    const verified = await siteFetch("/auth/me", loggedIn.cookie);
+    if (!verified.data.user?.id) throw new HttpError(502, "MaxNet did not create a session. Please try again.");
+    await registerProfile(verified.data.user);
+    saveSiteCookie(req, res, loggedIn.cookie);
+    res.json({ ok: true });
+    return;
+  }
+  if (d.action === "logout") {
+    const cookie = siteCookie(req);
+    try { if (cookie) await siteFetch("/auth/logout", cookie, "POST", {}); }
+    finally { clearSiteCookie(res); }
+    res.json({ ok: true });
+    return;
+  }
+  const user = await requireIdentity(req);
+  await registerProfile(user);
+  const target = d.target ?? "";
+  switch (d.action) {
+    case "send": {
+      const body = required(d.body, "Message");
+      if (d.source === "global") {
+        if (body.length > 500) throw new HttpError(400, "Global messages can be up to 500 characters.");
+        await siteFetch("/chat", siteCookie(req), "POST", { body, room: "lobby" });
+        invalidatePublicSite("/chat?");
+      } else if (d.source === "dm") {
+        if (body.length > 1000) throw new HttpError(400, "Direct messages can be up to 1,000 characters.");
+        await siteFetch(`/dms/${encodeURIComponent(required(target, "Recipient"))}`, siteCookie(req), "POST", { body });
+      } else if (d.source === "room") {
+        const channel = required(d.channel, "Channel");
+        await channelAccess(user, target, channel);
+        const { rows } = await pool.query(`INSERT INTO companion_messages (channel_id,author_id,author,body)
+          VALUES ($1,$2,$3,$4) RETURNING id,created_at`, [channel, user.id, user.username, body]);
+        const members = await pool.query("SELECT user_id,username FROM companion_members WHERE room_id=$1 AND user_id<>$2", [target, user.id]);
+        for (const member of members.rows) {
+          const escaped = member.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          if (new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(body)) {
+            await upsertNotification({ id: `room:${rows[0].id}`, userId: member.user_id, kind: "mention", title: `${user.username} mentioned you`, body, source: "room", target, channel });
+          }
+        }
+      } else throw new HttpError(400, "Select a conversation first.");
+      break;
+    }
+    case "createRoom": {
+      const id = await createRoom(user, required(d.name, "Room name"), d.description?.trim() || "");
+      res.json({ ok: true, id });
+      return;
+    }
+    case "createChannel": {
+      await roomAccess(user, target, true);
+      const name = required(d.name, "Channel name");
+      const id = randomUUID();
+      const count = await pool.query("SELECT count(*)::int AS n FROM companion_channels WHERE room_id=$1", [target]);
+      if (count.rows[0].n >= 50) throw new HttpError(400, "A room can have up to 50 channels.");
+      await pool.query("INSERT INTO companion_channels (id,room_id,name,kind) VALUES ($1,$2,$3,$4)", [id, target, name, d.kind ?? "text"]);
+      res.json({ ok: true, id });
+      return;
+    }
+    case "invite": {
+      const room = await roomAccess(user, target);
+      const code = randomBytes(18).toString("base64url");
+      let recipient: { user_id: number; username: string } | undefined;
+      if (d.username?.trim()) {
+        const found = await pool.query("SELECT user_id,username FROM companion_profiles WHERE lower(username)=lower($1)", [d.username.trim()]);
+        recipient = found.rows[0];
+        if (!recipient) throw new HttpError(400, "That member must sign in to the companion app once before receiving an invitation.");
+        const member = await pool.query("SELECT 1 FROM companion_members WHERE room_id=$1 AND user_id=$2", [target, recipient.user_id]);
+        if (member.rowCount) throw new HttpError(400, "That person is already in this room.");
+      }
+      await pool.query(`INSERT INTO companion_invites (code,room_id,recipient,created_by,expires_at)
+        VALUES ($1,$2,$3,$4,now()+interval '7 days')`, [code, target, recipient?.username ?? null, user.id]);
+      if (recipient) await upsertNotification({ id: `invite:${code}`, userId: recipient.user_id, kind: "invite", title: `Invitation to ${room.name}`, body: `${user.username} invited you to join their room.`, source: "room", target, inviteCode: code });
+      res.json({ ok: true, code });
+      return;
+    }
+    case "joinRoom": {
+      const code = required(d.code, "Invite code");
+      const client = await pool.connect();
+      let roomId = "";
+      try {
+        await client.query("BEGIN");
+        const invites = await client.query("SELECT * FROM companion_invites WHERE code=$1 AND expires_at>now() FOR UPDATE", [code]);
+        const invite = invites.rows[0];
+        if (!invite || (invite.recipient && invite.recipient !== user.username)) throw new HttpError(400, "This invitation is expired, invalid, or belongs to someone else.");
+        roomId = invite.room_id;
+        await client.query("SELECT id FROM companion_rooms WHERE id=$1 FOR UPDATE", [roomId]);
+        const count = await client.query("SELECT count(*)::int AS n FROM companion_members WHERE room_id=$1", [roomId]);
+        if (count.rows[0].n >= 100) throw new HttpError(400, "This room has reached its 100-member limit.");
+        await client.query("INSERT INTO companion_members (room_id,user_id,username) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [roomId, user.id, user.username]);
+        await client.query("UPDATE companion_notifications SET read_at=now() WHERE user_id=$1 AND invite_code=$2", [user.id, code]);
+        await client.query("COMMIT");
+      } catch (e) { await client.query("ROLLBACK"); throw e; }
+      finally { client.release(); }
+      res.json({ ok: true, id: roomId });
+      return;
+    }
+    case "leaveRoom": {
+      const room = await roomAccess(user, target);
+      if (room.owner_id === user.id) throw new HttpError(400, "The owner cannot leave their room. Other members can leave at any time.");
+      await pool.query("DELETE FROM companion_voice_peers WHERE user_id=$1 AND room_id=$2", [user.id, target]);
+      await pool.query("DELETE FROM companion_members WHERE room_id=$1 AND user_id=$2", [target, user.id]);
+      break;
+    }
+    case "markRead": {
+      if (d.source === "dm") await siteFetch(`/dms/${encodeURIComponent(target)}/read`, siteCookie(req), "POST", {});
+      await markRead(user, d.source || "notification", target, d.channel);
+      break;
+    }
+    case "markAllRead": {
+      await pool.query("UPDATE companion_notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL", [user.id]);
+      break;
+    }
+    default: throw new HttpError(400, "Unsupported action.");
+  }
+  res.json({ ok: true });
+});
+
+router.get("/desktop/messages", async (req, res): Promise<void> => {
+  const p = GetMessagesQueryParams.safeParse(req.query);
+  if (!p.success) throw new HttpError(400, "Invalid conversation.");
+  const { source, target, channel } = p.data;
+  let messages: unknown[];
+  if (source === "global") {
+    messages = (await publicSite("/chat?room=lobby&limit=60", 4000)).map(normalizedMessage);
+  } else {
+    const user = await requireIdentity(req);
+    if (source === "dm") {
+      const result = await siteFetch(`/dms/${encodeURIComponent(required(target, "Recipient"))}`, siteCookie(req));
+      messages = result.data.map(normalizedMessage);
+    } else {
+      await channelAccess(user, required(target, "Room"), required(channel, "Channel"));
+      const result = await pool.query(`SELECT id,author,body,created_at AS "createdAt" FROM companion_messages
+        WHERE channel_id=$1 ORDER BY id DESC LIMIT 150`, [channel]);
+      messages = result.rows.reverse().map(normalizedMessage);
+    }
+  }
+  res.json(GetMessagesResponse.parse(messages));
+});
+
+router.get("/desktop/state", async (req, res): Promise<void> => {
+  const results = await Promise.allSettled([
+    publicSite("/news", 60000), publicSite("/users", 30000),
+    identity(req), publicSite("/chat?room=lobby&limit=100", 15000),
+  ]);
+  const newsOk = results[0]!.status === "fulfilled";
+  const rawNews: any[] = newsOk ? (results[0] as PromiseFulfilledResult<any[]>).value : [];
+  const rawUsers: any[] = results[1]!.status === "fulfilled" ? results[1]!.value : [];
+  const user = results[2]!.status === "fulfilled" ? results[2]!.value : null;
+  const chat: any[] = results[3]!.status === "fulfilled" ? results[3]!.value : [];
+  const news = rawNews.map(n => ({ id: String(n.id), title: n.title || "Site news", author: n.author || "MaxNet", body: n.body || "", createdAt: new Date(n.createdAt).toISOString() }));
+  let conversations: any[] = [];
+  let notifications: any[] = [];
+  let rooms: any[] = [];
+  let privateError: string | null = null;
+  if (user) {
+    await registerProfile(user);
+    rooms = await roomsFor(user);
+    try {
+      const { data } = await siteFetch("/dms", siteCookie(req));
+      conversations = data.map((d: any) => ({ username: d.partner, unread: d.unread || 0, lastBody: d.lastBody || "", lastAt: new Date(d.lastAt).toISOString() }))
+        .sort((a: any, b: any) => Number(b.unread > 0) - Number(a.unread > 0) || Date.parse(b.lastAt) - Date.parse(a.lastAt));
+    } catch { privateError = "Direct messages could not be refreshed. Other features remain available."; }
+    // Materialize inbox entries once; conflict keys preserve read state across polling and devices.
+    await Promise.all(news.slice(0, 20).map(n => upsertNotification({ id: `news:${n.id}`, userId: user.id, kind: "news", title: n.title, body: n.body, source: "news", target: n.id, createdAt: n.createdAt })));
+    for (const d of conversations.filter((c: any) => c.unread > 0)) {
+      await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
+    }
+    const escaped = user.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (const m of chat.filter(m => m.author !== user.username && new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(m.body || ""))) {
+      await upsertNotification({ id: `global:${m.id}`, userId: user.id, kind: "mention", title: `${m.author} mentioned you in Global`, body: m.body, source: "global", target: "global", createdAt: m.createdAt });
+    }
+    notifications = await notificationsFor(user);
+  } else {
+    notifications = news.slice(0, 20).map(n => ({ id: `news:${n.id}`, kind: "news", title: n.title, body: n.body.slice(0, 200), source: "news", target: n.id, createdAt: n.createdAt, read: false }));
+  }
+  const connected = newsOk && results[1]!.status === "fulfilled";
+  const notice = !connected ? "MaxNet could not be reached. Please retry; no offline data is being presented as live."
+    : results[2]!.status === "rejected" ? "Your account could not be refreshed. Please try again." : privateError;
+  res.json(GetDesktopStateResponse.parse({
+    connected, notice, siteUrl: SITE_URL, user: user ? { ...normalizedUser(user), online: true } : null,
+    users: rawUsers.map(normalizedUser), news, rooms, conversations, notifications,
+  }));
+});
+
+// Deliberately not an unrestricted HTTP proxy. Only specific existing MaxNet features are exposed.
+const readPaths = [
+  /^\/social\/feed(?:\?[^#]*)?$/, /^\/social\/posts\/\d+\/comments$/, /^\/social\/profile\/[^/?#]+$/,
+  /^\/forum\/threads$/, /^\/forum\/threads\/\d+$/, /^\/youtube\/sync$/,
+  /^\/drawings$/, /^\/users\/[^/?#]+$/, /^\/news\/\d+\/comments$/,
+];
+const writePaths: Record<string, RegExp[]> = {
+  POST: [/^\/social\/posts$/, /^\/social\/posts\/\d+\/(?:like|comments)$/, /^\/forum\/threads$/,
+    /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news\/\d+\/comments$/],
+  PATCH: [/^\/auth\/profile$/],
+  DELETE: [/^\/youtube\/queue\/[A-Za-z0-9-]+$/],
+};
+
+router.get("/desktop/site", async (req, res): Promise<void> => {
+  const p = GetSiteContentQueryParams.safeParse(req.query);
+  if (!p.success || !readPaths.some(r => r.test(p.data.path))) throw new HttpError(400, "That site feature is not supported.");
+  const { data } = await siteFetch(p.data.path, siteCookie(req));
+  res.json(data);
+});
+
+router.post("/desktop/site", async (req, res): Promise<void> => {
+  const p = SiteActionBody.safeParse(req.body);
+  if (!p.success || !writePaths[p.data.method]?.some(r => r.test(p.data.path))) throw new HttpError(400, "That site action is not supported.");
+  await requireIdentity(req);
+  const { data } = await siteFetch(p.data.path, siteCookie(req), p.data.method, p.data.payload);
+  res.json(data);
+});
+
+export default router;
