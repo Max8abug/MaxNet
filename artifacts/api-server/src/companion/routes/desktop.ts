@@ -223,11 +223,12 @@ const readPaths = [
   /^\/moderation\/capabilities$/, /^\/bans$/, /^\/chat-mutes$/, /^\/dms\/moderation\/reports$/, /^\/audit$/,
 ];
 const writePaths: Record<string, RegExp[]> = {
-  POST: [/^\/social\/posts$/, /^\/social\/posts\/\d+\/(?:like|comments)$/, /^\/forum\/threads$/,
+  POST: [/^\/social\/posts$/, /^\/social\/posts\/\d+\/(?:like|comments|repost)$/,
+    /^\/social\/comments\/\d+\/(?:like|repost)$/, /^\/social\/follow\/[^/?#]+$/, /^\/forum\/threads$/,
     /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news\/\d+\/comments$/,
     /^\/bans$/, /^\/chat-mutes$/],
   PATCH: [/^\/auth\/profile$/, /^\/dms\/moderation\/reports\/\d+$/],
-  DELETE: [/^\/youtube\/queue\/[A-Za-z0-9-]+$/, /^\/chat\/\d+$/, /^\/bans\/[^/?#]+$/, /^\/chat-mutes\/[^/?#]+$/,
+  DELETE: [/^\/social\/follow\/[^/?#]+$/, /^\/youtube\/queue\/[A-Za-z0-9-]+$/, /^\/chat\/\d+$/, /^\/bans\/[^/?#]+$/, /^\/chat-mutes\/[^/?#]+$/,
     /^\/dms\/moderation\/messages\/\d+$/],
 };
 
