@@ -220,48 +220,48 @@
 
 .dark {
   color-scheme: dark;
-  --button-outline: rgba(255, 255, 255, 0.1);
-  --badge-outline: rgba(255, 255, 255, 0.05);
+  --button-outline: rgba(196, 181, 253, 0.18);
+  --badge-outline: rgba(196, 181, 253, 0.1);
 
   --opaque-button-border-intensity: 9; /* In terms of percentages */
 
   /* Backgrounds applied on top of other backgrounds when hovered/active */
-  --elevate-1: rgba(255, 255, 255, 0.04);
-  --elevate-2: rgba(255, 255, 255, 0.09);
+  --elevate-1: rgba(196, 181, 253, 0.05);
+  --elevate-2: rgba(196, 181, 253, 0.11);
 
-  --background: 224 27% 11%;
+  --background: 255 28% 10%;
 
-  --foreground: 42 35% 92%;
+  --foreground: 254 38% 93%;
 
-  --border: 220 17% 43%;
+  --border: 257 20% 38%;
 
-  --card: 223 23% 17%;
+  --card: 252 25% 16%;
 
-  --card-foreground: 42 35% 92%;
+  --card-foreground: 254 38% 93%;
 
-  --card-border: 220 17% 50%;
+  --card-border: 257 23% 43%;
 
-  --sidebar: 222 25% 14%;
+  --sidebar: 258 29% 13%;
 
-  --sidebar-foreground: 42 35% 92%;
+  --sidebar-foreground: 254 38% 93%;
 
-  --sidebar-border: 220 18% 40%;
+  --sidebar-border: 258 22% 35%;
 
   --sidebar-primary: 9 80% 55%;
 
   --sidebar-primary-foreground: 42 70% 97%;
 
-  --sidebar-accent: 177 30% 24%;
+  --sidebar-accent: 263 35% 27%;
 
-  --sidebar-accent-foreground: 176 42% 86%;
+  --sidebar-accent-foreground: 258 82% 91%;
 
   --sidebar-ring: 9 80% 55%;
 
-  --popover: 223 23% 18%;
+  --popover: 252 26% 17%;
 
-  --popover-foreground: 42 35% 92%;
+  --popover-foreground: 254 38% 93%;
 
-  --popover-border: 220 17% 50%;
+  --popover-border: 257 23% 43%;
 
   --primary: 9 75% 60%;
 
@@ -271,20 +271,20 @@
 
   --secondary-foreground: 224 27% 11%;
 
-  --muted: 223 18% 24%;
+  --muted: 256 22% 23%;
 
-  --muted-foreground: 220 13% 72%;
+  --muted-foreground: 254 20% 76%;
 
-  --accent: 45 75% 48%;
+  --accent: 263 42% 35%;
 
-  --accent-foreground: 224 27% 11%;
+  --accent-foreground: 258 90% 96%;
 
   --destructive: 352 58% 48%;
 
   --destructive-foreground: 42 70% 97%;
 
-  --input: 220 17% 40%;
-  --ring: 9 75% 62%;
+  --input: 256 20% 32%;
+  --ring: 263 72% 72%;
   --chart-1: 9 80% 55%;
   --chart-2: 178 48% 30%;
   --chart-3: 45 96% 62%;
