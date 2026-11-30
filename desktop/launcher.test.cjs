@@ -10,6 +10,7 @@ async function runLauncher(fail = false) {
   const noop = () => {};
   const app = {
     requestSingleInstanceLock: () => true,
+    isPackaged: false, getVersion: () => "0.1.1",
     on: noop, quit: () => { calls.quit++; },
     whenReady: () => Promise.resolve(),
   };
@@ -36,13 +37,14 @@ async function runLauncher(fail = false) {
     },
   };
   const electron = {
-    app, BrowserWindow, net,
+    app, BrowserWindow, Notification: class {}, net,
     Menu: { buildFromTemplate: noop, setApplicationMenu: noop },
     desktopCapturer: {}, shell: {}, systemPreferences: {},
     dialog: { async showMessageBox(options) { calls.dialogs.push(options); return { response: 1 }; } },
   };
+  const autoUpdater = { on: noop, checkForUpdates: async () => null };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8"), {
-    require: name => name === "electron" ? electron : require(name),
+    require: name => name === "electron" ? electron : name === "electron-updater" ? { autoUpdater } : require(name),
     __dirname, process: { platform: process.platform },
   });
   await new Promise(resolve => setImmediate(resolve));

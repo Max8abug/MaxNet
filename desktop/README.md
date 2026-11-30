@@ -13,6 +13,9 @@ automatically to the self-hosted companion at
   mention/invite notifications, and voice channels.
 - A sandboxed Electron launcher with automatic connection and persistent
   sign-in cookies. No Node.js access is given to remote web content.
+- Automatic update checks, background downloads and install-on-quit on Windows
+  and Linux. macOS checks for new releases and opens the download page because
+  unsigned macOS builds cannot install updates in-app.
 - Packaging configuration for a Linux AppImage, Windows NSIS, and macOS dmg/zip.
 - A manually triggered GitHub Actions release workflow that builds on each
   operating system and publishes the installers to GitHub Releases.
@@ -73,6 +76,14 @@ Installers are **unsigned**. Windows may show SmartScreen warnings and macOS
 may block an unsigned/unnotarized app. Signing and notarization require the
 owner's certificates and a separate release setup. No signed installer is
 claimed or distributed here.
+
+Packaged Windows and Linux apps check GitHub Releases at startup and every six
+hours. Available updates download in the background and install when MaxNet
+quits; the update notification also lets you restart and install immediately.
+Use **MaxNet → Check for Updates…** to check manually. Release builds include
+the platform update manifests and blockmaps required by `electron-updater`.
+macOS checks for a newer stable release and offers the official release page
+for manual installation until a signed and notarized Mac build is available.
 
 ## Voice behavior and current limits
 

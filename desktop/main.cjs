@@ -1,8 +1,11 @@
-const { app, BrowserWindow, Menu, desktopCapturer, dialog, net, shell, systemPreferences } = require("electron");
+const { app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, net, shell, systemPreferences } = require("electron");
 const path = require("node:path");
 const { COMPANION_URL, isCompanionOrigin, isCompanionUrl, checkCompanion, connectionFailureReason } = require("./connection.cjs");
+const { autoUpdater } = require("electron-updater");
+const { createUpdateService } = require("./updates.cjs");
 
 let win;
+let updateService;
 const serverUrl = COMPANION_URL;
 const isAppUrl = isCompanionUrl;
 let connecting = false;
@@ -117,6 +120,58 @@ function openCompanion() {
   void win.loadURL(serverUrl);
 }
 
+function notifyUpdate(event) {
+  if (event.type === "manual-update-available") {
+    const options = {
+      type: "info",
+      title: "MaxNet update available",
+      message: `MaxNet ${event.version} is available.`,
+      detail: "macOS automatic installation is not available until the app is signed. Download the new disk image and replace the installed app.",
+      buttons: ["Open download", "Later"],
+      defaultId: 0,
+      cancelId: 1,
+    };
+    const result = win && !win.isDestroyed()
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options);
+    void result.then(({ response }) => {
+      if (response === 0) void shell.openExternal(event.url);
+    });
+    return;
+  }
+
+  if (event.type === "up-to-date" || event.type === "manual-check-failed") {
+    const options = {
+      type: event.type === "up-to-date" ? "info" : "warning",
+      title: event.type === "up-to-date" ? "MaxNet is up to date" : "Update check failed",
+      message: event.type === "up-to-date"
+        ? `You're running MaxNet ${event.version}.`
+        : "MaxNet could not check for updates.",
+      detail: event.message,
+      buttons: ["OK"],
+    };
+    if (!options.detail) delete options.detail;
+    const result = win && !win.isDestroyed()
+      ? dialog.showMessageBox(win, options)
+      : dialog.showMessageBox(options);
+    void result;
+    return;
+  }
+
+  if (event.type === "update-downloaded") {
+    try {
+      const notification = new Notification({
+        title: "MaxNet update ready",
+        body: `Version ${event.version} will install when you quit. Click to restart and install now.`,
+      });
+      notification.on("click", () => autoUpdater.quitAndInstall());
+      notification.show();
+    } catch (error) {
+      console.warn("Could not show MaxNet update notification:", error);
+    }
+  }
+}
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -127,11 +182,20 @@ else {
           const result = await dialog.showMessageBox(win, { type: "question", message: "Reconnect to MaxNet?", detail: "This disconnects any active voice call. Your messages and room memberships are not deleted.", buttons: ["Cancel", "Reconnect"], defaultId: 0, cancelId: 0 });
           if (result.response === 1) void connectCompanion();
         } },
+        { label: "Check for Updates…", click: () => void updateService?.checkNow(true) },
         { type: "separator" }, { role: "quit" },
       ] },
       { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" },
     ]);
     Menu.setApplicationMenu(menu);
+    updateService = createUpdateService({
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      currentVersion: app.getVersion(),
+      autoUpdater,
+      fetcher: net.fetch.bind(net),
+      notify: notifyUpdate,
+    });
     void connectCompanion();
     app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) void connectCompanion(); });
   });
