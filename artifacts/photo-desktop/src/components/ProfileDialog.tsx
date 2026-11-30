@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useAuth } from "../lib/auth-store";
-import { changePassword, changeUsername } from "../lib/api";
+import { changePassword, changeUsername, type MaxNetServicePreference } from "../lib/api";
 import { THEME_OPTIONS, useThemeMode } from "../lib/theme";
 import { TIME_ZONE_OPTIONS } from "../lib/time-settings";
 import { ProfileDialogFrame } from "./ProfileDialogFrame";
@@ -47,6 +47,8 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
   const [timeZone, setTimeZone] = useState(user?.timeZone || "");
   const [bio, setBio] = useState(user?.bio || "");
   const [bioNotice, setBioNotice] = useState<string | null>(null);
+  const [servicePreference, setServicePreference] = useState<MaxNetServicePreference | "">(user?.servicePreference ?? "");
+  const [servicePreferenceNotice, setServicePreferenceNotice] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -141,6 +143,21 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
     } catch (e: any) {
       setErr(e?.message || "Could not save profile description.");
     } finally { setBusy(false); }
+  }
+
+  async function applyServicePreference(value: string) {
+    const next = value as MaxNetServicePreference | "";
+    setServicePreference(next);
+    setBusy(true); setErr(null); setServicePreferenceNotice(null);
+    try {
+      await updateProfile({ servicePreference: next || null });
+      setServicePreferenceNotice("Service preference saved.");
+    } catch (e: any) {
+      setServicePreference(useAuth.getState().user?.servicePreference ?? "");
+      setErr(e?.message || "Could not save service preference.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function applyPassword() {
@@ -253,6 +270,24 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
               </button>
             </div>
             {bioNotice && <div className="text-green-700 text-xs" role="status">{bioNotice}</div>}
+          </div>
+          <div className="border-t border-gray-400 pt-2">
+            <div className="font-bold mb-1">Preferred MaxNet service</div>
+            <p className="text-[11px] text-gray-700 mb-1">Choose what you prefer; this appears publicly and does not show your current activity.</p>
+            <select
+              className="win98-inset w-full px-1 py-0.5"
+              value={servicePreference}
+              disabled={busy}
+              onChange={(event) => void applyServicePreference(event.target.value)}
+              aria-label="Preferred MaxNet service"
+              data-testid="select-service-preference"
+            >
+              <option value="">Not set</option>
+              <option value="website">Website</option>
+              <option value="companion_app">Companion app</option>
+              <option value="both">Both</option>
+            </select>
+            {servicePreferenceNotice && <div className="text-green-700 text-xs mt-1" role="status">{servicePreferenceNotice}</div>}
           </div>
           <div className="border-t border-gray-400 pt-2">
             <div className="font-bold mb-1">Username</div>

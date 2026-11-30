@@ -360,7 +360,7 @@ router.get("/social/profile/:username", async (req, res) => {
         .where(and(eq(socialFollowsTable.follower, req.session.username), eq(socialFollowsTable.following, username))).limit(1) : Promise.resolve([]),
     ]);
     res.json({
-      username, avatarUrl: settings?.avatarUrl || null, rank: "Bot", bio: settings?.bio || "",
+      username, avatarUrl: settings?.avatarUrl || null, rank: "Bot", bio: settings?.bio || "", servicePreference: null,
       followers: Number(followers[0]?.count || 0), following: Number(following[0]?.count || 0),
       isFollowing: relation.length > 0, posts: await Promise.all(authored.map((row) => presentPost(row, req.session.username))),
     });
@@ -368,6 +368,7 @@ router.get("/social/profile/:username", async (req, res) => {
   }
   const [user] = await db.select({
     username: usersTable.username, avatarUrl: usersTable.avatarUrl, rank: usersTable.rank, bio: usersTable.bio,
+    servicePreference: usersTable.servicePreference,
   }).from(usersTable).where(eq(usersTable.username, username)).limit(1);
   if (!user) { res.status(404).json({ error: "User not found." }); return; }
   const [authored, reposts, followers, following, relation] = await Promise.all([

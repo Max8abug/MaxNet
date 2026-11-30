@@ -3,11 +3,13 @@ import { getGetMessagesQueryKey, useGetMessages, type DesktopState, type GetMess
 import { Hash, Loader2, Send } from "lucide-react";
 import { useAct, ago, errMsg } from "@/lib/maxnet";
 import { MxAvatar } from "@/components/mx-avatar";
+import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { cn } from "@/lib/utils";
 
 export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState["rooms"][number]; state?: DesktopState; onLogin: () => void }) {
   const channels = room.channels.filter(channel => channel.kind === "text");
   const [selected, setSelected] = useState(() => channels[0]?.id ?? "");
+  const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sendError, setSendError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -49,6 +51,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
   };
 
   return (
+    <>
     <aside className="flex min-h-[270px] min-w-0 flex-col border-t-2 border-foreground bg-card/35 lg:min-h-0 lg:border-l-2 lg:border-t-0" data-testid="voice-text-sidebar">
       <header className="flex items-center gap-2 border-b border-foreground/20 px-3 py-2.5">
         <Hash className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -83,10 +86,10 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
               const author = state?.users.find(user => user.username === message.author);
               return (
                 <article key={message.id} className="flex min-w-0 gap-2" data-testid={"voice-text-message-" + message.id}>
-                  <MxAvatar name={message.author} url={author?.avatarUrl} size={28} />
+                  <button type="button" onClick={() => setProfileUsername(message.author)} disabled={!message.author} aria-label={`Open ${message.author || "member"} profile`} aria-haspopup="dialog" className="h-fit shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={"button-voice-member-avatar-" + message.id}><MxAvatar name={message.author} url={author?.avatarUrl} size={28} /></button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5">
-                      <span className={cn("truncate text-xs font-bold", message.author === state?.user?.username && "text-primary")}>{message.author}</span>
+                      <button type="button" onClick={() => setProfileUsername(message.author)} disabled={!message.author} aria-haspopup="dialog" className={cn("truncate text-left text-xs font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", message.author === state?.user?.username && "text-primary")} data-testid={"button-voice-member-name-" + message.id}>{message.author}</button>
                       <time className="shrink-0 font-mono text-[9px] text-muted-foreground">{ago(message.createdAt)}</time>
                     </div>
                     {message.body && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body}</p>}
@@ -123,5 +126,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
         </>
       )}
     </aside>
+    <MemberProfileDialog username={profileUsername} open={profileUsername !== null} onOpenChange={(open) => { if (!open) setProfileUsername(null); }} />
+    </>
   );
 }

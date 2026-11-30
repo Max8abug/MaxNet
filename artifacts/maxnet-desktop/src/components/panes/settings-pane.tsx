@@ -7,11 +7,14 @@ import { MxAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 
+type ServicePreference = "website" | "companion_app" | "both";
+
 export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin: () => void }) {
   const user = state?.user;
   const [bio, setBio] = useState(""); const [tz, setTz] = useState(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [servicePreference, setServicePreference] = useState<ServicePreference | "">("");
   const init = useRef<string | null>(null);
-  useEffect(() => { if (user && init.current !== user.username) { init.current = user.username; setBio(user.bio ?? ""); setTz(user.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone); } }, [user]);
+  useEffect(() => { if (user && init.current !== user.username) { init.current = user.username; setBio(user.bio ?? ""); setTz(user.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone); setServicePreference(user.servicePreference ?? ""); } }, [user]);
   const [prefs, setP] = useState(getPrefs());
   const upd = (p: Partial<typeof prefs>) => { const n = { ...prefs, ...p }; setP(n); setPrefs(n); };
   const site = useSite(); const act = useAct(); const { toast } = useToast();
@@ -27,9 +30,15 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
               <button onClick={async () => { try { await act.run({ action: "logout" }); toast({ title: "Signed out" }); } catch (x) { toast({ title: "Sign out failed", description: errMsg(x), variant: "destructive" }); } }} className="flex items-center gap-1 rounded-xl border-2 border-foreground px-3 py-1.5 text-sm font-bold hover:bg-destructive hover:text-destructive-foreground" data-testid="button-logout"><LogOut className="h-4 w-4" />Sign out</button>
             </div>
             <form className="mt-5 space-y-3" onSubmit={async (e) => { e.preventDefault(); setErr(null);
-              try { await site.run("/auth/profile", "PATCH", { bio, timeZone: tz }, []); toast({ title: "Profile saved" }); } catch (x) { setErr(errMsg(x)); } }}>
+              try { await site.run("/auth/profile", "PATCH", { bio, timeZone: tz, servicePreference: servicePreference || null }, []); toast({ title: "Profile saved" }); } catch (x) { setErr(errMsg(x)); } }}>
               <label className="block"><span className="font-mono text-xs uppercase tracking-widest">Bio</span>
                 <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} maxLength={280} className="mt-1 w-full rounded-xl border-2 border-foreground bg-background px-3 py-2 outline-none" data-testid="input-bio" /></label>
+              <label className="block"><span className="font-mono text-xs uppercase tracking-widest">Preferred MaxNet service</span>
+                <select value={servicePreference} onChange={(e) => setServicePreference(e.target.value as ServicePreference | "")} className="mt-1 w-full rounded-xl border-2 border-foreground bg-background px-3 py-2" data-testid="select-service-preference">
+                  <option value="">Not set</option><option value="website">Website</option><option value="companion_app">Companion app</option><option value="both">Both</option>
+                </select>
+                <span className="mt-1 block text-xs text-muted-foreground">This public preference is selected by you; it is not live status.</span>
+              </label>
               <label className="block"><span className="flex items-center gap-1 font-mono text-xs uppercase tracking-widest"><Globe className="h-3 w-3" />Time zone</span>
                 <select value={tz} onChange={(e) => setTz(e.target.value)} className="mt-1 w-full rounded-xl border-2 border-foreground bg-background px-3 py-2" data-testid="select-timezone">{zones.map((z) => <option key={z} value={z}>{z}</option>)}</select></label>
               {err && <p className="text-sm text-destructive" data-testid="text-profile-error">{err}</p>}
@@ -39,7 +48,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
         ) : (
           <section className="rotate-[-1deg] rounded-2xl border-2 border-foreground bg-accent/60 p-6 text-center">
             <p className="font-display text-3xl font-extrabold">Who goes there?</p>
-            <p className="mt-1 text-sm">Sign in with your MaxNet account to edit your bio and time zone.</p>
+            <p className="mt-1 text-sm">Sign in with your MaxNet account to edit your bio, service preference, and time zone.</p>
             <button onClick={onLogin} className="sticker sticker-hover mx-auto mt-4 rounded-xl bg-primary px-5 py-2 font-bold text-primary-foreground" data-testid="button-settings-login">Sign in</button>
           </section>
         )}

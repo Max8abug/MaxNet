@@ -1,5 +1,7 @@
 import { pgTable, serial, text, timestamp, integer, bigint, boolean, varchar, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
 
+export type MaxNetServicePreference = "website" | "companion_app" | "both";
+
 export const drawingsTable = pgTable("drawings", {
   id: serial("id").primaryKey(),
   author: text("author").notNull().default("anon"),
@@ -31,6 +33,7 @@ export const usersTable = pgTable("users", {
   isAdmin: boolean("is_admin").notNull().default(false),
   avatarUrl: text("avatar_url"),
   bio: text("bio").notNull().default(""),
+  servicePreference: text("service_preference").$type<MaxNetServicePreference>(),
   backgroundUrl: text("background_url"),
   darkBackgroundUrl: text("dark_background_url"),
   backgroundColor: text("background_color"),
