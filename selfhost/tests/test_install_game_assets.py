@@ -1,7 +1,10 @@
 import importlib.util
+import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 INSTALLER_PATH = Path(__file__).resolve().parents[1] / "install-game-assets.py"
@@ -439,6 +442,115 @@ class GamePortInventoryTests(unittest.TestCase):
             index_path.write_bytes(source)
             installer.localize_base_href(game, index_path)
             self.assertEqual(index_path.read_bytes(), source)
+
+
+class InstalledAssetSourceFallbackTests(unittest.TestCase):
+    def test_verified_installed_assets_do_not_fetch_unavailable_source(self):
+        game = {
+            "id": "cached-game",
+            "commit": "abc123",
+            "expected_files": 2,
+            "expected_bytes": 7,
+            "repo": "example/game",
+            "path": "",
+        }
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game_root = root / game["id"]
+            game_root.mkdir()
+            (game_root / "index.html").write_bytes(b"one")
+            (game_root / "data.bin").write_bytes(b"four")
+            manifest = {
+                "version": 1,
+                "games": {
+                    game["id"]: {
+                        "installed": True,
+                        "commit": game["commit"],
+                        "files": 2,
+                        "bytes": 7,
+                        "entry": "index.html",
+                    }
+                },
+            }
+            (root / "asset-manifest.json").write_text(
+                json.dumps(manifest),
+                encoding="utf-8",
+            )
+
+            with (
+                patch.object(installer, "ASSET_ROOT", root),
+                patch.object(installer, "MANIFEST_PATH", root / "asset-manifest.json"),
+                patch.object(installer, "GAMES", [game]),
+                patch.object(installer, "MAX_TOTAL_BYTES", 100),
+                patch.object(installer, "expected_local_files", return_value=2),
+                patch.object(installer, "expected_local_bytes", return_value=7),
+                patch.object(
+                    installer,
+                    "source_tree",
+                    side_effect=AssertionError("source must not be fetched"),
+                ),
+                patch.object(sys, "argv", ["install-game-assets.py"]),
+            ):
+                self.assertEqual(installer.main(), 0)
+
+    def test_unverified_or_incomplete_install_still_requires_source(self):
+        game = {
+            "id": "cached-game",
+            "commit": "abc123",
+            "expected_files": 2,
+            "expected_bytes": 7,
+        }
+        previous = {
+            "games": {
+                "cached-game": {
+                    "installed": True,
+                    "commit": "abc123",
+                    "files": 2,
+                    "bytes": 7,
+                }
+            }
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            game_root = root / game["id"]
+            game_root.mkdir()
+            (game_root / "index.html").write_bytes(b"one")
+            with (
+                patch.object(installer, "expected_local_files", return_value=2),
+                patch.object(installer, "expected_local_bytes", return_value=7),
+            ):
+                self.assertFalse(installer.game_is_installed_from_manifest(game, previous, root))
+                (game_root / "data.bin").write_bytes(b"four")
+                self.assertTrue(installer.game_is_installed_from_manifest(game, previous, root))
+                previous["games"]["cached-game"]["commit"] = "old-revision"
+                self.assertFalse(installer.game_is_installed_from_manifest(game, previous, root))
+                previous["games"]["cached-game"]["commit"] = "abc123"
+                (game_root / "data.bin").unlink()
+                (game_root / "data.bin").symlink_to(game_root / "index.html")
+                self.assertFalse(installer.game_is_installed_from_manifest(game, previous, root))
+
+    def test_missing_install_reports_game_and_preserves_installed_assets(self):
+        game = {
+            "id": "among-us",
+            "commit": "abc123",
+            "expected_files": 2,
+            "expected_bytes": 7,
+            "repo": "example/unavailable",
+        }
+        with (
+            patch.object(installer, "GAMES", [game]),
+            patch.object(installer, "read_previous_manifest", return_value={}),
+            patch.object(installer, "source_tree", side_effect=RuntimeError("source unavailable")),
+            patch.object(installer, "install_game") as install,
+            patch.object(installer, "write_manifest") as write,
+            patch.object(sys, "argv", ["install-game-assets.py"]),
+            patch("sys.stderr") as stderr,
+        ):
+            self.assertEqual(installer.main(), 1)
+            install.assert_not_called()
+            write.assert_not_called()
+            self.assertIn("among-us: could not read pinned source", stderr.write.call_args_list[0].args[0])
 
 
 if __name__ == "__main__":
