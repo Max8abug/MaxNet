@@ -361,13 +361,17 @@ export function Taskbar({ page }: { page: string }) {
   if (user?.isAdmin) settingsItems.push({ label: "★ Theme Lab", protected: true, act: () => open({ type: 'themelab', title: 'Theme Lab', width: 780, height: 640 }) });
   if (user?.isAdmin) settingsItems.push({ label: "★ Site Backup / Restore", protected: true, act: () => open({ type: 'sitebackup', title: 'Site Backup', width: 480, height: 420 }) });
   if (user?.isAdmin) settingsItems.push({ label: "★ Diagnostics", protected: true, act: () => open({ type: 'diagnostics', title: 'Server Diagnostics', width: 640, height: 460 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Download MaxNet Desktop", protected: true, act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } });
+
+  const downloadItems: StartMenuItem[] = [
+    { label: "Download MaxNet Desktop", act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
+  ];
 
   const archivedFeatures = new Set(siteSettings.archivedFeatures || []);
   const categoryMenus: { label: string; items: StartMenuItem[] }[] = [
     { label: 'Info', items: infoItems },
     { label: 'Games', items: gameItems },
     { label: 'Social', items: socialItems },
+    { label: 'Downloads', items: downloadItems },
     { label: 'Settings', items: settingsItems },
   ].map(category => ({ ...category, items: category.items.filter(item => !item.feature || !archivedFeatures.has(item.feature)) }))
     .filter(category => category.items.length > 0);
@@ -664,7 +668,7 @@ export function Taskbar({ page }: { page: string }) {
         {formatLocalTime(serverNow)}
       </div>
 
-      {user?.isAdmin && desktopDownloadOpen && <DesktopDownloadDialog onClose={() => setDesktopDownloadOpen(false)} />}
+      {desktopDownloadOpen && <DesktopDownloadDialog onClose={() => setDesktopDownloadOpen(false)} />}
       {loginOpen && <LoginDialog onClose={() => setLoginOpen(false)} />}
       <Toaster onClick={(toast) => toast.kind === "planner" ? openPlanner() : openDms()} />
       {overviewOpen && <WindowOverview page={page} onClose={() => setOverviewOpen(false)} />}
