@@ -7,6 +7,7 @@ type ReleaseAsset = {
 };
 
 type DesktopRelease = {
+  draft: boolean;
   tag_name: string;
   html_url: string;
   assets: ReleaseAsset[];
