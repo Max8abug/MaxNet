@@ -21,13 +21,13 @@ import { errMsg, type PaneId, type View } from "@/lib/maxnet";
 import { cn } from "@/lib/utils";
 
 const TOP: { id: PaneId; label: string; icon: typeof Newspaper; tint: string }[] = [
-  { id: "news", label: "Site News", icon: Newspaper, tint: "bg-accent" },
-  { id: "network", label: "The Network", icon: Radio, tint: "bg-primary text-primary-foreground" },
-  { id: "youtube", label: "Synced Youtube", icon: Tv, tint: "bg-secondary text-secondary-foreground" },
-  { id: "forums", label: "Forums", icon: MessagesSquare, tint: "bg-[hsl(262_45%_80%)]" },
-  { id: "drawing", label: "Drawing Pad", icon: Brush, tint: "bg-[hsl(330_70%_84%)]" },
-  { id: "users", label: "Users", icon: Users, tint: "bg-[hsl(200_65%_80%)]" },
-  { id: "settings", label: "Profile Settings", icon: Settings2, tint: "bg-muted" },
+  { id: "news", label: "Site News", icon: Newspaper, tint: "bg-[hsl(44_72%_39%)] text-[#fff6d8]" },
+  { id: "network", label: "The Network", icon: Radio, tint: "bg-[hsl(8_58%_39%)] text-[#fff0e8]" },
+  { id: "youtube", label: "Synced Youtube", icon: Tv, tint: "bg-[hsl(177_53%_31%)] text-[#e2fffb]" },
+  { id: "forums", label: "Forums", icon: MessagesSquare, tint: "bg-[hsl(263_42%_43%)] text-[#f7efff]" },
+  { id: "drawing", label: "Drawing Pad", icon: Brush, tint: "bg-[hsl(329_48%_43%)] text-[#fff0f7]" },
+  { id: "users", label: "Users", icon: Users, tint: "bg-[hsl(202_56%_37%)] text-[#eaf7ff]" },
+  { id: "settings", label: "Profile Settings", icon: Settings2, tint: "bg-[hsl(258_24%_39%)] text-[#f5efff]" },
 ];
 
 export default function Home() {
@@ -83,7 +83,7 @@ export default function Home() {
       </nav>
 
       {/* brand + status, top right */}
-      <section className="sticker flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-primary-foreground" style={{ backgroundImage: "repeating-linear-gradient(-45deg, transparent 0 12px, hsl(0 0% 100% / .07) 12px 24px)" }}>
+      <section className="sticker flex items-center gap-3 rounded-2xl bg-[#e7bc3c] px-4 py-3 text-[#2d2144]" style={{ backgroundImage: "repeating-linear-gradient(-45deg, transparent 0 12px, hsl(263 38% 22% / .08) 12px 24px)" }}>
         <div className="min-w-0 flex-1">
           <p className="font-display text-3xl font-extrabold leading-none tracking-tight" data-testid="text-app-title">MaxNet</p>
           <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.22em] opacity-85">desktop companion</p>
