@@ -5,10 +5,12 @@ import router from "./routes";
 import { logger } from "../lib/logger";
 import { HttpError } from "./lib/maxnet";
 import path from "node:path";
+import { useLocalSite } from "./lib/site-connection";
 
-export function createCompanionApp(staticDir: string): Express {
+export function createCompanionApp(staticDir: string, options: { siteOrigin?: string } = {}): Express {
 const app: Express = express();
 app.set("trust proxy", 1);
+if (options.siteOrigin) app.use(useLocalSite(options.siteOrigin));
 
 app.use(
   pinoHttp({

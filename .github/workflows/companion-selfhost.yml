@@ -30,7 +30,7 @@ jobs:
         env:
           PORT: "5000"
           BASE_PATH: /companion/
-      - run: node --test desktop/connection.test.cjs selfhost/tests/update.test.mjs
+      - run: node --test desktop/connection.test.cjs desktop/launcher.test.cjs selfhost/tests/update.test.mjs
       - name: Add installed PostgreSQL tools to PATH
         run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Isolated route and database regression checks
