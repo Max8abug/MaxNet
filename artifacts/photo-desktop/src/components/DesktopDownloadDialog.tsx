@@ -1,0 +1,148 @@
+import { useEffect, useState } from "react";
+
+type ReleaseAsset = {
+  name: string;
+  size: number;
+  browser_download_url: string;
+};
+
+type DesktopRelease = {
+  tag_name: string;
+  html_url: string;
+  assets: ReleaseAsset[];
+};
+
+type Props = { onClose: () => void };
+type Platform = "windows" | "macos" | "linux";
+
+const platforms: { id: Platform; label: string; detail: string }[] = [
+  { id: "windows", label: "Windows", detail: "Installer (.exe)" },
+  { id: "macos", label: "macOS", detail: "Disk image (.dmg) or archive (.zip)" },
+  { id: "linux", label: "Linux", detail: "AppImage" },
+];
+
+function isMaxNetAsset(asset: ReleaseAsset): boolean {
+  if (!asset.name.startsWith("MaxNet-")) return false;
+  try {
+    const url = new URL(asset.browser_download_url);
+    return url.protocol === "https:" && url.hostname === "github.com" && url.pathname.includes("/releases/download/");
+  } catch {
+    return false;
+  }
+}
+
+function matchesPlatform(asset: ReleaseAsset, platform: Platform): boolean {
+  const name = asset.name.toLowerCase();
+  if (platform === "windows") return name.endsWith(".exe");
+  if (platform === "macos") return name.endsWith(".dmg") || name.endsWith(".zip");
+  return name.endsWith(".appimage");
+}
+
+function formatSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  return Math.ceil(bytes / 1024) + " KB";
+}
+
+export function DesktopDownloadDialog({ onClose }: Props) {
+  const [release, setRelease] = useState<DesktopRelease | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "empty" | "error">("loading");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const loadRelease = async () => {
+      try {
+        const response = await fetch("https://api.github.com/repos/Max8abug/MaxNet/releases?per_page=100", {
+          headers: { Accept: "application/vnd.github+json" },
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Could not load releases.");
+        const releases: DesktopRelease[] = await response.json();
+        const latestDesktopRelease = releases.find((candidate) =>
+          candidate && !candidate.draft && Array.isArray(candidate.assets) && candidate.assets.some(isMaxNetAsset),
+        );
+        if (!active) return;
+        if (!latestDesktopRelease) {
+          setRelease(null);
+          setStatus("empty");
+          return;
+        }
+        setRelease({
+          ...latestDesktopRelease,
+          assets: latestDesktopRelease.assets.filter(isMaxNetAsset),
+        });
+        setStatus("ready");
+      } catch (error) {
+        if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
+        setStatus("error");
+      }
+    };
+    void loadRelease();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/30 p-4"
+      onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="win98-window bg-[#c0c0c0] w-[440px] max-w-full max-h-full flex flex-col" role="dialog" aria-modal="true" aria-labelledby="desktop-download-title">
+        <div className="bg-[#000080] text-white px-2 py-1 flex items-center justify-between text-sm">
+          <span id="desktop-download-title">Download MaxNet Desktop</span>
+          <button type="button" className="win98-button px-1.5 leading-none" aria-label="Close downloads" onClick={onClose}>x</button>
+        </div>
+        <div className="p-3 flex flex-col gap-3 text-sm overflow-y-auto">
+          <p className="m-0">Choose your operating system. Downloads come from the latest published desktop release.</p>
+          {status === "loading" && <p role="status" className="m-0">Checking for available installers…</p>}
+          {status === "empty" && <p role="status" className="m-0">No desktop installers have been published yet.</p>}
+          {status === "error" && (
+            <p role="alert" className="m-0 text-red-700">
+              Could not check for installers. Visit the <a className="underline" href="https://github.com/Max8abug/MaxNet/releases" target="_blank" rel="noreferrer">MaxNet releases page</a> to try again.
+            </p>
+          )}
+          {release && <div className="win98-inset bg-[#fffdf7] px-2 py-1 text-xs">Latest desktop release: <strong>{release.tag_name}</strong></div>}
+          <div className="flex flex-col gap-2">
+            {platforms.map((platform) => {
+              const assets = release?.assets.filter((asset) => matchesPlatform(asset, platform.id)) ?? [];
+              return (
+                <section key={platform.id} className="win98-inset bg-[#fffdf7] p-2 flex flex-col gap-1.5" aria-label={platform.label + " downloads"}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <strong>{platform.label}</strong>
+                    <span className="text-xs opacity-70">{platform.detail}</span>
+                  </div>
+                  {assets.length > 0 ? assets.map((asset) => (
+                    <a
+                      key={asset.name}
+                      className="win98-button px-2 py-1 text-xs flex items-center justify-between gap-3"
+                      href={asset.browser_download_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={"Download " + asset.name}
+                    >
+                      <span className="break-all">{asset.name}</span>
+                      {asset.size > 0 && <span className="shrink-0 opacity-70">{formatSize(asset.size)}</span>}
+                    </a>
+                  )) : <span className="text-xs opacity-60">No installer available in this release.</span>}
+                </section>
+              );
+            })}
+          </div>
+          {release && <a className="text-xs underline self-start" href={release.html_url} target="_blank" rel="noreferrer">Release notes</a>}
+          <p className="m-0 text-xs opacity-70">These initial installers are unsigned. Your operating system may show a security warning.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
