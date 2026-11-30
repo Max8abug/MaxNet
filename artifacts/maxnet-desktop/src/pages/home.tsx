@@ -44,7 +44,7 @@ export default function Home() {
   const capabilityQuery = useGetSiteContent({ path: capabilityPath }, {
     query: { queryKey: getGetSiteContentQueryKey({ path: capabilityPath }), enabled: !!user, refetchInterval: 30_000 },
   });
-  const capabilities = capabilityQuery.data as ModerationCapabilities | undefined;
+  const capabilities = capabilityQuery.isError ? undefined : capabilityQuery.data as ModerationCapabilities | undefined;
   const lastUser = useRef<string | null>(null);
   useEffect(() => {
     if (lastUser.current !== null && lastUser.current !== user?.username) setView({ kind: "chat", source: "global" });

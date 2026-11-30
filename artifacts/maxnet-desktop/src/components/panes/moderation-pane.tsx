@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getGetMessagesQueryKey, getGetSiteContentQueryKey, useGetMessages, useGetSiteContent, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Ban, Check, ClipboardList, Flag, MessageSquare, RotateCw, ShieldCheck, Trash2, VolumeX, X } from "lucide-react";
@@ -51,6 +51,12 @@ export function ModerationPane({ state, capabilities, capabilitiesLoading, capab
   const reportsQuery = useGetSiteContent({ path: REPORTS }, { query: { queryKey: getGetSiteContentQueryKey({ path: REPORTS }), enabled: !!capabilities?.canReviewDmReports, refetchInterval: 20_000 } });
   const auditQuery = useGetSiteContent({ path: AUDIT }, { query: { queryKey: getGetSiteContentQueryKey({ path: AUDIT }), enabled: !!capabilities?.canViewAudit, refetchInterval: 20_000 } });
   const messagesQuery = useGetMessages(GLOBAL, { query: { queryKey: getGetMessagesQueryKey(GLOBAL), enabled: !!capabilities?.canDeleteMessages, refetchInterval: 10_000 } });
+  useEffect(() => {
+    if (!capabilities?.canViewBans) void queryClient.removeQueries({ queryKey: getGetSiteContentQueryKey({ path: BANS }), exact: true });
+    if (!capabilities?.canViewChatMutes) void queryClient.removeQueries({ queryKey: getGetSiteContentQueryKey({ path: MUTES }), exact: true });
+    if (!capabilities?.canReviewDmReports) void queryClient.removeQueries({ queryKey: getGetSiteContentQueryKey({ path: REPORTS }), exact: true });
+    if (!capabilities?.canViewAudit) void queryClient.removeQueries({ queryKey: getGetSiteContentQueryKey({ path: AUDIT }), exact: true });
+  }, [capabilities?.canViewBans, capabilities?.canViewChatMutes, capabilities?.canReviewDmReports, capabilities?.canViewAudit, queryClient]);
   const bans = array<AccountRecord>(bansQuery.data);
   const mutes = array<AccountRecord>(mutesQuery.data);
   const reports = array<DMReport>(reportsQuery.data);
@@ -70,8 +76,10 @@ export function ModerationPane({ state, capabilities, capabilitiesLoading, capab
     try {
       await site.run(path, method, payload, refresh);
       setNotice({ error: false, text: success });
+      return true;
     } catch (error) {
       setNotice({ error: true, text: errMsg(error) });
+      return false;
     }
   };
 
@@ -93,7 +101,8 @@ export function ModerationPane({ state, capabilities, capabilitiesLoading, capab
       : kind === "unban" ? `The ban for ${target} was removed.`
       : kind === "mute" ? `${target} is now muted in site chat.`
       : `The chat mute for ${target} was removed.`;
-    void perform(path, method, method === "POST" ? { username: target, reason } : {}, refresh, message).then(() => {
+    void perform(path, method, method === "POST" ? { username: target, reason } : {}, refresh, message).then(succeeded => {
+      if (!succeeded) return;
       if (kind === "ban" || kind === "unban") { setBanUser(""); setBanReason(""); }
       if (kind === "mute" || kind === "unmute") { setMuteUser(""); setMuteReason(""); }
     });
