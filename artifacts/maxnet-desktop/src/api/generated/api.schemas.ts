@@ -18,6 +18,7 @@ export interface User {
   bio?: string | null;
   /** @nullable */
   timeZone?: string | null;
+  servicePreference?: 'website' | 'companion_app' | 'both' | null;
   isAdmin?: boolean;
 }
 

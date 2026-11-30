@@ -93,7 +93,16 @@ export async function siteFetch(path: string, cookie = "", method = "GET", paylo
   return { data, cookie: mergeCookies(cookie, response.headers.getSetCookie()) };
 }
 
-export interface Identity { id: number; username: string; avatarUrl?: string | null; bio?: string | null; timeZone?: string | null; isAdmin?: boolean }
+export type MaxNetServicePreference = "website" | "companion_app" | "both";
+export interface Identity {
+  id: number;
+  username: string;
+  avatarUrl?: string | null;
+  bio?: string | null;
+  timeZone?: string | null;
+  servicePreference?: MaxNetServicePreference | null;
+  isAdmin?: boolean;
+}
 
 export async function identity(req: Request): Promise<Identity | null> {
   const cookie = siteCookie(req);
@@ -133,6 +142,9 @@ export const normalizedUser = (u: any) => ({
   avatarUrl: typeof u.avatarUrl === "string" ? u.avatarUrl : null,
   bio: typeof u.bio === "string" ? u.bio : null,
   timeZone: typeof u.timeZone === "string" ? u.timeZone : null,
+  servicePreference: u.servicePreference === "website" || u.servicePreference === "companion_app" || u.servicePreference === "both"
+    ? u.servicePreference
+    : null,
   isAdmin: !!u.isAdmin,
 });
 

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MxAvatar } from "@/components/mx-avatar";
+import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { InviteDialog, ChannelDialog } from "@/components/room-dialogs";
 import { useAct, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
@@ -23,6 +24,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const msgs = useGetMessages(params, { query: { queryKey: getGetMessagesQueryKey(params), enabled, refetchInterval: 4000 } });
   const [search, setSearch] = useState(""); const [searchOpen, setSearchOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false);
   const { run, pending } = useAct();
@@ -178,9 +180,9 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
               const u = state?.users.find((x) => x.username === m.author);
               return (
                 <div key={m.id} className={cn("group flex gap-3 rounded-xl px-2 transition-colors hover:bg-card/70", grouped ? "py-0.5" : compact ? "mt-1 py-1" : "mt-3 py-1.5")} data-testid={"message-" + m.id}>
-                  <div className="w-9 shrink-0">{!grouped && <MxAvatar name={m.author} url={u?.avatarUrl} size={36} />}</div>
+                   <div className="w-9 shrink-0">{!grouped && <button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-label={`Open ${m.author || "member"} profile`} aria-haspopup="dialog" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={"button-member-avatar-" + m.id}><MxAvatar name={m.author} url={u?.avatarUrl} size={36} /></button>}</div>
                   <div className="min-w-0 flex-1">
-                    {!grouped && <div className="flex items-baseline gap-2"><span className={cn("font-bold", mine && "text-primary")}>{m.author}</span>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
+                     {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
                     {m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
                     {m.imageUrl && <img src={m.imageUrl} alt="" className="mt-1 max-h-64 rounded-xl border-2 border-foreground" loading="lazy" />}
                   </div>
@@ -224,6 +226,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
           </AlertDialogContent>
         </AlertDialog>
       </>}
+      <MemberProfileDialog username={profileUsername} open={profileUsername !== null} onOpenChange={(open) => { if (!open) setProfileUsername(null); }} />
     </div>
   );
 }

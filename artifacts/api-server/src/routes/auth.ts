@@ -7,6 +7,7 @@ import { flagDevicesForUsername, getDeviceReview, getDeviceStatus, recordDeviceA
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
 
 const router: IRouter = Router();
+const SERVICE_PREFERENCES = new Set(["website", "companion_app", "both"]);
 
 router.get("/auth/me", async (req, res) => {
   if (!req.session.userId) { res.json({ user: null }); return; }
@@ -31,6 +32,7 @@ router.get("/auth/me", async (req, res) => {
       isAdmin: u.isAdmin,
       avatarUrl: u.avatarUrl,
       bio: u.bio,
+      servicePreference: u.servicePreference ?? null,
       backgroundUrl: u.backgroundUrl,
       darkBackgroundUrl: u.darkBackgroundUrl,
       backgroundColor: u.backgroundColor,
@@ -268,7 +270,7 @@ router.patch("/auth/profile", async (req, res) => {
     res.status(401).json({ error: "Login required" });
     return;
   }
-  const { avatarUrl, bio, backgroundUrl, darkBackgroundUrl, backgroundColor, timeZone, displayTheme } = req.body ?? {};
+  const { avatarUrl, bio, backgroundUrl, darkBackgroundUrl, backgroundColor, timeZone, displayTheme, servicePreference } = req.body ?? {};
   const update: Record<string, string | null> = {};
   if (bio !== undefined) {
     if (typeof bio !== "string" || bio.length > 280) {
@@ -330,6 +332,13 @@ router.patch("/auth/profile", async (req, res) => {
       return;
     }
     update.timeZone = timeZone;
+  }
+  if (servicePreference !== undefined) {
+    if (servicePreference !== null && (typeof servicePreference !== "string" || !SERVICE_PREFERENCES.has(servicePreference))) {
+      res.status(400).json({ error: "Invalid MaxNet service preference" });
+      return;
+    }
+    update.servicePreference = servicePreference;
   }
   if (Object.keys(update).length === 0) {
     res.json({ ok: true });
@@ -427,8 +436,10 @@ router.get("/users/:username", async (req, res) => {
       username: user.username,
       isAdmin: user.isAdmin,
       avatarUrl: user.avatarUrl,
+      bio: user.bio,
       rank: user.rank,
       lastSeen: user.lastSeen,
+      servicePreference: user.servicePreference ?? null,
     },
   });
 });

@@ -51,6 +51,8 @@ export interface SharedPhoto {
   createdAt: string;
 }
 
+export type MaxNetServicePreference = "website" | "companion_app" | "both";
+
 export interface AuthUser {
   id: number;
   username: string;
@@ -62,6 +64,7 @@ export interface AuthUser {
   backgroundColor?: string | null;
   rank?: string | null;
   timeZone?: string | null;
+  servicePreference?: MaxNetServicePreference | null;
   displayTheme?: string | null;
 }
 
@@ -88,7 +91,7 @@ export async function requestNotificationEmail(email: string): Promise<void> {
   }));
 }
 
-export async function updateProfile(data: { avatarUrl?: string | null; bio?: string; backgroundUrl?: string | null; darkBackgroundUrl?: string | null; backgroundColor?: string | null; timeZone?: string | null; displayTheme?: string }): Promise<void> {
+export async function updateProfile(data: { avatarUrl?: string | null; bio?: string; backgroundUrl?: string | null; darkBackgroundUrl?: string | null; backgroundColor?: string | null; timeZone?: string | null; displayTheme?: string; servicePreference?: MaxNetServicePreference | null }): Promise<void> {
   await jsonOrThrow(await fetch(`${BASE}/auth/profile`, {
     ...opts, method: "PATCH",
     headers: { "Content-Type": "application/json" },
