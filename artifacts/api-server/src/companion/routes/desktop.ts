@@ -13,7 +13,8 @@ import {
 import { appStorage } from "../../lib/app-storage";
 import { isKlipyGifUrl, newChatMediaKey, parseChatAttachment } from "../../lib/chat-attachments";
 import {
-  registerProfile, roomsFor, createRoom, roomAccess, channelAccess,
+  registerProfile, roomsFor, createRoom, roomAccess, channelAccess, ensureRoomNotMuted, roomAvatarFor,
+  setRoomModerator, moderateRoomMember,
   upsertNotification, notificationsFor, markRead,
 } from "../lib/companion";
 
@@ -81,6 +82,7 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
         if (body.length > 2000) throw new HttpError(400, "Room messages can be up to 2,000 characters.");
         const channel = required(d.channel, "Channel");
         await channelAccess(user, target, channel);
+        await ensureRoomNotMuted(user, target);
         let mediaKey: string | null = null;
         try {
           if (media) {
@@ -110,6 +112,40 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
     case "createRoom": {
       const id = await createRoom(user, required(d.name, "Room name"), d.description?.trim() || "");
       res.json({ ok: true, id });
+      return;
+    }
+    case "setRoomAvatar": {
+      const room = await roomAccess(user, target, true);
+      if (d.remove && d.mediaDataUrl) throw new HttpError(400, "Choose a new picture or remove the current one.");
+      const media = d.mediaDataUrl ? parseChatAttachment(d.mediaDataUrl) : null;
+      if (d.mediaDataUrl && media?.kind !== "image") throw new HttpError(400, "Room pictures must be JPEG, PNG, GIF, or WebP images up to 3 MB.");
+      if (!d.remove && !media) throw new HttpError(400, "Choose a picture to upload.");
+      const stored = media ? newChatMediaKey("companion-room-avatar", media.mime) : null;
+      try {
+        if (media && stored) {
+          const uploaded = await appStorage.uploadFromBytes(stored.key, media.bytes, { compress: false });
+          if (!uploaded.ok) throw new HttpError(503, "Room picture storage is unavailable.");
+        }
+        await pool.query("UPDATE companion_rooms SET avatar_media_key=$1,avatar_media_type=$2 WHERE id=$3", [stored?.key ?? null, media?.mime ?? null, target]);
+      } catch (error) {
+        if (stored) await appStorage.delete(stored.key, { ignoreNotFound: true });
+        throw error;
+      }
+      if (room.avatar_media_key) await appStorage.delete(room.avatar_media_key, { ignoreNotFound: true });
+      res.json({ ok: true });
+      return;
+    }
+    case "setRoomModerator": {
+      if (typeof d.enabled !== "boolean") throw new HttpError(400, "Choose whether to add or remove the moderator role.");
+      await setRoomModerator(user, target, required(d.username, "Member name"), d.enabled);
+      res.json({ ok: true });
+      return;
+    }
+    case "moderateRoomMember": {
+      const action = d.moderationAction;
+      if (!action) throw new HttpError(400, "Choose a room moderation action.");
+      await moderateRoomMember(user, target, required(d.username, "Member name"), action);
+      res.json({ ok: true });
       return;
     }
     case "createChannel": {
@@ -185,6 +221,22 @@ router.get("/desktop/gif-config", async (_req, res): Promise<void> => {
   const appKey = process.env.KLIPY_APP_KEY?.trim() || null;
   res.setHeader("Cache-Control", "no-store");
   res.json({ enabled: !!appKey, appKey });
+});
+
+router.get("/desktop/room-avatar/:id", async (req, res): Promise<void> => {
+  const user = await requireIdentity(req);
+  const roomId = required(req.params.id, "Room");
+  const avatar = await roomAvatarFor(user, roomId);
+  if (!avatar.avatar_media_key || !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(avatar.avatar_media_type)) {
+    throw new HttpError(404, "Room picture not found.");
+  }
+  res.setHeader("Content-Type", avatar.avatar_media_type);
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  const stream = appStorage.downloadAsStream(avatar.avatar_media_key);
+  stream.on("error", () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
+  stream.pipe(res);
 });
 
 router.get("/desktop/media/:id", async (req, res): Promise<void> => {

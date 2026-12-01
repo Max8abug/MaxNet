@@ -41,8 +41,11 @@ export interface Room {
   name: string;
   description: string;
   owner: string;
+  avatarUrl: string | null;
   channels: Channel[];
   members: string[];
+  moderators: string[];
+  mutedMembers: string[];
   unread: number;
 }
 
@@ -122,6 +125,9 @@ export const DesktopActionInputAction = {
   invite: 'invite',
   markRead: 'markRead',
   markAllRead: 'markAllRead',
+  setRoomAvatar: 'setRoomAvatar',
+  setRoomModerator: 'setRoomModerator',
+  moderateRoomMember: 'moderateRoomMember',
 } as const;
 
 export type DesktopActionInputSource = typeof DesktopActionInputSource[keyof typeof DesktopActionInputSource];
@@ -140,6 +146,14 @@ export type DesktopActionInputKind = typeof DesktopActionInputKind[keyof typeof 
 export const DesktopActionInputKind = {
   text: 'text',
   voice: 'voice',
+} as const;
+
+export type DesktopActionInputModerationAction = typeof DesktopActionInputModerationAction[keyof typeof DesktopActionInputModerationAction];
+
+export const DesktopActionInputModerationAction = {
+  kick: 'kick',
+  mute: 'mute',
+  unmute: 'unmute',
 } as const;
 
 export interface DesktopActionInput {
@@ -164,6 +178,9 @@ export interface DesktopActionInput {
   /** @maxLength 80 */
   channel?: string;
   kind?: DesktopActionInputKind;
+  remove?: boolean;
+  enabled?: boolean;
+  moderationAction?: DesktopActionInputModerationAction;
   /** @maxLength 100 */
   code?: string;
 }

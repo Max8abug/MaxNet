@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
 import { HttpError, type Identity } from "./maxnet";
+import { canChangeRoomModerator, canModerateRoomMember, type RoomRole } from "./room-moderation";
 
 export async function registerProfile(user: Identity) {
   await pool.query(`INSERT INTO companion_profiles (user_id, username) VALUES ($1,$2)
@@ -23,12 +24,127 @@ export async function channelAccess(user: Identity, roomId: string, channelId: s
   return rows[0];
 }
 
+export async function isRoomMuted(user: Identity, roomId: string) {
+  const { rowCount } = await pool.query(
+    "SELECT 1 FROM companion_room_mutes WHERE room_id=$1 AND user_id=$2",
+    [roomId, user.id],
+  );
+  return !!rowCount;
+}
+
+export async function ensureRoomNotMuted(user: Identity, roomId: string) {
+  if (await isRoomMuted(user, roomId)) throw new HttpError(403, "You are muted in this room.");
+}
+
+export async function roomAvatarFor(user: Identity, roomId: string) {
+  const { rows } = await pool.query(`SELECT r.avatar_media_key,r.avatar_media_type
+    FROM companion_rooms r JOIN companion_members m ON m.room_id=r.id
+    WHERE r.id=$1 AND m.user_id=$2`, [roomId, user.id]);
+  if (!rows[0]?.avatar_media_key) throw new HttpError(404, "Room picture not found.");
+  return rows[0] as { avatar_media_key: string; avatar_media_type: string };
+}
+
+export async function setRoomModerator(user: Identity, roomId: string, username: string, enabled: boolean) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const room = await client.query(`SELECT r.id,r.owner_id FROM companion_rooms r
+      JOIN companion_members actor ON actor.room_id=r.id AND actor.user_id=$2
+      WHERE r.id=$1 FOR UPDATE OF r`, [roomId, user.id]);
+    if (!room.rows[0]) throw new HttpError(404, "Room not found, or you are not a member.");
+    const actorRole: RoomRole = room.rows[0].owner_id === user.id ? "owner" : "member";
+    if (actorRole !== "owner") throw new HttpError(403, "Only the room owner can assign moderators.");
+
+    const target = await client.query(`SELECT room_id,user_id FROM companion_members
+      WHERE room_id=$1 AND lower(username)=lower($2) FOR UPDATE`, [roomId, username]);
+    if (!target.rows[0]) throw new HttpError(404, "That member is not in this room.");
+    if (!canChangeRoomModerator(actorRole, Number(target.rows[0].user_id) === Number(room.rows[0].owner_id) ? "owner" : "member", room.rows[0].id, target.rows[0].room_id)) {
+      throw new HttpError(403, "The room owner cannot be assigned as a moderator.");
+    }
+    if (enabled) {
+      await client.query(`INSERT INTO companion_room_moderators (room_id,user_id,assigned_by)
+        VALUES ($1,$2,$3) ON CONFLICT (room_id,user_id) DO NOTHING`, [roomId, target.rows[0].user_id, user.id]);
+    } else {
+      await client.query("DELETE FROM companion_room_moderators WHERE room_id=$1 AND user_id=$2", [roomId, target.rows[0].user_id]);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function moderateRoomMember(
+  user: Identity,
+  roomId: string,
+  username: string,
+  action: "kick" | "mute" | "unmute",
+) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const room = await client.query(`SELECT r.id,r.owner_id,
+        EXISTS (SELECT 1 FROM companion_room_moderators am WHERE am.room_id=r.id AND am.user_id=$2) AS actor_moderator
+      FROM companion_rooms r
+      JOIN companion_members actor ON actor.room_id=r.id AND actor.user_id=$2
+      WHERE r.id=$1 FOR UPDATE OF r`, [roomId, user.id]);
+    if (!room.rows[0]) throw new HttpError(404, "Room not found, or you are not a member.");
+    const actorRole: RoomRole = room.rows[0].owner_id === user.id ? "owner" : room.rows[0].actor_moderator ? "moderator" : "member";
+    const target = await client.query(`SELECT member.room_id,member.user_id,member.username,
+        EXISTS (SELECT 1 FROM companion_room_moderators tm WHERE tm.room_id=member.room_id AND tm.user_id=member.user_id) AS target_moderator
+      FROM companion_members member
+      WHERE member.room_id=$1 AND lower(member.username)=lower($2)
+      FOR UPDATE OF member`, [roomId, username]);
+    if (!target.rows[0]) throw new HttpError(404, "That member is not in this room.");
+    const targetRole: RoomRole = Number(target.rows[0].user_id) === Number(room.rows[0].owner_id)
+      ? "owner"
+      : target.rows[0].target_moderator ? "moderator" : "member";
+    if (!canModerateRoomMember(actorRole, targetRole, room.rows[0].id, target.rows[0].room_id)) {
+      throw new HttpError(403, "Only the room owner and moderators can manage regular members.");
+    }
+
+    if (action === "mute") {
+      await client.query(`INSERT INTO companion_room_mutes (room_id,user_id,muted_by)
+        VALUES ($1,$2,$3) ON CONFLICT (room_id,user_id) DO NOTHING`, [roomId, target.rows[0].user_id, user.id]);
+      await client.query("DELETE FROM companion_voice_peers WHERE room_id=$1 AND user_id=$2", [roomId, target.rows[0].user_id]);
+      await client.query(`DELETE FROM companion_voice_signals WHERE room_id=$1
+        AND (lower(from_user)=lower($2) OR lower(to_user)=lower($2))`, [roomId, target.rows[0].username]);
+    } else if (action === "unmute") {
+      await client.query("DELETE FROM companion_room_mutes WHERE room_id=$1 AND user_id=$2", [roomId, target.rows[0].user_id]);
+    } else {
+      await client.query("DELETE FROM companion_voice_peers WHERE room_id=$1 AND user_id=$2", [roomId, target.rows[0].user_id]);
+      await client.query(`DELETE FROM companion_voice_signals WHERE room_id=$1
+        AND (lower(from_user)=lower($2) OR lower(to_user)=lower($2))`, [roomId, target.rows[0].username]);
+      await client.query(`DELETE FROM companion_reads WHERE user_id=$2
+        AND scope IN (SELECT 'room:'||id FROM companion_channels WHERE room_id=$1)`, [roomId, target.rows[0].user_id]);
+      await client.query("DELETE FROM companion_members WHERE room_id=$1 AND user_id=$2", [roomId, target.rows[0].user_id]);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function roomsFor(user: Identity) {
   const { rows } = await pool.query(`SELECT r.id,r.name,r.description,r.owner,
+    CASE WHEN r.avatar_media_key IS NOT NULL THEN '/companion/api/desktop/room-avatar/'||r.id ELSE NULL END AS "avatarUrl",
     COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name,'kind',c.kind) ORDER BY c.created_at,c.id)
       FROM companion_channels c WHERE c.room_id=r.id),'[]') as channels,
     COALESCE((SELECT json_agg(m.username ORDER BY m.joined_at)
       FROM companion_members m WHERE m.room_id=r.id),'[]') as members,
+    COALESCE((SELECT json_agg(member.username ORDER BY member.joined_at)
+      FROM companion_room_moderators moderator JOIN companion_members member
+        ON member.room_id=moderator.room_id AND member.user_id=moderator.user_id
+      WHERE moderator.room_id=r.id),'[]') as moderators,
+    COALESCE((SELECT json_agg(member.username ORDER BY member.joined_at)
+      FROM companion_room_mutes muted JOIN companion_members member
+        ON member.room_id=muted.room_id AND member.user_id=muted.user_id
+      WHERE muted.room_id=r.id),'[]') as "mutedMembers",
     (SELECT count(*)::int FROM companion_messages msg JOIN companion_channels ch ON ch.id=msg.channel_id
       WHERE ch.room_id=r.id AND msg.author_id<>$1 AND msg.created_at>
         COALESCE((SELECT rd.last_read FROM companion_reads rd WHERE rd.user_id=$1 AND rd.scope='room:'||ch.id),membership.joined_at)) as unread
