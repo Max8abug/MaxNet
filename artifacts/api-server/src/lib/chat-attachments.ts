@@ -31,7 +31,7 @@ export function parseChatAttachment(value: unknown): ParsedChatAttachment | null
   return { bytes, mime, kind: imageTypes.has(mime) ? "image" : "video" };
 }
 
-export function newChatMediaKey(scope: "chat" | "dms" | "companion-chat", mime: string) {
+export function newChatMediaKey(scope: "chat" | "dms" | "companion-chat" | "companion-room-avatar", mime: string) {
   const extension = extensionByMime[mime];
   if (!extension) throw new Error("Unsupported chat media type.");
   const id = `${randomUUID()}.${extension}`;

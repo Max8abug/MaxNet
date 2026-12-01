@@ -46,7 +46,7 @@ export function ConversationPicker({ state, view, setView, signedIn, onLogin, on
           <p className="px-2 text-xs text-muted-foreground">No rooms yet. Start one, or ask a friend for a code.</p>
         ) : rooms.map((r) => (
           <button key={r.id} className={item(is("room", r.id))} onClick={() => setView({ kind: "chat", source: "room", target: r.id })} data-testid={"button-room-" + r.id}>
-            <span className="grid h-9 w-9 place-items-center rounded-xl border-2 border-foreground bg-accent font-display text-lg font-extrabold">{r.name.slice(0, 1).toUpperCase()}</span>
+            <MxAvatar name={r.name} url={r.avatarUrl} size={36} />
             <span className="min-w-0"><span className={cn("block truncate", r.unread ? "font-extrabold" : "font-semibold")}>{r.name}</span><span className="block truncate text-xs text-muted-foreground">{r.members.length} member{r.members.length === 1 ? "" : "s"}</span></span>
             <Badge n={r.unread} />
           </button>

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGetMessages, getGetMessagesQueryKey, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
-import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff } from "lucide-react";
+import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { InviteDialog, ChannelDialog } from "@/components/room-dialogs";
+import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { useAct, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const msgs = useGetMessages(params, { query: { queryKey: getGetMessagesQueryKey(params), enabled, refetchInterval: 4000 } });
   const [search, setSearch] = useState(""); const [searchOpen, setSearchOpen] = useState(false);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false); const [membersOpen, setMembersOpen] = useState(false);
   const { run } = useAct();
   const { toast } = useToast();
   const scroller = useRef<HTMLDivElement>(null);
@@ -66,7 +67,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
       <header className="flex flex-wrap items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
         {view.source === "global" ? <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-secondary text-secondary-foreground"><Globe2 className="h-5 w-5" /></span>
           : view.source === "dm" ? <MxAvatar name={view.target} url={dmUser?.avatarUrl} online={dmUser?.online} size={40} />
-          : <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-accent font-display text-xl font-extrabold">{title.slice(0, 1).toUpperCase()}</span>}
+          : <MxAvatar name={title} url={room?.avatarUrl} size={40} />}
         <div className="min-w-0 flex-1">
           <h1 className="font-display truncate text-2xl font-extrabold leading-tight" data-testid="text-chat-title">{title}</h1>
           <p className="truncate text-xs text-muted-foreground">
@@ -76,6 +77,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
         <div className="flex items-center gap-1">
           {!isVoice && <IconBtn onClick={() => { setSearchOpen((o) => !o); setSearch(""); }} label="Search messages" testid="button-toggle-search" active={searchOpen}><Search className="h-4 w-4" /></IconBtn>}
           {room && <IconBtn onClick={() => setInviteOpen(true)} label="Invite" testid="button-invite"><UserPlus className="h-4 w-4" /></IconBtn>}
+          {room && me && <IconBtn onClick={() => setMembersOpen(true)} label="Room members and moderation" testid="button-room-members"><Users className="h-4 w-4" /></IconBtn>}
           {room && <IconBtn onClick={() => setLeaveOpen(true)} label="Leave room" testid="button-leave-room"><LogOut className="h-4 w-4" /></IconBtn>}
         </div>
         {room && (
@@ -199,6 +201,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
       {room && <>
         <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} roomId={room.id} roomName={room.name} />
         <ChannelDialog open={chanOpen} onOpenChange={setChanOpen} roomId={room.id} />
+        {me && <RoomManagementDialog open={membersOpen} onOpenChange={setMembersOpen} room={room} me={me} />}
         <AlertDialog open={leaveOpen} onOpenChange={setLeaveOpen}>
           <AlertDialogContent className="sticker rounded-2xl bg-card">
             <AlertDialogHeader><AlertDialogTitle className="font-display text-2xl">Leave {room.name}?</AlertDialogTitle><AlertDialogDescription>You'll need a fresh invite to come back.</AlertDialogDescription></AlertDialogHeader>

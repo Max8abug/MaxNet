@@ -48,12 +48,15 @@ export const GetDesktopStateResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "owner": zod.string(),
+  "avatarUrl": zod.string().nullable(),
   "channels": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "kind": zod.enum(['text', 'voice'])
 })),
   "members": zod.array(zod.string()),
+  "moderators": zod.array(zod.string()),
+  "mutedMembers": zod.array(zod.string()),
   "unread": zod.int()
 })),
   "conversations": zod.array(zod.object({
@@ -117,7 +120,7 @@ export const desktopActionBodyCodeMax = 100;
 
 
 export const DesktopActionBody = zod.object({
-  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead']),
+  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead', 'setRoomAvatar', 'setRoomModerator', 'moderateRoomMember']),
   "username": zod.string().max(desktopActionBodyUsernameMax).optional(),
   "password": zod.string().max(desktopActionBodyPasswordMax).optional(),
   "body": zod.string().max(desktopActionBodyBodyMax).optional(),
@@ -129,6 +132,9 @@ export const DesktopActionBody = zod.object({
   "target": zod.string().max(desktopActionBodyTargetMax).optional(),
   "channel": zod.string().max(desktopActionBodyChannelMax).optional(),
   "kind": zod.enum(['text', 'voice']).optional(),
+  "remove": zod.boolean().optional(),
+  "enabled": zod.boolean().optional(),
+  "moderationAction": zod.enum(['kick', 'mute', 'unmute']).optional(),
   "code": zod.string().max(desktopActionBodyCodeMax).optional()
 })
 
