@@ -121,6 +121,13 @@ export const pool = {query: async (sql) => {
   app.get("/api/moderation/capabilities", (_req, res) => res.json({ canOpen: false }));
   app.get("/api/bans", (_req, res) => res.status(403).json({ error: "Admin only" }));
   app.post("/api/bans", express.json(), (_req, res) => res.status(403).json({ error: "Need ban permission" }));
+  app.post("/api/social/posts/:id/comments", express.json(), (_req, res) => res.json({ ok: true }));
+  app.post("/api/social/posts/:id/repost", express.json(), (_req, res) => res.json({ ok: true }));
+  app.post("/api/social/comments/:id/like", express.json(), (_req, res) => res.json({ ok: true }));
+  app.post("/api/social/comments/:id/repost", express.json(), (_req, res) => res.json({ ok: true }));
+  app.post("/api/social/follow/:username", express.json(), (_req, res) => res.json({ ok: true }));
+  app.delete("/api/social/follow/:username", (_req, res) => res.json({ ok: true }));
+  app.post("/api/news/:id/comments", express.json(), (_req, res) => res.json({ ok: true }));
   app.get("/api/auth/me", (req, res) => {
     res.json({ user: req.headers.cookie?.includes("sid=fixture-session")
       ? { id: 1001, username: "fixture-user" } : null });
@@ -179,6 +186,23 @@ export const pool = {query: async (sql) => {
       body: JSON.stringify({ path: "/ip-bans", method: "POST", payload: { ip: "192.0.2.20" } }),
     });
     assert.equal(res.status, 400, "unlisted moderation writes are rejected by the bridge");
+    for (const [path, method] of [
+      ["/social/posts/123/repost", "POST"],
+      ["/social/comments/456/like", "POST"],
+      ["/social/comments/456/repost", "POST"],
+      ["/social/posts/123/comments", "POST"],
+      ["/social/follow/fixture-member", "POST"],
+      ["/social/follow/fixture-member", "DELETE"],
+      ["/news/123/comments", "POST"],
+    ]) {
+      res = await request("/cohost/api/desktop/site", {
+        method: "POST",
+        headers: { ...bridgeHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ path, method, payload: { body: "fixture comment" } }),
+      });
+      assert.equal(res.status, 200, `${method} ${path} should reach its existing MaxNet route`);
+      assert.deepEqual(await res.json(), { ok: true });
+    }
     assert.equal(siteConnection(), undefined, "request connection context must not leak");
   } finally {
     globalThis.fetch = originalFetch;
