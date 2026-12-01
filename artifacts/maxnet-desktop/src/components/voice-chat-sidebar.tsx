@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { getGetMessagesQueryKey, useGetMessages, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
-import { Hash, Loader2, Send } from "lucide-react";
-import { useAct, ago, errMsg } from "@/lib/maxnet";
+import { Hash } from "lucide-react";
+import { useAct, ago } from "@/lib/maxnet";
 import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { cn } from "@/lib/utils";
+import { ChatComposer } from "@/components/chat-composer";
 
 export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState["rooms"][number]; state?: DesktopState; onLogin: () => void }) {
   const channels = room.channels.filter(channel => channel.kind === "text");
   const [selected, setSelected] = useState(() => channels[0]?.id ?? "");
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [sendError, setSendError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const { run, pending } = useAct();
+  const { run } = useAct();
   const runRef = useRef(run);
   runRef.current = run;
   const username = state?.user?.username;
@@ -36,19 +35,6 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
     if (!selected || !username) return;
     runRef.current({ action: "markRead", source: "room", target: room.id, channel: selected }).catch(() => {});
   }, [room.id, selected, username]);
-
-  const send = async (event?: React.FormEvent) => {
-    event?.preventDefault();
-    const body = draft.trim();
-    if (!body || !selected) return;
-    setSendError(null);
-    try {
-      await run({ action: "send", source: "room", target: room.id, channel: selected, body });
-      setDraft("");
-    } catch (error) {
-      setSendError(errMsg(error));
-    }
-  };
 
   return (
     <>
@@ -93,36 +79,22 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
                       <time className="shrink-0 font-mono text-[9px] text-muted-foreground">{ago(message.createdAt)}</time>
                     </div>
                     {message.body && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body}</p>}
-                    {message.imageUrl && <img src={message.imageUrl} alt="" className="mt-1 max-h-32 rounded-lg border border-foreground/30" loading="lazy" />}
+                    {message.imageUrl && <><img src={message.imageUrl} alt="" className="mt-1 max-h-32 rounded-lg border border-foreground/30" loading="lazy" />{message.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
+                    {message.videoUrl && <video src={message.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-32 max-w-full rounded-lg border border-foreground/30" />}
                   </div>
                 </article>
               );
             })}
           </div>
 
-          <form onSubmit={send} className="border-t border-foreground/20 p-2.5">
-            {sendError && <p className="mb-1 text-[11px] text-destructive">{sendError}</p>}
-            {state?.user ? (
-              <div className="flex items-end gap-1.5 rounded-xl border border-foreground/35 bg-background p-1">
-                <textarea
-                  value={draft}
-                  onChange={event => setDraft(event.target.value)}
-                  onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
-                  maxLength={2000}
-                  rows={1}
-                  placeholder="Message the room…"
-                  aria-label="Message the room"
-                  className="max-h-24 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-xs outline-none placeholder:text-muted-foreground"
-                  data-testid="input-voice-text-message"
-                />
-                <button type="submit" disabled={pending || !draft.trim()} aria-label="Send message" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40" data-testid="button-send-voice-text">
-                  {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                </button>
-              </div>
-            ) : (
+          {state?.user ? (
+            <ChatComposer source="room" target={room.id} channel={selected} placeholder="Message the room…"
+              authenticated variant="compact" maxLength={2000} testId="voice-text" />
+          ) : (
+            <form className="border-t border-foreground/20 p-2.5">
               <button type="button" onClick={onLogin} className="w-full rounded-xl border border-dashed border-foreground/40 px-2 py-2 text-xs font-semibold hover:bg-background">Sign in to chat</button>
-            )}
-          </form>
+            </form>
+          )}
         </>
       )}
     </aside>

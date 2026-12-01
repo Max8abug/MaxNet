@@ -48,12 +48,15 @@ export const GetDesktopStateResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "owner": zod.string(),
+  "avatarUrl": zod.string().nullable(),
   "channels": zod.array(zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "kind": zod.enum(['text', 'voice'])
 })),
   "members": zod.array(zod.string()),
+  "moderators": zod.array(zod.string()),
+  "mutedMembers": zod.array(zod.string()),
   "unread": zod.int()
 })),
   "conversations": zod.array(zod.object({
@@ -88,7 +91,8 @@ export const GetMessagesResponseItem = zod.object({
   "author": zod.string(),
   "body": zod.string(),
   "createdAt": zod.string(),
-  "imageUrl": zod.string().nullish()
+  "imageUrl": zod.string().nullish(),
+  "videoUrl": zod.string().nullish()
 })
 export const GetMessagesResponse = zod.array(GetMessagesResponseItem)
 
@@ -98,6 +102,10 @@ export const desktopActionBodyUsernameMax = 80;
 export const desktopActionBodyPasswordMax = 128;
 
 export const desktopActionBodyBodyMax = 2000;
+
+export const desktopActionBodyMediaDataUrlMax = 8500000;
+
+export const desktopActionBodyGifUrlMax = 2000;
 
 export const desktopActionBodyNameMax = 80;
 
@@ -112,16 +120,21 @@ export const desktopActionBodyCodeMax = 100;
 
 
 export const DesktopActionBody = zod.object({
-  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead']),
+  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead', 'setRoomAvatar', 'setRoomModerator', 'moderateRoomMember']),
   "username": zod.string().max(desktopActionBodyUsernameMax).optional(),
   "password": zod.string().max(desktopActionBodyPasswordMax).optional(),
   "body": zod.string().max(desktopActionBodyBodyMax).optional(),
+  "mediaDataUrl": zod.string().max(desktopActionBodyMediaDataUrlMax).optional(),
+  "gifUrl": zod.string().max(desktopActionBodyGifUrlMax).optional(),
   "name": zod.string().max(desktopActionBodyNameMax).optional(),
   "description": zod.string().max(desktopActionBodyDescriptionMax).optional(),
   "source": zod.enum(['global', 'room', 'dm', 'notification']).optional(),
   "target": zod.string().max(desktopActionBodyTargetMax).optional(),
   "channel": zod.string().max(desktopActionBodyChannelMax).optional(),
   "kind": zod.enum(['text', 'voice']).optional(),
+  "remove": zod.boolean().optional(),
+  "enabled": zod.boolean().optional(),
+  "moderationAction": zod.enum(['kick', 'mute', 'unmute']).optional(),
   "code": zod.string().max(desktopActionBodyCodeMax).optional()
 })
 

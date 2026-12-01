@@ -10,8 +10,11 @@ import {
   identity, requireIdentity, normalizedUser, normalizedMessage,
   invalidatePublicSite,
 } from "../lib/maxnet";
+import { appStorage } from "../../lib/app-storage";
+import { isKlipyGifUrl, newChatMediaKey, parseChatAttachment } from "../../lib/chat-attachments";
 import {
-  registerProfile, roomsFor, createRoom, roomAccess, channelAccess,
+  registerProfile, roomsFor, createRoom, roomAccess, channelAccess, ensureRoomNotMuted, roomAvatarFor,
+  setRoomModerator, moderateRoomMember,
   upsertNotification, notificationsFor, markRead,
 } from "../lib/companion";
 
@@ -51,25 +54,57 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
   const target = d.target ?? "";
   switch (d.action) {
     case "send": {
-      const body = required(d.body, "Message");
+      const body = d.body?.trim() ?? "";
+      const media = d.mediaDataUrl ? parseChatAttachment(d.mediaDataUrl) : null;
+      const gifUrl = d.gifUrl ? isKlipyGifUrl(d.gifUrl) : null;
+      if (d.mediaDataUrl && !media) throw new HttpError(400, "Choose an image, GIF, MP4, or WebM within the size limit.");
+      if (d.gifUrl && !gifUrl) throw new HttpError(400, "Only GIFs served by KLIPY can be shared from GIF search.");
+      if (media && gifUrl) throw new HttpError(400, "Send one attachment at a time.");
+      if (!body && !media && !gifUrl) throw new HttpError(400, "Write a message or attach media.");
       if (d.source === "global") {
         if (body.length > 500) throw new HttpError(400, "Global messages can be up to 500 characters.");
-        await siteFetch("/chat", siteCookie(req), "POST", { body, room: "lobby" });
+        await siteFetch("/chat", siteCookie(req), "POST", {
+          body, room: "lobby",
+          ...(media?.kind === "image" ? { imageUrl: d.mediaDataUrl } : {}),
+          ...(media?.kind === "video" ? { videoUrl: d.mediaDataUrl } : {}),
+          ...(gifUrl ? { imageUrl: gifUrl } : {}),
+        });
         invalidatePublicSite("/chat?");
       } else if (d.source === "dm") {
         if (body.length > 1000) throw new HttpError(400, "Direct messages can be up to 1,000 characters.");
-        await siteFetch(`/dms/${encodeURIComponent(required(target, "Recipient"))}`, siteCookie(req), "POST", { body });
+        await siteFetch(`/dms/${encodeURIComponent(required(target, "Recipient"))}`, siteCookie(req), "POST", {
+          body,
+          ...(media?.kind === "image" ? { imageUrl: d.mediaDataUrl } : {}),
+          ...(media?.kind === "video" ? { videoUrl: d.mediaDataUrl } : {}),
+          ...(gifUrl ? { imageUrl: gifUrl } : {}),
+        });
       } else if (d.source === "room") {
+        if (body.length > 2000) throw new HttpError(400, "Room messages can be up to 2,000 characters.");
         const channel = required(d.channel, "Channel");
         await channelAccess(user, target, channel);
-        const { rows } = await pool.query(`INSERT INTO companion_messages (channel_id,author_id,author,body)
-          VALUES ($1,$2,$3,$4) RETURNING id,created_at`, [channel, user.id, user.username, body]);
-        const members = await pool.query("SELECT user_id,username FROM companion_members WHERE room_id=$1 AND user_id<>$2", [target, user.id]);
-        for (const member of members.rows) {
-          const escaped = member.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          if (new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(body)) {
-            await upsertNotification({ id: `room:${rows[0].id}`, userId: member.user_id, kind: "mention", title: `${user.username} mentioned you`, body, source: "room", target, channel });
+        await ensureRoomNotMuted(user, target);
+        let mediaKey: string | null = null;
+        try {
+          if (media) {
+            const stored = newChatMediaKey("companion-chat", media.mime);
+            const uploaded = await appStorage.uploadFromBytes(stored.key, media.bytes, { compress: false });
+            if (!uploaded.ok) throw new HttpError(503, "Attachment storage is unavailable.");
+            mediaKey = stored.key;
           }
+          const { rows } = await pool.query(`INSERT INTO companion_messages
+            (channel_id,author_id,author,body,media_object_key,media_type,media_external_url)
+            VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id,created_at`,
+          [channel, user.id, user.username, body, mediaKey, media?.mime ?? (gifUrl ? "image/gif" : null), gifUrl]);
+          const members = await pool.query("SELECT user_id,username FROM companion_members WHERE room_id=$1 AND user_id<>$2", [target, user.id]);
+          for (const member of members.rows) {
+            const escaped = member.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(body)) {
+              await upsertNotification({ id: `room:${rows[0].id}`, userId: member.user_id, kind: "mention", title: `${user.username} mentioned you`, body, source: "room", target, channel });
+            }
+          }
+        } catch (error) {
+          if (mediaKey) await appStorage.delete(mediaKey, { ignoreNotFound: true });
+          throw error;
         }
       } else throw new HttpError(400, "Select a conversation first.");
       break;
@@ -77,6 +112,40 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
     case "createRoom": {
       const id = await createRoom(user, required(d.name, "Room name"), d.description?.trim() || "");
       res.json({ ok: true, id });
+      return;
+    }
+    case "setRoomAvatar": {
+      const room = await roomAccess(user, target, true);
+      if (d.remove && d.mediaDataUrl) throw new HttpError(400, "Choose a new picture or remove the current one.");
+      const media = d.mediaDataUrl ? parseChatAttachment(d.mediaDataUrl) : null;
+      if (d.mediaDataUrl && media?.kind !== "image") throw new HttpError(400, "Room pictures must be JPEG, PNG, GIF, or WebP images up to 3 MB.");
+      if (!d.remove && !media) throw new HttpError(400, "Choose a picture to upload.");
+      const stored = media ? newChatMediaKey("companion-room-avatar", media.mime) : null;
+      try {
+        if (media && stored) {
+          const uploaded = await appStorage.uploadFromBytes(stored.key, media.bytes, { compress: false });
+          if (!uploaded.ok) throw new HttpError(503, "Room picture storage is unavailable.");
+        }
+        await pool.query("UPDATE companion_rooms SET avatar_media_key=$1,avatar_media_type=$2 WHERE id=$3", [stored?.key ?? null, media?.mime ?? null, target]);
+      } catch (error) {
+        if (stored) await appStorage.delete(stored.key, { ignoreNotFound: true });
+        throw error;
+      }
+      if (room.avatar_media_key) await appStorage.delete(room.avatar_media_key, { ignoreNotFound: true });
+      res.json({ ok: true });
+      return;
+    }
+    case "setRoomModerator": {
+      if (typeof d.enabled !== "boolean") throw new HttpError(400, "Choose whether to add or remove the moderator role.");
+      await setRoomModerator(user, target, required(d.username, "Member name"), d.enabled);
+      res.json({ ok: true });
+      return;
+    }
+    case "moderateRoomMember": {
+      const action = d.moderationAction;
+      if (!action) throw new HttpError(400, "Choose a room moderation action.");
+      await moderateRoomMember(user, target, required(d.username, "Member name"), action);
+      res.json({ ok: true });
       return;
     }
     case "createChannel": {
@@ -148,6 +217,48 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
   res.json({ ok: true });
 });
 
+router.get("/desktop/gif-config", async (_req, res): Promise<void> => {
+  const appKey = process.env.KLIPY_APP_KEY?.trim() || null;
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ enabled: !!appKey, appKey });
+});
+
+router.get("/desktop/room-avatar/:id", async (req, res): Promise<void> => {
+  const user = await requireIdentity(req);
+  const roomId = required(req.params.id, "Room");
+  const avatar = await roomAvatarFor(user, roomId);
+  if (!avatar.avatar_media_key || !["image/jpeg", "image/png", "image/gif", "image/webp"].includes(avatar.avatar_media_type)) {
+    throw new HttpError(404, "Room picture not found.");
+  }
+  res.setHeader("Content-Type", avatar.avatar_media_type);
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  const stream = appStorage.downloadAsStream(avatar.avatar_media_key);
+  stream.on("error", () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
+  stream.pipe(res);
+});
+
+router.get("/desktop/media/:id", async (req, res): Promise<void> => {
+  const user = await requireIdentity(req);
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new HttpError(404, "Attachment not found.");
+  const result = await pool.query(`SELECT m.media_object_key,m.media_type,m.channel_id,c.room_id
+    FROM companion_messages m JOIN companion_channels c ON c.id=m.channel_id WHERE m.id=$1`, [id]);
+  const media = result.rows[0];
+  if (!media?.media_object_key || !["image/jpeg", "image/png", "image/gif", "image/webp", "video/mp4", "video/webm"].includes(media.media_type)) {
+    throw new HttpError(404, "Attachment not found.");
+  }
+  await channelAccess(user, media.room_id, media.channel_id);
+  res.setHeader("Content-Type", media.media_type);
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  const stream = appStorage.downloadAsStream(media.media_object_key);
+  stream.on("error", () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
+  stream.pipe(res);
+});
+
 router.get("/desktop/messages", async (req, res): Promise<void> => {
   const p = GetMessagesQueryParams.safeParse(req.query);
   if (!p.success) throw new HttpError(400, "Invalid conversation.");
@@ -162,9 +273,14 @@ router.get("/desktop/messages", async (req, res): Promise<void> => {
       messages = result.data.map(normalizedMessage);
     } else {
       await channelAccess(user, required(target, "Room"), required(channel, "Channel"));
-      const result = await pool.query(`SELECT id,author,body,created_at AS "createdAt" FROM companion_messages
+      const result = await pool.query(`SELECT id,author,body,created_at AS "createdAt",media_type,media_external_url
+        FROM companion_messages
         WHERE channel_id=$1 ORDER BY id DESC LIMIT 150`, [channel]);
-      messages = result.rows.reverse().map(normalizedMessage);
+      messages = result.rows.reverse().map((row) => normalizedMessage({
+        ...row,
+        imageUrl: row.media_external_url || (row.media_type?.startsWith("image/") ? `/companion/api/desktop/media/${row.id}` : null),
+        videoUrl: row.media_type?.startsWith("video/") ? `/companion/api/desktop/media/${row.id}` : null,
+      }));
     }
   }
   res.json(GetMessagesResponse.parse(messages));

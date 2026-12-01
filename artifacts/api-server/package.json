@@ -14,8 +14,9 @@
     "test:game-saves": "node ./tests/run-game-saves-tests.mjs",
     "test:storage-report": "node ./tests/run-storage-report-tests.mjs",
     "test:feature-archives": "node ./tests/run-feature-archives-tests.mjs",
+    "test:chat-attachments": "node --experimental-strip-types --test ./tests/chat-attachments.test.mjs",
     "test:moderation-access": "node --experimental-strip-types --test ./tests/moderation-access.test.mjs",
-    "test:companion": "node ./tests/run-companion-tests.mjs",
+    "test:companion": "node ./tests/run-companion-tests.mjs && node --experimental-strip-types --test ./tests/room-moderation.test.mjs",
     "test:spotify-import": "node ./tests/run-spotify-import-tests.mjs && node ./tests/run-spotify-route-tests.mjs"
   },
   "dependencies": {

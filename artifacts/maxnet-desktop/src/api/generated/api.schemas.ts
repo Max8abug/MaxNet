@@ -41,8 +41,11 @@ export interface Room {
   name: string;
   description: string;
   owner: string;
+  avatarUrl: string | null;
   channels: Channel[];
   members: string[];
+  moderators: string[];
+  mutedMembers: string[];
   unread: number;
 }
 
@@ -60,6 +63,8 @@ export interface Message {
   createdAt: string;
   /** @nullable */
   imageUrl?: string | null;
+  /** @nullable */
+  videoUrl?: string | null;
 }
 
 export interface NewsItem {
@@ -120,6 +125,9 @@ export const DesktopActionInputAction = {
   invite: 'invite',
   markRead: 'markRead',
   markAllRead: 'markAllRead',
+  setRoomAvatar: 'setRoomAvatar',
+  setRoomModerator: 'setRoomModerator',
+  moderateRoomMember: 'moderateRoomMember',
 } as const;
 
 export type DesktopActionInputSource = typeof DesktopActionInputSource[keyof typeof DesktopActionInputSource];
@@ -140,6 +148,14 @@ export const DesktopActionInputKind = {
   voice: 'voice',
 } as const;
 
+export type DesktopActionInputModerationAction = typeof DesktopActionInputModerationAction[keyof typeof DesktopActionInputModerationAction];
+
+export const DesktopActionInputModerationAction = {
+  kick: 'kick',
+  mute: 'mute',
+  unmute: 'unmute',
+} as const;
+
 export interface DesktopActionInput {
   action: DesktopActionInputAction;
   /** @maxLength 80 */
@@ -148,6 +164,10 @@ export interface DesktopActionInput {
   password?: string;
   /** @maxLength 2000 */
   body?: string;
+  /** @maxLength 8500000 */
+  mediaDataUrl?: string;
+  /** @maxLength 2000 */
+  gifUrl?: string;
   /** @maxLength 80 */
   name?: string;
   /** @maxLength 280 */
@@ -158,6 +178,9 @@ export interface DesktopActionInput {
   /** @maxLength 80 */
   channel?: string;
   kind?: DesktopActionInputKind;
+  remove?: boolean;
+  enabled?: boolean;
+  moderationAction?: DesktopActionInputModerationAction;
   /** @maxLength 100 */
   code?: string;
 }

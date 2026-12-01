@@ -9,6 +9,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
+process.env.KLIPY_APP_KEY = "";
 const directory = await mkdtemp(path.join(tmpdir(), "maxnet-companion-"));
 let server;
 let postgresStarted = false;
@@ -68,6 +69,8 @@ export const pool = {query: async (sql) => {
   res = await request("/companion/api/healthz");
   assert.deepEqual(await res.json(), { status: "ok" });
   assert.equal(res.headers.get("x-maxnet-service"), "companion");
+  res = await request("/companion/api/desktop/gif-config");
+  assert.deepEqual(await res.json(), { enabled: false, appKey: null });
   assert.deepEqual(await (await request("/api/healthz")).json(), { website: true });
   assert.equal(await (await request("/")).text(), "Original website");
   res = await request("/companion/api/unknown");
@@ -90,6 +93,11 @@ export const pool = {query: async (sql) => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: '{"action":"logout"}',
   });
   assert.equal(res.status, 200);
+  const largeAction = JSON.stringify({ action: "logout", padding: "x".repeat(7 * 1024 * 1024) });
+  res = await request("/companion/api/desktop/action", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: largeAction,
+  });
+  assert.equal(res.status, 200, "desktop actions accept attachment-sized JSON bodies");
   assert.match(res.headers.get("set-cookie"), /Path=\/companion;/);
   const cookies = [];
   const fakeResponse = {
@@ -195,7 +203,19 @@ export const pool = {query: async (sql) => {
   const psql = ["-h", directory, "-p", "55487", "-U", "companion_test", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"];
   command("psql", psql, `CREATE TABLE website_sentinel (value text); INSERT INTO website_sentinel VALUES ('preserved');\nBEGIN;\n${companionSchema}\nCOMMIT;\nBEGIN;\n${companionSchema}\nCOMMIT;`);
   const rows = command("psql", psql, "SELECT value FROM website_sentinel; SELECT count(*) FROM pg_tables WHERE tablename LIKE 'companion_%';");
-  assert.equal(rows.trim(), "preserved\n10");
+  assert.equal(rows.trim(), "preserved\n12");
+  command("psql", psql, `INSERT INTO companion_rooms (id,name,owner_id,owner,avatar_media_key,avatar_media_type)
+    VALUES ('room-test','Test room',1,'owner','companion-room-avatar/test.png','image/png');
+    INSERT INTO companion_members (room_id,user_id,username) VALUES
+      ('room-test',1,'owner'),('room-test',2,'moderator'),('room-test',3,'muted');
+    INSERT INTO companion_room_moderators (room_id,user_id,assigned_by) VALUES ('room-test',2,1);
+    INSERT INTO companion_room_mutes (room_id,user_id,muted_by) VALUES ('room-test',3,1);
+    DELETE FROM companion_members WHERE room_id='room-test' AND user_id IN (2,3);`);
+  const cleanup = command("psql", psql, `SELECT count(*) FROM companion_room_moderators;
+    SELECT count(*) FROM companion_room_mutes;
+    SELECT count(*) FROM information_schema.columns WHERE table_name='companion_rooms'
+      AND column_name IN ('avatar_media_key','avatar_media_type');`);
+  assert.equal(cleanup.trim(), "0\n0\n2", "leaving a room clears roles and the avatar metadata remains");
   console.log("PASS: real PostgreSQL bootstrap is idempotent and preserves unrelated website data");
 } finally {
   if (server) await new Promise(resolve => server.close(resolve));

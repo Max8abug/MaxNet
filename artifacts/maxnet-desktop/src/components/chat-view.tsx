@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGetMessages, getGetMessagesQueryKey, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
-import { Globe2, Hash, Volume2, Search, Send, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff } from "lucide-react";
+import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { InviteDialog, ChannelDialog } from "@/components/room-dialogs";
+import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { useAct, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import type { VoiceApi } from "@/components/voice-bar";
 import { VoiceChatSidebar } from "@/components/voice-chat-sidebar";
+import { ChatComposer } from "@/components/chat-composer";
 
 export function ChatView({ view, state, setView, onLogin, voice }: { view: Extract<View, { kind: "chat" }>; state?: DesktopState; setView: (v: View) => void; onLogin: () => void; voice: VoiceApi }) {
   const me = state?.user?.username;
@@ -23,11 +25,9 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const enabled = view.source === "global" || (view.source === "dm" && !!me) || (view.source === "room" && !!channel && !isVoice);
   const msgs = useGetMessages(params, { query: { queryKey: getGetMessagesQueryKey(params), enabled, refetchInterval: 4000 } });
   const [search, setSearch] = useState(""); const [searchOpen, setSearchOpen] = useState(false);
-  const [draft, setDraft] = useState("");
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
-  const [sendErr, setSendErr] = useState<string | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false);
-  const { run, pending } = useAct();
+  const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false); const [membersOpen, setMembersOpen] = useState(false);
+  const { run } = useAct();
   const { toast } = useToast();
   const scroller = useRef<HTMLDivElement>(null);
   const compact = getPrefs().compact;
@@ -51,14 +51,6 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
     runRef.current({ action: "markRead", source: view.source, target: "target" in view ? view.target : undefined, channel: channel?.id }).catch(() => {});
   }, [key, unread, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const send = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const body = draft.trim(); if (!body) return;
-    setSendErr(null);
-    try { await run({ action: "send", source: view.source, target: "target" in view ? view.target : undefined, channel: channel?.id, body }); setDraft(""); }
-    catch (x) { setSendErr(errMsg(x)); }
-  };
-
   const title = view.source === "global" ? "Global" : view.source === "dm" ? view.target : room?.name ?? "Room";
   const dmUser = view.source === "dm" ? state?.users.find((u) => u.username === view.target) : undefined;
   const inThisVoice = voice.active && room && channel && voice.active.room === room.id && voice.active.channel === channel.id;
@@ -75,7 +67,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
       <header className="flex flex-wrap items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
         {view.source === "global" ? <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-secondary text-secondary-foreground"><Globe2 className="h-5 w-5" /></span>
           : view.source === "dm" ? <MxAvatar name={view.target} url={dmUser?.avatarUrl} online={dmUser?.online} size={40} />
-          : <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-accent font-display text-xl font-extrabold">{title.slice(0, 1).toUpperCase()}</span>}
+          : <MxAvatar name={title} url={room?.avatarUrl} size={40} />}
         <div className="min-w-0 flex-1">
           <h1 className="font-display truncate text-2xl font-extrabold leading-tight" data-testid="text-chat-title">{title}</h1>
           <p className="truncate text-xs text-muted-foreground">
@@ -85,6 +77,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
         <div className="flex items-center gap-1">
           {!isVoice && <IconBtn onClick={() => { setSearchOpen((o) => !o); setSearch(""); }} label="Search messages" testid="button-toggle-search" active={searchOpen}><Search className="h-4 w-4" /></IconBtn>}
           {room && <IconBtn onClick={() => setInviteOpen(true)} label="Invite" testid="button-invite"><UserPlus className="h-4 w-4" /></IconBtn>}
+          {room && me && <IconBtn onClick={() => setMembersOpen(true)} label="Room members and moderation" testid="button-room-members"><Users className="h-4 w-4" /></IconBtn>}
           {room && <IconBtn onClick={() => setLeaveOpen(true)} label="Leave room" testid="button-leave-room"><LogOut className="h-4 w-4" /></IconBtn>}
         </div>
         {room && (
@@ -184,35 +177,31 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                   <div className="min-w-0 flex-1">
                      {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
                     {m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
-                    {m.imageUrl && <img src={m.imageUrl} alt="" className="mt-1 max-h-64 rounded-xl border-2 border-foreground" loading="lazy" />}
+                     {m.imageUrl && <><img src={m.imageUrl} alt="" className="mt-1 max-h-64 rounded-xl border-2 border-foreground" loading="lazy" />{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
+                     {m.videoUrl && <video src={m.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-64 max-w-full rounded-xl border-2 border-foreground" />}
                   </div>
                 </div>
               );
             })}
           </div>
-          <form onSubmit={send} className="border-t-2 border-foreground p-3 sm:p-4">
-            {sendErr && <p className="pop mb-2 text-sm text-destructive" data-testid="text-send-error">{sendErr}</p>}
-            {me ? (
-              <div className="flex items-end gap-2 rounded-2xl border-2 border-foreground bg-card p-1.5 focus-within:shadow-[3px_3px_0_hsl(var(--primary))] transition-shadow">
-                <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} rows={1}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-                  placeholder={"Say something in " + (view.source === "room" ? "#" + (channel?.name ?? "") : title)} className="max-h-32 min-h-[40px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-muted-foreground" data-testid="input-message" />
-                <button type="submit" disabled={pending || !draft.trim()} className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground transition hover:rotate-[-8deg] disabled:opacity-40" data-testid="button-send">
-                  {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                </button>
-              </div>
-            ) : (
+          {me ? (
+            <ChatComposer source={view.source} target={"target" in view ? view.target : undefined} channel={channel?.id}
+              placeholder={"Say something in " + (view.source === "room" ? "#" + (channel?.name ?? "") : title)}
+              authenticated maxLength={view.source === "global" ? 500 : view.source === "dm" ? 1000 : 2000} testId="chat" />
+          ) : (
+            <form className="border-t-2 border-foreground p-3 sm:p-4">
               <button type="button" onClick={onLogin} className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-foreground/50 bg-card/60 py-3 text-sm font-semibold transition hover:border-foreground hover:bg-card" data-testid="button-signin-to-chat">
                 <Lock className="h-4 w-4" />You're reading as a guest. Sign in to chat.
               </button>
-            )}
-          </form>
+            </form>
+          )}
         </>
       )}
 
       {room && <>
         <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} roomId={room.id} roomName={room.name} />
         <ChannelDialog open={chanOpen} onOpenChange={setChanOpen} roomId={room.id} />
+        {me && <RoomManagementDialog open={membersOpen} onOpenChange={setMembersOpen} room={room} me={me} />}
         <AlertDialog open={leaveOpen} onOpenChange={setLeaveOpen}>
           <AlertDialogContent className="sticker rounded-2xl bg-card">
             <AlertDialogHeader><AlertDialogTitle className="font-display text-2xl">Leave {room.name}?</AlertDialogTitle><AlertDialogDescription>You'll need a fresh invite to come back.</AlertDialogDescription></AlertDialogHeader>

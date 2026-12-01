@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { VoiceActionBody, GetVoiceEventsQueryParams, GetVoiceEventsResponse } from "../validation";
 import { requireIdentity, HttpError } from "../lib/maxnet";
-import { channelAccess } from "../lib/companion";
+import { channelAccess, ensureRoomNotMuted, isRoomMuted } from "../lib/companion";
 
 const router: IRouter = Router();
 
@@ -12,6 +12,7 @@ router.get("/desktop/voice", async (req, res): Promise<void> => {
   const { room, channel, after } = input.data;
   const user = await requireIdentity(req);
   await channelAccess(user, room, channel, "voice");
+  if (await isRoomMuted(user, room)) throw new HttpError(409, "You are muted in this room. Ask the owner or a moderator to unmute you.");
   const peers = await pool.query(`SELECT username FROM companion_voice_peers
     WHERE room_id=$1 AND channel_id=$2 AND last_seen>now()-interval '35 seconds' ORDER BY username`, [room, channel]);
   const joined = peers.rows.some(p => p.username === user.username);
@@ -33,10 +34,14 @@ router.post("/desktop/voice", async (req, res): Promise<void> => {
     return;
   }
   await channelAccess(user, d.room, d.channel, "voice");
+  await ensureRoomNotMuted(user, d.room);
   if (d.kind === "join") {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      await client.query("SELECT id FROM companion_rooms WHERE id=$1 FOR UPDATE", [d.room]);
+      const muted = await client.query("SELECT 1 FROM companion_room_mutes WHERE room_id=$1 AND user_id=$2", [d.room, user.id]);
+      if (muted.rowCount) throw new HttpError(403, "You are muted in this room.");
       await client.query("SELECT id FROM companion_channels WHERE id=$1 FOR UPDATE", [d.channel]);
       const { rows } = await client.query(`SELECT count(*)::int AS n FROM companion_voice_peers
         WHERE channel_id=$1 AND user_id<>$2 AND last_seen>now()-interval '35 seconds'`, [d.channel, user.id]);

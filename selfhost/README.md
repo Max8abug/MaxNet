@@ -98,15 +98,22 @@ other users. Do not expose it as an nginx static directory: the API enforces
 publish/offline status and rank permissions when serving files. Keep the same
 directory when restarting or changing launch methods.
 
-**Back up both PostgreSQL and the upload directory**, or use the in-app
-**Site Backup** tool's version 2 export, which contains the explicitly listed
-site tables plus all referenced wiki/mini-site file bytes. Older version 1
-exports are database-only and cannot recover uploads. A raw PostgreSQL dump
-still needs a matching copy of the upload directory.
+**Back up both PostgreSQL and the upload directory**. The in-app **Site Backup**
+tool's version 2 export includes its listed site tables and referenced
+wiki/mini-site files, but chat attachments remain in the upload directory and
+need a matching file backup. Older version 1 exports are database-only and
+cannot recover uploads. A raw PostgreSQL dump also needs a matching copy of the
+upload directory.
 
 Replit previews use their App Storage bucket instead. Creating a bucket in
 Replit does not provision storage on your own server or transfer files there.
 Development and self-hosted production uploads remain separate.
+
+Companion GIF search is optional. After KLIPY issues a partner app key, set
+`KLIPY_APP_KEY` in `selfhost/.env` and restart the site. Search requests and GIF
+media load directly from KLIPY in the user's app; MaxNet does not proxy or cache
+those requests. Without the key, file attachments continue to work and the GIF
+search control explains that setup is pending.
 
 Admin-supplied game data is stored separately at
 `selfhost/data/game-user-files` (override with `GAME_PORT_DATA_DIR`). It is
