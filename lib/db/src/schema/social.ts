@@ -17,6 +17,8 @@ export const chatMessagesTable = pgTable("chat_messages", {
   body: text("body").notNull(),
   imageUrl: text("image_url"),
   videoUrl: text("video_url"),
+  imageObjectKey: text("image_object_key"),
+  videoObjectKey: text("video_object_key"),
   replyTo: integer("reply_to"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -107,6 +109,9 @@ export const dmsTable = pgTable("dms", {
   groupId: integer("group_id"),
   body: text("body").notNull().default(""),
   imageUrl: text("image_url"),
+  videoUrl: text("video_url"),
+  imageObjectKey: text("image_object_key"),
+  videoObjectKey: text("video_object_key"),
   readAt: timestamp("read_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

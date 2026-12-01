@@ -21,6 +21,8 @@ import { flagDevicesForUsername } from "../lib/device-tracking";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
 import { expandEmojiShortcodes } from "../lib/emoji-shortcodes";
 import { normalizeGifUrl } from "../lib/gif-links";
+import { appStorage } from "../lib/app-storage";
+import { chatMediaId, chatMediaMime, newChatMediaKey, parseChatAttachment } from "../lib/chat-attachments";
 
 import type { Request, RequestHandler, Response } from "express";
 export const requireDeleteMessages: RequestHandler = async (req, res, next) => {
@@ -70,8 +72,17 @@ router.get("/moderation/capabilities", requireAuth, async (req, res) => {
   res.json(getModerationCapabilities({ authenticated: true, isAdmin, permissions }));
 });
 
-function validImageData(s: unknown, max = 2_000_000): s is string {
-  return typeof s === "string" && s.startsWith("data:image/") && s.length <= max;
+async function readStoredChatMedia(objectKey: string): Promise<Buffer> {
+  const stream = appStorage.downloadAsStream(objectKey);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of stream) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += bytes.length;
+    if (size > 6 * 1024 * 1024) throw new Error("Stored chat media exceeds its size limit.");
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks);
 }
 
 router.post("/chat/gif", requireAuth, async (req, res) => {
@@ -201,6 +212,34 @@ router.get("/chat/rooms", async (req, res) => {
   res.json(statuses);
 });
 
+router.get("/chat/media/:id", async (req, res) => {
+  const id = String(req.params.id || "");
+  const mime = chatMediaMime(id);
+  if (!mime) { res.status(404).end(); return; }
+  const imageKey = chatMediaId("chat", `chat/${id}`);
+  if (!imageKey) { res.status(404).end(); return; }
+  let [message] = await db.select().from(chatMessagesTable)
+    .where(eq(chatMessagesTable.imageObjectKey, `chat/${imageKey}`)).limit(1);
+  let objectKey = message?.imageObjectKey;
+  if (!objectKey) {
+    [message] = await db.select().from(chatMessagesTable)
+      .where(eq(chatMessagesTable.videoObjectKey, `chat/${imageKey}`)).limit(1);
+    objectKey = message?.videoObjectKey;
+  }
+  if (!message || !objectKey) { res.status(404).end(); return; }
+  if (message.room === "staff" && !(await canAccessStaffRoom(req))) {
+    res.status(403).json({ error: "Staff room access required." });
+    return;
+  }
+  res.setHeader("Content-Type", mime);
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", message.room === "staff" ? "private, no-store" : "public, max-age=3600");
+  const stream = appStorage.downloadAsStream(objectKey);
+  stream.on("error", () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
+  stream.pipe(res);
+});
+
 router.get("/chat", async (req, res) => {
   const room = normalizeChatRoom(req.query.room);
   if (room === "staff" && !(await canAccessStaffRoom(req))) {
@@ -222,7 +261,7 @@ router.get("/chat", async (req, res) => {
   const hasMore = rows.length > limit;
   res.setHeader("X-Chat-Has-More", hasMore ? "1" : "0");
   rows.splice(limit);
-  res.json(rows.reverse());
+  res.json(rows.reverse().map(({ imageObjectKey: _imageKey, videoObjectKey: _videoKey, ...message }) => message));
 });
 
 type ZipEntry = {
@@ -367,7 +406,9 @@ router.get("/chat/export", requireAdmin, async (_req, res) => {
   };
 
   const mediaErrors: { messageId: number; field: "imageUrl" | "videoUrl" }[] = [];
-  const exportedMessages = messages.map((message) => {
+  const mediaByMessage = new Map<number, { fileName: string; data: Buffer }[]>();
+  const exportedMessages: Record<string, unknown>[] = [];
+  for (const message of messages) {
     const result: Record<string, unknown> = {
       id: message.id,
       author: message.author,
@@ -376,23 +417,34 @@ router.get("/chat/export", requireAdmin, async (_req, res) => {
       room: message.room,
       createdAt: message.createdAt,
     };
+    const messageMedia: { fileName: string; data: Buffer }[] = [];
     for (const field of ["imageUrl", "videoUrl"] as const) {
       const value = message[field];
-      if (!value) continue;
-      const decoded = decodeDataUrl(value);
-      if (!decoded) {
+      const objectKey = field === "imageUrl" ? message.imageObjectKey : message.videoObjectKey;
+      if (!value && !objectKey) continue;
+      let mime: string | null = null;
+      let data: Buffer | null = null;
+      if (objectKey) {
+        mime = chatMediaMime(objectKey.split("/")[1] || "");
+        try { data = await readStoredChatMedia(objectKey); } catch { data = null; }
+      } else {
+        const decoded = typeof value === "string" ? decodeDataUrl(value) : null;
+        if (decoded) { mime = decoded.mime; data = decoded.data; }
+      }
+      const extension = mime ? mediaExtension(mime) : null;
+      if (!mime || !data || !extension) {
         mediaErrors.push({ messageId: message.id, field });
         continue;
       }
       const kind = field === "imageUrl" ? "image" : "video";
-      const fileName = `media/chat-${message.id}-${kind}.${mediaExtension(decoded.mime)}`;
+      const fileName = `media/chat-${message.id}-${kind}.${extension}`;
       result[field === "imageUrl" ? "imageFile" : "videoFile"] = fileName;
-      result[field === "imageUrl" ? "imageMime" : "videoMime"] = decoded.mime;
-      (result as any).__media = (result as any).__media || [];
-      (result as any).__media.push({ fileName, data: decoded.data });
+      result[field === "imageUrl" ? "imageMime" : "videoMime"] = mime;
+      messageMedia.push({ fileName, data });
     }
-    return result;
-  });
+    if (messageMedia.length) mediaByMessage.set(message.id, messageMedia);
+    exportedMessages.push(result);
+  }
 
   res.setHeader("Content-Type", "application/zip");
   res.setHeader(
@@ -417,8 +469,7 @@ router.get("/chat/export", requireAdmin, async (_req, res) => {
     ));
 
     for (const message of exportedMessages) {
-      const media = (message as any).__media as { fileName: string; data: Buffer }[] | undefined;
-      delete (message as any).__media;
+      const media = mediaByMessage.get(Number(message.id));
       if (!media) continue;
       for (const item of media) await addEntry(item.fileName, item.data);
     }
@@ -469,18 +520,22 @@ router.post("/chat", requireAuth, async (req, res) => {
     res.status(400).json({ error: "body or media required" });
     return;
   }
+  if (imageUrl && videoUrl) { res.status(400).json({ error: "Send one attachment at a time." }); return; }
   if (rawBody.length > 500 || trimmedBody.length > 500) { res.status(413).json({ error: "Message too long" }); return; }
+  const imageMedia = typeof imageUrl === "string" && imageUrl.startsWith("data:") ? parseChatAttachment(imageUrl) : null;
+  const videoMedia = videoUrl ? parseChatAttachment(videoUrl) : null;
+  if (imageUrl && typeof imageUrl === "string" && imageUrl.startsWith("data:") && imageMedia?.kind !== "image") {
+    res.status(400).json({ error: "Attach a supported image or GIF up to 3 MiB." }); return;
+  }
+  if (videoUrl && videoMedia?.kind !== "video") {
+    res.status(400).json({ error: "Attach an MP4 or WebM video up to 6 MiB." }); return;
+  }
   let normalizedImageUrl: string | null = null;
   if (imageUrl !== undefined && imageUrl !== null) {
-    if (validImageData(imageUrl, 3_000_000)) normalizedImageUrl = imageUrl;
+    if (imageMedia?.kind === "image") normalizedImageUrl = null;
     else normalizedImageUrl = await normalizeGifUrl(imageUrl);
     if (!normalizedImageUrl) {
-      res.status(400).json({ error: "imageUrl must be a data image, direct GIF URL, or Tenor share link" }); return;
-    }
-  }
-  if (videoUrl !== undefined && videoUrl !== null) {
-    if (typeof videoUrl !== "string" || !videoUrl.startsWith("data:video/") || videoUrl.length > 12_000_000) {
-      res.status(400).json({ error: "bad videoUrl (max ~9MB)" }); return;
+      if (!imageMedia) { res.status(400).json({ error: "imageUrl must be an image attachment, direct GIF URL, or Tenor share link" }); return; }
     }
   }
   const replyToId = (typeof replyTo === "number" && Number.isFinite(replyTo)) ? replyTo : null;
@@ -518,12 +573,41 @@ router.post("/chat", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Your message contains a blocked word or phrase." });
     return;
   }
-  const [row] = await db
-    .insert(chatMessagesTable)
-    .values({ body: trimmedBody, author, room, imageUrl: normalizedImageUrl, videoUrl: videoUrl || null, replyTo: replyToId })
-    .returning();
+  let imageObjectKey: string | null = null;
+  let videoObjectKey: string | null = null;
+  let storedImageUrl = normalizedImageUrl;
+  let storedVideoUrl: string | null = null;
+  let row: typeof chatMessagesTable.$inferSelect;
+  try {
+    if (imageMedia?.kind === "image") {
+      const stored = newChatMediaKey("chat", imageMedia.mime);
+      const uploaded = await appStorage.uploadFromBytes(stored.key, imageMedia.bytes, { compress: false });
+      if (!uploaded.ok) throw new Error("Chat image storage is unavailable.");
+      imageObjectKey = stored.key;
+      storedImageUrl = `/api/chat/media/${stored.id}`;
+    }
+    if (videoMedia?.kind === "video") {
+      const stored = newChatMediaKey("chat", videoMedia.mime);
+      const uploaded = await appStorage.uploadFromBytes(stored.key, videoMedia.bytes, { compress: false });
+      if (!uploaded.ok) throw new Error("Chat video storage is unavailable.");
+      videoObjectKey = stored.key;
+      storedVideoUrl = `/api/chat/media/${stored.id}`;
+    }
+    [row] = await db
+      .insert(chatMessagesTable)
+      .values({
+        body: trimmedBody, author, room, imageUrl: storedImageUrl, videoUrl: storedVideoUrl,
+        imageObjectKey, videoObjectKey, replyTo: replyToId,
+      })
+      .returning();
+  } catch {
+    if (imageObjectKey) await appStorage.delete(imageObjectKey, { ignoreNotFound: true });
+    if (videoObjectKey) await appStorage.delete(videoObjectKey, { ignoreNotFound: true });
+    res.status(503).json({ error: "The chat message could not be saved. Please try again." });
+    return;
+  }
   chatLastPostMap.set(author, Date.now());
-  await audit("chat", "post", author, room, trimmedBody + (normalizedImageUrl ? " [image]" : "") + (videoUrl ? " [video]" : ""));
+  await audit("chat", "post", author, room, trimmedBody + (storedImageUrl ? " [image]" : "") + (storedVideoUrl ? " [video]" : ""));
 
   // @-mention notifications: pull every @name from the body, map to real users
   // (case-insensitively), and push to anyone other than the author. Best-effort
@@ -603,6 +687,10 @@ function sendTypingResponse(room: ChatRoom, res: Response) {
 router.delete("/chat", requireDeleteMessages, async (req, res) => {
   const all = await db.select().from(chatMessagesTable);
   await db.delete(chatMessagesTable);
+  await Promise.all(all.flatMap((message) => [
+    message.imageObjectKey && appStorage.delete(message.imageObjectKey, { ignoreNotFound: true }),
+    message.videoObjectKey && appStorage.delete(message.videoObjectKey, { ignoreNotFound: true }),
+  ].filter(Boolean)));
   await audit("chat", "clear", req.session.username || "admin", "", `Cleared ${all.length} messages`);
   res.json({ ok: true, count: all.length });
 });
@@ -613,6 +701,10 @@ router.delete("/chat/:id", requireDeleteMessages, async (req, res) => {
   const [existing] = await db.select().from(chatMessagesTable).where(eq(chatMessagesTable.id, id)).limit(1);
   if (!existing) { res.status(404).json({ error: "not found" }); return; }
   await db.delete(chatMessagesTable).where(eq(chatMessagesTable.id, id));
+  await Promise.all([
+    existing.imageObjectKey && appStorage.delete(existing.imageObjectKey, { ignoreNotFound: true }),
+    existing.videoObjectKey && appStorage.delete(existing.videoObjectKey, { ignoreNotFound: true }),
+  ].filter(Boolean));
   await audit("chat", "delete", req.session.username || "admin", existing.author, existing.body);
   res.json({ ok: true });
 });

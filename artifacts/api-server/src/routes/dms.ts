@@ -8,8 +8,22 @@ import { isBanned, audit } from "./social";
 import { getUserPermissions } from "./ranks";
 import { sendPushToUser } from "../lib/push";
 import { expandEmojiShortcodes } from "../lib/emoji-shortcodes";
+import { appStorage } from "../lib/app-storage";
+import { chatMediaId, chatMediaMime, newChatMediaKey, parseChatAttachment } from "../lib/chat-attachments";
+import { normalizeGifUrl } from "../lib/gif-links";
 
 const router: IRouter = Router();
+
+function dmsWithMediaUrl<T extends { imageObjectKey?: string | null; videoObjectKey?: string | null; imageUrl?: string | null; videoUrl?: string | null }>(row: T) {
+  const { imageObjectKey, videoObjectKey, ...publicRow } = row;
+  const imageId = chatMediaId("dms", imageObjectKey);
+  const videoId = chatMediaId("dms", videoObjectKey);
+  return {
+    ...publicRow,
+    imageUrl: imageId ? `/api/dms/media/${imageId}` : publicRow.imageUrl,
+    videoUrl: videoId ? `/api/dms/media/${videoId}` : publicRow.videoUrl,
+  };
+}
 
 async function canReceiveDMs(username: string): Promise<boolean> {
   if (isAdminUsername(username)) return true;
@@ -102,7 +116,7 @@ router.get("/dms/groups/:id", requireAuth, async (req, res) => {
   if (!access) { res.status(404).json({ error: "Group not found" }); return; }
   const rows = await db.select().from(dmsTable)
     .where(eq(dmsTable.groupId, id)).orderBy(desc(dmsTable.createdAt)).limit(200);
-  res.json(rows.reverse());
+  res.json(rows.reverse().map(dmsWithMediaUrl));
 });
 
 router.post("/dms/groups/:id", requireAuth, async (req, res) => {
@@ -175,8 +189,44 @@ router.delete("/dms/moderation/messages/:id", requireAdmin, async (req, res) => 
   const [message] = await db.select().from(dmsTable).where(eq(dmsTable.id, id)).limit(1);
   if (!message) { res.status(404).json({ error: "Message not found" }); return; }
   await db.delete(dmsTable).where(eq(dmsTable.id, id));
+  await Promise.all([
+    message.imageObjectKey && appStorage.delete(message.imageObjectKey, { ignoreNotFound: true }),
+    message.videoObjectKey && appStorage.delete(message.videoObjectKey, { ignoreNotFound: true }),
+  ].filter(Boolean));
   await audit("dm", "delete", req.session.username || "admin", `${message.fromUser}/${message.toUser}`, message.body);
   res.json({ ok: true });
+});
+
+router.get("/dms/media/:id", requireAuth, async (req, res) => {
+  const id = String(req.params.id || "");
+  const mime = chatMediaMime(id);
+  if (!mime) { res.status(404).end(); return; }
+  const imageKey = chatMediaId("dms", `dms/${id}`);
+  if (!imageKey) { res.status(404).end(); return; }
+  let [message] = await db.select().from(dmsTable).where(eq(dmsTable.imageObjectKey, `dms/${imageKey}`)).limit(1);
+  let objectKey = message?.imageObjectKey;
+  if (!objectKey) {
+    [message] = await db.select().from(dmsTable).where(eq(dmsTable.videoObjectKey, `dms/${imageKey}`)).limit(1);
+    objectKey = message?.videoObjectKey;
+  }
+  if (!message || !objectKey) { res.status(404).end(); return; }
+  if (message.groupId) {
+    const [member] = await db.select({ username: dmGroupMembersTable.username }).from(dmGroupMembersTable).where(and(
+      eq(dmGroupMembersTable.groupId, message.groupId),
+      eq(dmGroupMembersTable.username, req.session.username!),
+    )).limit(1);
+    if (!member) { res.status(404).end(); return; }
+  } else if (message.fromUser !== req.session.username && message.toUser !== req.session.username) {
+    res.status(404).end();
+    return;
+  }
+  res.setHeader("Content-Type", mime);
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, no-store");
+  const stream = appStorage.downloadAsStream(objectKey);
+  stream.on("error", () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); });
+  stream.pipe(res);
 });
 
 router.get("/dms/:other", requireAuth, async (req, res) => {
@@ -188,25 +238,69 @@ router.get("/dms/:other", requireAuth, async (req, res) => {
       and(eq(dmsTable.fromUser, other), eq(dmsTable.toUser, me)),
     )
   ).orderBy(desc(dmsTable.createdAt)).limit(200);
-  res.json(rows.reverse());
+  res.json(rows.reverse().map(dmsWithMediaUrl));
 });
 
 router.post("/dms/:other", requireAuth, async (req, res) => {
   const me = req.session.username!;
   const other = String(req.params.other);
-  const { body } = req.body ?? {};
-  if (typeof body !== "string" || !body.trim()) { res.status(400).json({ error: "body required" }); return; }
+  const { body, imageUrl, videoUrl } = req.body ?? {};
+  const rawBody = typeof body === "string" ? body.trim() : "";
+  const imageMedia = typeof imageUrl === "string" && imageUrl.startsWith("data:") ? parseChatAttachment(imageUrl) : null;
+  const videoMedia = videoUrl ? parseChatAttachment(videoUrl) : null;
+  if (!rawBody && !imageUrl && !videoUrl) { res.status(400).json({ error: "body or media required" }); return; }
+  if (imageUrl && videoUrl) { res.status(400).json({ error: "Send one attachment at a time." }); return; }
+  if (rawBody.length > 1000) { res.status(413).json({ error: "Message too long" }); return; }
+  if (imageUrl && typeof imageUrl === "string" && imageUrl.startsWith("data:") && imageMedia?.kind !== "image") {
+    res.status(400).json({ error: "Attach a supported image or GIF up to 3 MiB." }); return;
+  }
+  if (videoUrl && videoMedia?.kind !== "video") {
+    res.status(400).json({ error: "Attach an MP4 or WebM video up to 6 MiB." }); return;
+  }
+  let normalizedImageUrl: string | null = null;
+  if (imageUrl) {
+    if (imageMedia?.kind !== "image") normalizedImageUrl = await normalizeGifUrl(imageUrl);
+    if (!imageMedia && !normalizedImageUrl) { res.status(400).json({ error: "Choose an image attachment or valid GIF URL." }); return; }
+  }
   if (await isBanned(me)) { res.status(403).json({ error: "You are banned." }); return; }
   if (!(await canReceiveDMs(other))) { res.status(403).json({ error: "User does not accept DMs" }); return; }
-  const trimmed = expandEmojiShortcodes(body.trim().slice(0, 1000));
-  if (trimmed.length > 1000) { res.status(413).json({ error: "Message too long" }); return; }
-  const [row] = await db.insert(dmsTable).values({ fromUser: me, toUser: other, body: trimmed }).returning();
-  await audit("dm", "send", me, other, trimmed.slice(0, 200));
+  const trimmed = expandEmojiShortcodes(rawBody);
+  let imageObjectKey: string | null = null;
+  let videoObjectKey: string | null = null;
+  let storedImageUrl = normalizedImageUrl;
+  let storedVideoUrl: string | null = null;
+  let row: typeof dmsTable.$inferSelect;
+  try {
+    if (imageMedia?.kind === "image") {
+      const stored = newChatMediaKey("dms", imageMedia.mime);
+      const uploaded = await appStorage.uploadFromBytes(stored.key, imageMedia.bytes, { compress: false });
+      if (!uploaded.ok) throw new Error("DM image storage is unavailable.");
+      imageObjectKey = stored.key;
+      storedImageUrl = `/api/dms/media/${stored.id}`;
+    }
+    if (videoMedia?.kind === "video") {
+      const stored = newChatMediaKey("dms", videoMedia.mime);
+      const uploaded = await appStorage.uploadFromBytes(stored.key, videoMedia.bytes, { compress: false });
+      if (!uploaded.ok) throw new Error("DM video storage is unavailable.");
+      videoObjectKey = stored.key;
+      storedVideoUrl = `/api/dms/media/${stored.id}`;
+    }
+    [row] = await db.insert(dmsTable).values({
+      fromUser: me, toUser: other, body: trimmed, imageUrl: storedImageUrl, videoUrl: storedVideoUrl,
+      imageObjectKey, videoObjectKey,
+    }).returning();
+  } catch {
+    if (imageObjectKey) await appStorage.delete(imageObjectKey, { ignoreNotFound: true });
+    if (videoObjectKey) await appStorage.delete(videoObjectKey, { ignoreNotFound: true });
+    res.status(503).json({ error: "The direct message could not be saved. Please try again." });
+    return;
+  }
+  await audit("dm", "send", me, other, trimmed.slice(0, 200) + (storedImageUrl ? " [image]" : "") + (storedVideoUrl ? " [video]" : ""));
   // Fire a browser push to the recipient so they're alerted even if the
   // site tab is closed. Best-effort — failures here never block the send.
   void sendPushToUser(other, {
     title: `New message from ${me}`,
-    body: trimmed.slice(0, 140),
+    body: (trimmed || (storedImageUrl ? "Sent an image or GIF" : "Sent a video")).slice(0, 140),
     tag: `dm:${me}`,
     kind: "dm",
     url: "/",

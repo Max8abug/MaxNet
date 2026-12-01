@@ -107,12 +107,16 @@ export async function ensureSchema(): Promise<void> {
       body text NOT NULL,
       image_url text,
       video_url text,
+      image_object_key text,
+      video_object_key text,
       reply_to integer,
       created_at timestamp NOT NULL DEFAULT now()
     );
     ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS room text NOT NULL DEFAULT 'lobby';
     ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS image_url text;
     ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS video_url text;
+    ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS image_object_key text;
+    ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS video_object_key text;
     ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS reply_to integer;
     CREATE INDEX IF NOT EXISTS chat_messages_room_id_idx ON chat_messages (room, id);
 
@@ -165,11 +169,17 @@ export async function ensureSchema(): Promise<void> {
       group_id integer,
       body text NOT NULL DEFAULT '',
       image_url text,
+      video_url text,
+      image_object_key text,
+      video_object_key text,
       read_at timestamp,
       created_at timestamp NOT NULL DEFAULT now()
     );
     ALTER TABLE dms ADD COLUMN IF NOT EXISTS group_id integer;
     ALTER TABLE dms ADD COLUMN IF NOT EXISTS image_url text;
+    ALTER TABLE dms ADD COLUMN IF NOT EXISTS video_url text;
+    ALTER TABLE dms ADD COLUMN IF NOT EXISTS image_object_key text;
+    ALTER TABLE dms ADD COLUMN IF NOT EXISTS video_object_key text;
     ALTER TABLE dms ADD COLUMN IF NOT EXISTS read_at timestamp;
 
     CREATE TABLE IF NOT EXISTS dm_groups (

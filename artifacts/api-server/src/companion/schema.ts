@@ -24,8 +24,12 @@ CREATE TABLE IF NOT EXISTS companion_members (
 CREATE TABLE IF NOT EXISTS companion_messages (
   id serial PRIMARY KEY, channel_id text NOT NULL REFERENCES companion_channels(id) ON DELETE CASCADE,
   author_id integer NOT NULL, author text NOT NULL, body text NOT NULL,
+  media_object_key text, media_type text, media_external_url text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE companion_messages ADD COLUMN IF NOT EXISTS media_object_key text;
+ALTER TABLE companion_messages ADD COLUMN IF NOT EXISTS media_type text;
+ALTER TABLE companion_messages ADD COLUMN IF NOT EXISTS media_external_url text;
 CREATE INDEX IF NOT EXISTS companion_message_channel_time ON companion_messages(channel_id,id);
 CREATE TABLE IF NOT EXISTS companion_invites (
   code text PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,

@@ -88,7 +88,8 @@ export const GetMessagesResponseItem = zod.object({
   "author": zod.string(),
   "body": zod.string(),
   "createdAt": zod.string(),
-  "imageUrl": zod.string().nullish()
+  "imageUrl": zod.string().nullish(),
+  "videoUrl": zod.string().nullish()
 })
 export const GetMessagesResponse = zod.array(GetMessagesResponseItem)
 
@@ -98,6 +99,10 @@ export const desktopActionBodyUsernameMax = 80;
 export const desktopActionBodyPasswordMax = 128;
 
 export const desktopActionBodyBodyMax = 2000;
+
+export const desktopActionBodyMediaDataUrlMax = 8500000;
+
+export const desktopActionBodyGifUrlMax = 2000;
 
 export const desktopActionBodyNameMax = 80;
 
@@ -116,6 +121,8 @@ export const DesktopActionBody = zod.object({
   "username": zod.string().max(desktopActionBodyUsernameMax).optional(),
   "password": zod.string().max(desktopActionBodyPasswordMax).optional(),
   "body": zod.string().max(desktopActionBodyBodyMax).optional(),
+  "mediaDataUrl": zod.string().max(desktopActionBodyMediaDataUrlMax).optional(),
+  "gifUrl": zod.string().max(desktopActionBodyGifUrlMax).optional(),
   "name": zod.string().max(desktopActionBodyNameMax).optional(),
   "description": zod.string().max(desktopActionBodyDescriptionMax).optional(),
   "source": zod.enum(['global', 'room', 'dm', 'notification']).optional(),

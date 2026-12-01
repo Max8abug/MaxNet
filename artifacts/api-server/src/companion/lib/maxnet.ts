@@ -152,4 +152,5 @@ export const normalizedMessage = (m: any) => ({
   id: String(m.id), author: String(m.author ?? m.fromUser ?? ""), body: String(m.body ?? ""),
   createdAt: new Date(m.createdAt).toISOString(),
   imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : null,
+  videoUrl: typeof m.videoUrl === "string" ? m.videoUrl : null,
 });

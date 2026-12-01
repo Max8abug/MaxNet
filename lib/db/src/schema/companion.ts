@@ -36,6 +36,9 @@ export const appMessages = pgTable("companion_messages", {
   authorId: integer("author_id").notNull(),
   author: text("author").notNull(),
   body: text("body").notNull(),
+  mediaObjectKey: text("media_object_key"),
+  mediaType: text("media_type"),
+  mediaExternalUrl: text("media_external_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("companion_message_channel_time").on(t.channelId, t.id)]);
 

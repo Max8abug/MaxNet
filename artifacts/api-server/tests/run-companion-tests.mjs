@@ -9,6 +9,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
+process.env.KLIPY_APP_KEY = "";
 const directory = await mkdtemp(path.join(tmpdir(), "maxnet-companion-"));
 let server;
 let postgresStarted = false;
@@ -68,6 +69,8 @@ export const pool = {query: async (sql) => {
   res = await request("/companion/api/healthz");
   assert.deepEqual(await res.json(), { status: "ok" });
   assert.equal(res.headers.get("x-maxnet-service"), "companion");
+  res = await request("/companion/api/desktop/gif-config");
+  assert.deepEqual(await res.json(), { enabled: false, appKey: null });
   assert.deepEqual(await (await request("/api/healthz")).json(), { website: true });
   assert.equal(await (await request("/")).text(), "Original website");
   res = await request("/companion/api/unknown");
@@ -90,6 +93,11 @@ export const pool = {query: async (sql) => {
     method: "POST", headers: { "Content-Type": "application/json" }, body: '{"action":"logout"}',
   });
   assert.equal(res.status, 200);
+  const largeAction = JSON.stringify({ action: "logout", padding: "x".repeat(7 * 1024 * 1024) });
+  res = await request("/companion/api/desktop/action", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: largeAction,
+  });
+  assert.equal(res.status, 200, "desktop actions accept attachment-sized JSON bodies");
   assert.match(res.headers.get("set-cookie"), /Path=\/companion;/);
   const cookies = [];
   const fakeResponse = {

@@ -60,6 +60,8 @@ export interface Message {
   createdAt: string;
   /** @nullable */
   imageUrl?: string | null;
+  /** @nullable */
+  videoUrl?: string | null;
 }
 
 export interface NewsItem {
@@ -148,6 +150,10 @@ export interface DesktopActionInput {
   password?: string;
   /** @maxLength 2000 */
   body?: string;
+  /** @maxLength 8500000 */
+  mediaDataUrl?: string;
+  /** @maxLength 2000 */
+  gifUrl?: string;
   /** @maxLength 80 */
   name?: string;
   /** @maxLength 280 */
