@@ -7,7 +7,6 @@ export function MaxPaint() {
         title="MaxPaint image editor"
         src={editorUrl}
         className="min-h-0 flex-1 border-0 bg-[#c0c0c0]"
-        sandbox="allow-scripts allow-forms allow-downloads allow-modals allow-pointer-lock"
         allow="clipboard-read; clipboard-write"
       />
     </div>

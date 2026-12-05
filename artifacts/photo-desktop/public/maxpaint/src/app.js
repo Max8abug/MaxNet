@@ -1390,15 +1390,29 @@ function update_fill_and_stroke_colors_and_lineWidth(selected_tool) {
 // #region Primary Canvas Interaction
 function tool_go(selected_tool, event_name) {
 	update_fill_and_stroke_colors_and_lineWidth(selected_tool);
-
-	if (selected_tool[event_name]) {
-		selected_tool[event_name](main_ctx, pointer.x, pointer.y);
-	}
-	if (selected_tool.paint) {
-		selected_tool.paint(main_ctx, pointer.x, pointer.y);
-	}
+const pressureScale = pointer_type === "pen" ? 0.12 + 0.88 * Math.max(0, Math.min(1, window.maxpaintPressure || 0)) : 1;
+const originalSizes = [brush_size, pencil_size, eraser_size, airbrush_size, stroke_size];
+if (pressureScale !== 1) {
+brush_size *= pressureScale;
+pencil_size *= pressureScale;
+eraser_size *= pressureScale;
+airbrush_size *= pressureScale;
+stroke_size *= pressureScale;
+main_ctx.lineWidth = stroke_size;
+}
+try {
+if (selected_tool[event_name]) {
+selected_tool[event_name](main_ctx, pointer.x, pointer.y);
+}
+if (selected_tool.paint) {
+selected_tool.paint(main_ctx, pointer.x, pointer.y);
+}
+} finally {
+[brush_size, pencil_size, eraser_size, airbrush_size, stroke_size] = originalSizes;
+}
 }
 function canvas_pointer_move(e) {
+window.maxpaintPressure = e.pointerType === "pen" ? e.pressure : 1;
 	ctrl = e.ctrlKey;
 	shift = e.shiftKey;
 	pointer = to_canvas_coords(e);
@@ -1657,6 +1671,7 @@ $canvas.on("pointerdown", (e) => {
 	pointer_start = pointer_previous = pointer = to_canvas_coords(e);
 
 	const pointerdown_action = () => {
+window.maxpaintPressure = e.pointerType === "pen" ? e.pressure : 1;
 		let interval_ids = [];
 		selected_tools.forEach((selected_tool) => {
 			if (selected_tool.paint || selected_tool.pointerdown) {

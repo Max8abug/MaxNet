@@ -98,6 +98,10 @@ let selected_colors = {
 	background: "",
 	ternary: "",
 };
+window.setMaxPaintForegroundColor = (color) => {
+selected_colors.foreground = color;
+$(window).triggerHandler("option-changed");
+};
 
 /** @type {OnCanvasSelection} */
 let selection; // singleton
