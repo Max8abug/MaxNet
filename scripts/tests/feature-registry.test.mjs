@@ -42,6 +42,11 @@ const featureIds = new Set(ARCHIVABLE_FEATURES.map((f) => f.id));
 const apiDisabledFeatureIds = new Set(API_DISABLED_FEATURES);
 const hiddenLauncherFeatureIds = new Set(HIDDEN_LAUNCHER_FEATURES);
 const activeFeatureIds = new Set([...featureIds].filter((id) => !hiddenLauncherFeatureIds.has(id)));
+const gamesInsideGamesManager = new Set([
+  "chess", "blackjack", "flappy", "geometry", "poker", "eaglercraft", "newcp",
+  "terraria", "gettingoverit", "pvz", "webfishing", "undertale",
+]);
+const directLauncherFeatureIds = new Set([...activeFeatureIds].filter((id) => !gamesInsideGamesManager.has(id)));
 const protectedIds = new Set(PROTECTED_LAUNCHER_IDS);
 const desktop = parse(read("artifacts/photo-desktop/src/components/Taskbar.tsx"));
 const mobile = parse(read("artifacts/photo-desktop/src/components/MobileShell.tsx"));
@@ -140,14 +145,14 @@ test("desktop category entries and pushed administration actions have matching a
   const entries = nodes(desktop, ts.isObjectLiteralExpression).filter((n) => property(n, "label") && property(n, "act"));
   assert.ok(entries.length > 0);
   const covered = new Set(entries.map(checkDesktopEntry).filter(Boolean));
-  assert.deepEqual(covered, activeFeatureIds, "Every enabled feature must have a desktop launch entry");
+  assert.deepEqual(covered, directLauncherFeatureIds, "Every directly launched feature must have a desktop entry");
 });
 
 test("mobile launcher entries are classified and cover the registry", () => {
   const apps = nodes(mobile, ts.isVariableDeclaration).find((n) => n.name.getText() === "APPS");
   assert.ok(apps && ts.isArrayLiteralExpression(apps.initializer));
   const covered = new Set(apps.initializer.elements.map(checkMobileEntry).filter((id) => featureIds.has(id)));
-  assert.deepEqual(covered, activeFeatureIds, "Every enabled feature must have a mobile web launch entry");
+  assert.deepEqual(covered, directLauncherFeatureIds, "Every directly launched feature must have a mobile web entry");
 });
 
 test("pinned desktop window shortcuts have archive guards matching their launch targets", () => {
@@ -188,14 +193,14 @@ test("saved WindowType IDs remain intact and every window type has an explicit c
   const store = parse(read("artifacts/photo-desktop/src/store.ts"));
   const windowType = nodes(store, ts.isTypeAliasDeclaration).find((n) => n.name.text === "WindowType");
   const ids = new Set(nodes(windowType, ts.isStringLiteral).map((n) => n.text));
-  const savedIds = "photo gallery text link youtube drawing chat visits guestbook sharedphotos forum blackjack flappy geometry poker music polls chess eaglercraft cafe dms browser userpage ranksadmin userlist mypage settings sitesettings iplookup news diagnostics sitebackup accountadmin planner personalplaylists featurearchive themelab".split(" ");
+  const savedIds = "photo gallery text link youtube drawing maxpaint chat visits guestbook sharedphotos forum blackjack flappy geometry poker music polls chess eaglercraft cafe dms browser userpage ranksadmin userlist mypage settings sitesettings iplookup news diagnostics sitebackup accountadmin planner personalplaylists featurearchive themelab".split(" ");
   for (const id of savedIds) assert.ok(ids.has(id), `Persisted WindowType ID removed: ${id}`);
   for (const id of "settings ranksadmin accountadmin sitesettings featurearchive themelab sitebackup diagnostics iplookup".split(" ")) {
     assert.ok(protectedIds.has(id), `Administration/settings protection removed: ${id}`);
     assert.equal(featureIds.has(id), false);
   }
   // Contextual windows are opened from content, not either site launcher.
-  const contextualIds = new Set(["photo", "gallery", "userpage"]);
+  const contextualIds = new Set(["photo", "gallery", "userpage", "portedgame"]);
   assert.deepEqual(ids, new Set([...featureIds, ...protectedIds, ...contextualIds]));
 });
 

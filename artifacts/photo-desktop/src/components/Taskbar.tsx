@@ -326,7 +326,7 @@ export function Taskbar({ page }: { page: string }) {
   ];
 
   const gameItems: StartMenuItem[] = [
-    { label: "Games Manager", act: () => open({ type: 'gamesmanager', title: 'Games Manager', width: 760, height: 560 }) },
+    { label: "Games Manager", feature: "gamesmanager", act: () => open({ type: 'gamesmanager', title: 'Games Manager', width: 760, height: 560 }) },
   ];
   if (user?.isAdmin) gameItems.push({
     label: "★ Pending Game Ports",
@@ -345,6 +345,7 @@ export function Taskbar({ page }: { page: string }) {
     { label: "Open Music Player", feature: 'music', act: () => open({ type: 'music', title: 'Music Player', width: 360, height: 380 }) },
     { label: "Open My Playlists", feature: 'personalplaylists', act: openPersonalPlaylists },
     { label: "Add Drawing Pad", feature: 'drawing', act: () => open({ type: 'drawing', title: 'Visitor Drawings', width: 460, height: 440 }) },
+    { label: "Open MaxPaint", feature: 'maxpaint', act: () => open({ type: 'maxpaint', title: 'MaxPaint', width: 1180, height: 780 }) },
   ];
 
   const settingsItems: StartMenuItem[] = [

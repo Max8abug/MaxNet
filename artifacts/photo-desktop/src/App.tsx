@@ -39,6 +39,7 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
     music: { type: "music", title: "Music Player", width: 420, height: 460 },
     playlists: { type: "personalplaylists", title: "My Playlists", width: 700, height: 720 },
     drawing: { type: "drawing", title: "Visitor Drawings", width: 460, height: 440 },
+    maxpaint: { type: "maxpaint", title: "MaxPaint", width: 1180, height: 780 },
     settings: { type: "settings", title: "MaxNet Display Settings", width: 480, height: 520 },
     };
     const APP_ONLY_FEATURES = new Set(Object.keys(OS_APP_WINDOW_INTENTS));

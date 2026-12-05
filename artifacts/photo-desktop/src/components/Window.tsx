@@ -3,6 +3,7 @@ import { useDesktopStore, WindowData } from '../store';
 import { useLocation } from 'wouter';
 import { X, Square, Minus } from 'lucide-react';
 import { DrawingPad } from './DrawingPad';
+import { MaxPaint } from './MaxPaint';
 import { ChatBox } from './ChatBox';
 import { VisitCounter } from './VisitCounter';
 import { Guestbook } from './Guestbook';
@@ -188,7 +189,7 @@ export function Window({
 
   // Keep embedded game sessions and personal playlist playback alive while minimized.
   const shouldPreserveState = [
-    'eaglercraft', 'newcp', 'terraria', 'gettingoverit', 'pvz', 'webfishing', 'undertale', 'personalplaylists',
+    'eaglercraft', 'newcp', 'terraria', 'gettingoverit', 'pvz', 'webfishing', 'undertale', 'personalplaylists', 'maxpaint',
   ].includes(w.type);
   const windowStyle: React.CSSProperties = appOnly
     ? { ...maxStyle, zIndex: w.zIndex, top: 0, left: 0, willChange: 'auto', touchAction: 'auto', visibility: 'visible' }
@@ -339,6 +340,7 @@ export function Window({
         )}
 
         {w.type === 'drawing' && !isEditing && <DrawingPad onRequestLogin={() => setShowLogin(true)} />}
+        {w.type === 'maxpaint' && !isEditing && <MaxPaint />}
         {w.type === 'chat' && !isEditing && <ChatBox onRequestLogin={() => setShowLogin(true)} />}
         {w.type === 'visits' && !isEditing && <VisitCounter />}
         {w.type === 'guestbook' && !isEditing && <Guestbook />}

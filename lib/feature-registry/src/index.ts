@@ -20,6 +20,7 @@ export const ARCHIVABLE_FEATURES = [
   { id: "pvz", name: "Plants vs. Zombies", category: "Games" },
   { id: "webfishing", name: "Web Fishing", category: "Games" },
   { id: "undertale", name: "Undertale", category: "Games" },
+  { id: "gamesmanager", name: "Games Manager", category: "Games" },
   { id: "mypage", name: "My Page", category: "Social" },
   { id: "forum", name: "Forum", category: "Social" },
   { id: "chat", name: "Chatbox", category: "Social" },
@@ -31,6 +32,7 @@ export const ARCHIVABLE_FEATURES = [
   { id: "music", name: "Music Player", category: "Social" },
   { id: "personalplaylists", name: "My Playlists", category: "Social" },
   { id: "drawing", name: "Drawing Pad", category: "Social" },
+  { id: "maxpaint", name: "MaxPaint", category: "Tools" },
   { id: "link", name: "Link Shortcut", category: "Tools" },
   { id: "text", name: "Text Note", category: "Tools" },
 ] as const;
@@ -58,7 +60,7 @@ export function isApiFeatureDisabled(value: unknown): boolean {
 // These launchers must remain available to manage access and restore features.
 export const PROTECTED_LAUNCHER_IDS = [
   "settings", "ranksadmin", "accountadmin", "sitesettings", "featurearchive",
-  "themelab", "sitebackup", "diagnostics", "iplookup",
+  "themelab", "sitebackup", "diagnostics", "iplookup", "gameportreview",
 ] as const;
 export type ProtectedLauncherId = (typeof PROTECTED_LAUNCHER_IDS)[number];
 export type LauncherWindowId = ArchivableFeatureId | ProtectedLauncherId;
