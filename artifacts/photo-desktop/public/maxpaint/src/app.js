@@ -21,6 +21,8 @@ import { localStore } from "./storage.js";
 import { get_theme, set_theme } from "./theme.js";
 import { TOOL_AIRBRUSH, TOOL_BRUSH, TOOL_CURVE, TOOL_ELLIPSE, TOOL_ERASER, TOOL_LINE, TOOL_PENCIL, TOOL_POLYGON, TOOL_RECTANGLE, TOOL_ROUNDED_RECTANGLE, TOOL_SELECT, tools } from "./tools.js";
 
+window.maxpaintResizeCanvas = resize_canvas_and_save_dimensions;
+
 // #region Exports
 
 // Q: Why are the exports at the top of the file?

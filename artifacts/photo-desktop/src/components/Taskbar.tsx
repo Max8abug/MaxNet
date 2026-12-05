@@ -364,7 +364,7 @@ export function Taskbar({ page }: { page: string }) {
   if (user?.isAdmin) settingsItems.push({ label: "★ Diagnostics", protected: true, act: () => open({ type: 'diagnostics', title: 'Server Diagnostics', width: 640, height: 460 }) });
 
   const downloadItems: StartMenuItem[] = [
-    { label: "Download MaxNet Desktop", act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
+    { label: "Download MaxNet Desktop", protected: true, act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
   ];
 
   const archivedFeatures = new Set(siteSettings.archivedFeatures || []);

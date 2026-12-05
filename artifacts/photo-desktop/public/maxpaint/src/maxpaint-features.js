@@ -38,6 +38,9 @@
     let autosaveTimer;
     let manager;
     let managerNotice;
+    let loadingProject = false;
+    let lastCanvasSize = { width: canvas.width, height: canvas.height };
+    const sizeSnapshots = new Map();
 
     const openLibraryDb = () => new Promise((resolve, reject) => {
       const request = indexedDB.open("maxpaint-art-library", 1);
@@ -70,13 +73,84 @@
 
     const frame = () => frames[current];
     const activeLayer = () => frame().layers[frame().active];
+    let drawingActive = false;
+    let underlayPreview;
+    let activePreview;
+    let overlayPreview;
+    const positionLayerPreviews = () => {
+      if (!underlayPreview) return;
+      const rect = canvas.getBoundingClientRect();
+      for (const preview of [underlayPreview, activePreview, overlayPreview]) {
+        preview.style.left = `${rect.left}px`;
+        preview.style.top = `${rect.top}px`;
+        preview.style.width = `${rect.width}px`;
+        preview.style.height = `${rect.height}px`;
+      }
+    };
+    const updateActivePreview = () => {
+      if (!drawingActive || !activePreview) return;
+      const ctx = activePreview.getContext("2d");
+      ctx.clearRect(0, 0, activePreview.width, activePreview.height);
+      ctx.drawImage(canvas, 0, 0);
+      positionLayerPreviews();
+    };
+    const showLayerPreviews = () => {
+      const selectedIndex = frame().active;
+      const makePreview = (className, zIndex) => {
+        const preview = document.createElement("canvas");
+        preview.className = className;
+        preview.width = canvas.width;
+        preview.height = canvas.height;
+        Object.assign(preview.style, {
+          position: "fixed",
+          zIndex: String(zIndex),
+          pointerEvents: "none",
+          margin: "0",
+          padding: "0",
+          border: "0",
+          imageRendering: getComputedStyle(canvas).imageRendering,
+        });
+        document.body.append(preview);
+        return preview;
+      };
+      underlayPreview = makePreview("maxpaint-layer-underlay", 2147482997);
+      activePreview = makePreview("maxpaint-layer-active-preview", 2147482998);
+      overlayPreview = makePreview("maxpaint-layer-overlay", 2147482999);
+      const drawRange = (preview, layers) => {
+        const ctx = preview.getContext("2d");
+        layers.forEach((layer) => {
+          if (!layer.visible) return;
+          ctx.globalAlpha = layer.opacity;
+          ctx.drawImage(layer.bitmap, 0, 0);
+        });
+        ctx.globalAlpha = 1;
+      };
+      drawRange(underlayPreview, frame().layers.slice(0, selectedIndex));
+      drawRange(overlayPreview, frame().layers.slice(selectedIndex + 1));
+      activePreview.style.opacity = activeLayer().visible ? String(activeLayer().opacity) : "0";
+      drawingActive = true;
+      canvas.style.visibility = "hidden";
+      updateActivePreview();
+      window.addEventListener("scroll", positionLayerPreviews, true);
+      window.addEventListener("resize", positionLayerPreviews);
+    };
+    const hideLayerPreviews = () => {
+      drawingActive = false;
+      for (const preview of [underlayPreview, activePreview, overlayPreview]) preview?.remove();
+      underlayPreview = activePreview = overlayPreview = undefined;
+      canvas.style.visibility = "";
+      window.removeEventListener("scroll", positionLayerPreviews, true);
+      window.removeEventListener("resize", positionLayerPreviews);
+    };
     const drawActive = () => {
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(activeLayer().bitmap, 0, 0);
       editingLayerCanvas = true;
+      showLayerPreviews();
     };
     const composite = () => {
+      hideLayerPreviews();
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       frame().layers.forEach((layer) => {
@@ -88,6 +162,67 @@
       editingLayerCanvas = false;
       lastComposite = signature();
     };
+    const resizeLayers = () => {
+      const width = canvas.width;
+      const height = canvas.height;
+      if (width === lastCanvasSize.width && height === lastCanvasSize.height) return;
+      const previousSize = lastCanvasSize;
+      const previousKey = `${previousSize.width}x${previousSize.height}`;
+      const nextKey = `${width}x${height}`;
+      if (!sizeSnapshots.has(nextKey)) {
+        const layerCount = frames.reduce((total, item) => total + item.layers.length, 0);
+        if (width * height * layerCount > 64000000) {
+          alert("That resize would use too much memory for the current layers and frames. Reduce the canvas size or simplify the animation first.");
+          window.maxpaintResizeCanvas(previousSize.width, previousSize.height, { name: "Cancel MaxPaint Resize" });
+          return;
+        }
+      }
+      sizeSnapshots.set(previousKey, { frames, current });
+      if (sizeSnapshots.size > 8) sizeSnapshots.delete(sizeSnapshots.keys().next().value);
+
+      const cached = sizeSnapshots.get(nextKey);
+      if (cached) {
+        frames = cached.frames;
+        current = Math.min(cached.current, frames.length - 1);
+        sizeSnapshots.delete(nextKey);
+      } else {
+        const padding = width > previousSize.width || height > previousSize.height
+          ? canvas.getContext("2d").getImageData(
+            width > previousSize.width ? previousSize.width : 0,
+            height > previousSize.height ? previousSize.height : 0, 1, 1,
+          ).data
+          : null;
+        frames = frames.map((item) => ({
+          active: item.active,
+          layers: item.layers.map((layer) => {
+            const resized = makeLayer(layer.name);
+            resized.visible = layer.visible;
+            resized.opacity = layer.opacity;
+            resized.bitmap.width = width;
+            resized.bitmap.height = height;
+            resized.bitmap.getContext("2d").drawImage(layer.bitmap, 0, 0);
+            return resized;
+          }),
+        }));
+        if (padding?.[3] && (width > previousSize.width || height > previousSize.height)) {
+          for (const item of frames) {
+            let background = item.layers[0];
+            const ctx = background.bitmap.getContext("2d");
+            ctx.fillStyle = `rgba(${padding[0]},${padding[1]},${padding[2]},${padding[3] / 255})`;
+            if (width > previousSize.width) ctx.fillRect(previousSize.width, 0, width - previousSize.width, height);
+            if (height > previousSize.height) ctx.fillRect(0, previousSize.height, Math.min(width, previousSize.width), height - previousSize.height);
+          }
+        }
+      }
+      lastCanvasSize = { width, height };
+      composite();
+      refresh();
+      if (!loadingProject) scheduleAutosave();
+    };
+    new MutationObserver(resizeLayers).observe(canvas, {
+      attributes: true,
+      attributeFilter: ["width", "height"],
+    });
     const saveActive = () => {
       if (!editingLayerCanvas) return;
       const layer = activeLayer();
@@ -117,7 +252,7 @@
       <footer><button data-action="add-layer">Add layer</button><button data-action="remove-layer">Delete layer</button></footer>`;
     const style = document.createElement("style");
     style.textContent = `
-      #maxpaint-studio{position:fixed;right:10px;top:32px;width:265px;max-height:calc(100vh - 42px);overflow:auto;z-index:2147483000;background:#e8e6df;color:#171717;border:2px solid #fff;box-shadow:2px 2px 6px #0008;font:12px Arial,sans-serif}
+      #maxpaint-studio{position:fixed;right:10px;top:32px;width:265px;max-height:calc(100vh - 42px);overflow:auto;z-index:2147483001;background:#e8e6df;color:#171717;border:2px solid #fff;box-shadow:2px 2px 6px #0008;font:12px Arial,sans-serif}
       #maxpaint-studio header,#maxpaint-studio footer,.mp-tools{display:flex;align-items:center;gap:5px;padding:6px;border-bottom:1px solid #999}
       #maxpaint-studio header strong{flex:1}.mp-tools{flex-wrap:wrap}.mp-tools label{display:flex;align-items:center;gap:4px}
       #maxpaint-studio button{font:inherit;padding:3px 5px}.mp-layers,.mp-frames{padding:5px;display:grid;gap:3px}
@@ -175,8 +310,25 @@
       if (project.version !== 1 || !Array.isArray(project.frames) || !project.frames.length) {
         throw new Error("This is not a supported MaxPaint project.");
       }
+      if (!Number.isSafeInteger(project.width) || !Number.isSafeInteger(project.height)
+        || project.width < 1 || project.height < 1 || project.width * project.height > 64000000) {
+        throw new Error("The project canvas dimensions are invalid or too large.");
+      }
       if (project.width !== canvas.width || project.height !== canvas.height) {
-        throw new Error(`Project canvas must be ${canvas.width}×${canvas.height}. Resize the canvas first.`);
+        if (typeof window.maxpaintResizeCanvas !== "function") {
+          throw new Error("MaxPaint could not resize the canvas for this project.");
+        }
+        loadingProject = true;
+        try {
+          window.maxpaintResizeCanvas(project.width, project.height, { name: "Open MaxPaint Project" });
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        } finally {
+          loadingProject = false;
+        }
+        resizeLayers();
+        if (project.width !== canvas.width || project.height !== canvas.height) {
+          throw new Error("The canvas could not be resized to the project dimensions.");
+        }
       }
       const loadedFrames = await Promise.all(project.frames.map(async (savedFrame) => {
         if (!Array.isArray(savedFrame.layers) || !savedFrame.layers.length) throw new Error("A frame has no layers.");
@@ -348,9 +500,21 @@
       }
       drawActive();
     }, true);
-    area.addEventListener("pointerup", (event) => {
-      if (event.target === canvas) setTimeout(() => { saveActive(); refresh(); }, 0);
-    });
+    window.addEventListener("pointermove", () => {
+      if (drawingActive) requestAnimationFrame(updateActivePreview);
+    }, true);
+    const finishStroke = () => {
+      if (!drawingActive) return;
+      setTimeout(() => {
+        if (!editingLayerCanvas) return;
+        saveActive();
+        refresh();
+        scheduleAutosave();
+      }, 0);
+    };
+    window.addEventListener("pointerup", finishStroke, true);
+    window.addEventListener("pointercancel", finishStroke, true);
+    window.addEventListener("blur", finishStroke);
     const colorPicker = panel.querySelector("[data-color]");
     const updateColor = () => window.setMaxPaintForegroundColor(colorPicker.value);
     colorPicker.oninput = updateColor;

@@ -80,12 +80,12 @@ function checkDesktopEntry(entry) {
     assert.equal(protectedEntry, false, `${feature} cannot also be protected`);
     assert.deepEqual(types, [feature], `Desktop archive ID does not match launch target: ${feature}`);
   } else {
-    assert.ok(protectedEntry, "Desktop entry is missing archive metadata");
+    assert.ok(protectedEntry, `Desktop entry is missing archive metadata: ${entry.getText()}`);
     for (const type of types) assert.ok(protectedIds.has(type), `Public launcher incorrectly protected: ${type}`);
     if (types.length === 0) {
       // Explicit non-window actions; don't let a new window silently bypass the check.
       const calls = nodes(property(entry, "act"), ts.isCallExpression).map((n) => n.expression.getText());
-      assert.ok(calls.some((name) => name === "resetState" || name === "turnOnNotifications"), "Unknown protected action");
+      assert.ok(calls.some((name) => name === "resetState" || name === "turnOnNotifications" || name === "setDesktopDownloadOpen"), "Unknown protected action");
     }
   }
   return feature;
