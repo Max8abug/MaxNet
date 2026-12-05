@@ -31,11 +31,40 @@
     let playing = false;
     let playTimer;
     let lastComposite = "";
+    let editingLayerCanvas = false;
+    let libraryDb;
+    let artworkId = null;
+    let artworkTitle = "";
+    let autosaveTimer;
+    let manager;
+    let managerNotice;
+
+    const openLibraryDb = () => new Promise((resolve, reject) => {
+      const request = indexedDB.open("maxpaint-art-library", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("artworks", { keyPath: "id" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const libraryTransaction = (mode, action) => new Promise((resolve, reject) => {
+      const transaction = libraryDb.transaction("artworks", mode);
+      const request = action(transaction.objectStore("artworks"));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    const listArtworks = () => libraryTransaction("readonly", (store) => store.getAll());
+    const saveArtworkRecord = (record) => libraryTransaction("readwrite", (store) => store.put(record));
+    const deleteArtworkRecord = (id) => libraryTransaction("readwrite", (store) => store.delete(id));
 
     const signature = () => {
       const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       let hash = 2166136261;
-      for (let i = 0; i < pixels.length; i += 32) hash = Math.imul(hash ^ pixels[i], 16777619);
+      for (let i = 0; i < pixels.length; i += 4) {
+        hash = Math.imul(hash ^ pixels[i], 16777619);
+        hash = Math.imul(hash ^ pixels[i + 1], 16777619);
+        hash = Math.imul(hash ^ pixels[i + 2], 16777619);
+        hash = Math.imul(hash ^ pixels[i + 3], 16777619);
+      }
       return `${canvas.width}x${canvas.height}:${hash}`;
     };
 
@@ -45,6 +74,7 @@
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(activeLayer().bitmap, 0, 0);
+      editingLayerCanvas = true;
     };
     const composite = () => {
       const ctx = canvas.getContext("2d");
@@ -55,19 +85,22 @@
         ctx.drawImage(layer.bitmap, 0, 0);
       });
       ctx.globalAlpha = 1;
+      editingLayerCanvas = false;
       lastComposite = signature();
     };
     const saveActive = () => {
+      if (!editingLayerCanvas) return;
       const layer = activeLayer();
       const ctx = layer.bitmap.getContext("2d");
       ctx.clearRect(0, 0, layer.bitmap.width, layer.bitmap.height);
       ctx.drawImage(canvas, 0, 0);
+      editingLayerCanvas = false;
       composite();
     };
     const panel = document.createElement("section");
     panel.id = "maxpaint-studio";
     panel.innerHTML = `
-      <header><strong>MaxPaint Studio</strong><button data-action="hide">−</button></header>
+      <header><strong>MaxPaint Studio</strong><input data-title aria-label="Artwork title" value="Untitled"><button data-action="library">Library</button><button data-action="hide">−</button></header>
       <div class="mp-tools">
         <label>Color <input type="color" value="#000000" data-color></label>
         <button data-action="apply-color">Apply</button>
@@ -91,11 +124,183 @@
       .mp-row{display:flex;gap:5px;align-items:center;padding:3px;background:#fff;border:1px solid #aaa}
       .mp-row.active{outline:2px solid #287ac0}.mp-row span{flex:1}.mp-frames{grid-template-columns:repeat(4,1fr)}
       .mp-frame{height:42px;background:#fff;border:1px solid #777;padding:2px}.mp-frame canvas{width:100%;height:100%;object-fit:contain}
-      #maxpaint-studio input[type=color]{width:28px;height:24px;padding:0;border:0}#maxpaint-studio[hidden]{display:none}`;
+      #maxpaint-studio input[type=color]{width:28px;height:24px;padding:0;border:0}
+      #maxpaint-studio.collapsed>:not(header){display:none}#maxpaint-studio[hidden]{display:none}`;
     document.head.append(style);
     document.body.append(panel);
     const layerList = panel.querySelector(".mp-layers");
     const frameList = panel.querySelector(".mp-frames");
+    const managerStyle = document.createElement("style");
+    managerStyle.textContent = `
+      #maxpaint-library{position:fixed;inset:0;z-index:2147483500;overflow:auto;background:#dfe8f2;color:#142237;font:14px Arial,sans-serif;padding:28px;box-sizing:border-box}
+      #maxpaint-library h1{margin:0 0 8px;font-size:28px}#maxpaint-library p{margin:0 0 18px;color:#46566b}
+      #maxpaint-library .mp-library-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      #maxpaint-library .mp-library-actions{display:flex;gap:8px}#maxpaint-library button{padding:8px 12px;cursor:pointer}
+      #maxpaint-library .mp-art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+      #maxpaint-library .mp-art-card{background:#fff;border:1px solid #aab9ca;border-radius:8px;overflow:hidden;box-shadow:0 2px 5px #23364b20}
+      #maxpaint-library .mp-art-card img{width:100%;height:130px;object-fit:contain;background:#f6f8fb}
+      #maxpaint-library .mp-art-info{padding:10px}#maxpaint-library .mp-art-info strong{display:block;margin-bottom:5px;overflow-wrap:anywhere}
+      #maxpaint-library .mp-art-actions{display:flex;gap:6px;margin-top:8px}#maxpaint-library .mp-art-actions button:first-child{flex:1}
+      #maxpaint-library .mp-empty{padding:24px;background:#fff;border:1px dashed #8da0b4;border-radius:8px}
+      @media(max-width:520px){#maxpaint-library{padding:14px}#maxpaint-library .mp-library-head{align-items:flex-start}}`;
+    document.head.append(managerStyle);
+    manager = document.createElement("main");
+    manager.id = "maxpaint-library";
+    manager.innerHTML = `<div class="mp-library-head"><div><h1>MaxPaint</h1><p>Your art library is saved in this browser.</p></div><div class="mp-library-actions"><button data-library="new">New canvas</button><button data-library="import">Import project</button><input type="file" accept=".maxpaint.json,application/json" data-library-file hidden></div></div><p data-library-notice></p><h2>Recently closed</h2><div class="mp-art-grid" data-recovery-grid></div><h2>Your art</h2><div class="mp-art-grid" data-art-grid></div>`;
+    document.body.append(manager);
+    managerNotice = manager.querySelector("[data-library-notice]");
+
+    const serializeProject = () => {
+      if (!editingLayerCanvas && lastComposite && signature() !== lastComposite) {
+        frame().layers = [makeLayer("Imported artwork", canvas)];
+        frame().active = 0;
+        composite();
+        refresh();
+      }
+      saveActive();
+      return {
+        version: 1, width: canvas.width, height: canvas.height, current,
+        fps: Number(panel.querySelector("[data-fps]").value) || 6,
+        frames: frames.map((item) => ({
+          active: item.active,
+          layers: item.layers.map((layer) => ({
+            name: layer.name, visible: layer.visible, opacity: layer.opacity,
+            data: layer.bitmap.toDataURL("image/png"),
+          })),
+        })),
+        thumbnail: canvas.toDataURL("image/png"),
+      };
+    };
+    const loadProject = async (project) => {
+      if (project.version !== 1 || !Array.isArray(project.frames) || !project.frames.length) {
+        throw new Error("This is not a supported MaxPaint project.");
+      }
+      if (project.width !== canvas.width || project.height !== canvas.height) {
+        throw new Error(`Project canvas must be ${canvas.width}×${canvas.height}. Resize the canvas first.`);
+      }
+      const loadedFrames = await Promise.all(project.frames.map(async (savedFrame) => {
+        if (!Array.isArray(savedFrame.layers) || !savedFrame.layers.length) throw new Error("A frame has no layers.");
+        return {
+          active: Math.max(0, Math.min(savedFrame.layers.length - 1, savedFrame.active | 0)),
+          layers: await Promise.all(savedFrame.layers.map(async (savedLayer) => {
+            if (typeof savedLayer.data !== "string" || !savedLayer.data.startsWith("data:image/png")) {
+              throw new Error("A layer image in this project is invalid.");
+            }
+            const image = new Image();
+            image.src = savedLayer.data;
+            await image.decode();
+            const layer = makeLayer(String(savedLayer.name || "Layer"), image);
+            layer.visible = savedLayer.visible !== false;
+            layer.opacity = Math.max(0, Math.min(1, Number(savedLayer.opacity) || 0));
+            return layer;
+          })),
+        };
+      }));
+      frames = loadedFrames;
+      current = Math.max(0, Math.min(frames.length - 1, project.current | 0));
+      panel.querySelector("[data-fps]").value = String(Math.max(1, Math.min(24, Number(project.fps) || 6)));
+      composite();
+      refresh();
+    };
+    const setEditorVisible = (visible) => {
+      window.$app[0].style.display = visible ? "" : "none";
+      panel.style.display = visible ? "" : "none";
+      manager.hidden = visible;
+    };
+    const scheduleAutosave = () => {
+      if (!libraryDb || !artworkId) return;
+      clearTimeout(autosaveTimer);
+      autosaveTimer = setTimeout(async () => {
+        try {
+          const project = serializeProject();
+          await saveArtworkRecord({
+            id: artworkId, title: artworkTitle, updatedAt: Date.now(),
+            status: "editing", project, thumbnail: project.thumbnail,
+          });
+        } catch (error) {
+          console.warn("MaxPaint autosave failed", error);
+          managerNotice.textContent = "Autosave failed. Use Save project to download a backup.";
+        }
+      }, 350);
+    };
+    const renderLibrary = async () => {
+      const records = (await listArtworks()).sort((a, b) => b.updatedAt - a.updatedAt);
+      const recentGrid = manager.querySelector("[data-recovery-grid]");
+      const artGrid = manager.querySelector("[data-art-grid]");
+      recentGrid.replaceChildren();
+      artGrid.replaceChildren();
+      const recent = records.filter((item) => item.status === "closed" || item.status === "editing").slice(0, 8);
+      const cardFor = (item, recovery) => {
+        const card = document.createElement("article");
+        card.className = "mp-art-card";
+        const image = document.createElement("img");
+        image.alt = ""; image.src = item.thumbnail || item.project.thumbnail || "";
+        const info = document.createElement("div");
+        info.className = "mp-art-info";
+        const name = document.createElement("strong"); name.textContent = item.title || "Untitled";
+        const date = document.createElement("small");
+        date.textContent = `${recovery ? "Recently closed · " : ""}${new Date(item.updatedAt).toLocaleString()}`;
+        const actions = document.createElement("div"); actions.className = "mp-art-actions";
+        const open = document.createElement("button"); open.textContent = recovery ? "Restore" : "Open";
+        open.onclick = async () => {
+          try {
+            await loadProject(item.project);
+            artworkId = item.id; artworkTitle = item.title || "Untitled";
+            panel.querySelector("[data-title]").value = artworkTitle;
+            setEditorVisible(true); scheduleAutosave();
+          } catch (error) { managerNotice.textContent = `Could not restore drawing: ${error.message}`; }
+        };
+        const remove = document.createElement("button"); remove.textContent = "Delete";
+        remove.onclick = async () => {
+          if (!confirm(`Delete “${item.title || "Untitled"}” from this browser?`)) return;
+          await deleteArtworkRecord(item.id); renderLibrary();
+        };
+        actions.append(open, remove); info.append(name, date, actions); card.append(image, info);
+        return card;
+      };
+      recent.forEach((item) => recentGrid.append(cardFor(item, true)));
+      records.forEach((item) => artGrid.append(cardFor(item, false)));
+      if (!recent.length) recentGrid.innerHTML = `<div class="mp-empty">No recently closed drawings yet.</div>`;
+      if (!records.length) artGrid.innerHTML = `<div class="mp-empty">Your art will appear here. Start a canvas or import a MaxPaint project.</div>`;
+    };
+    const createNewArtwork = () => {
+      artworkTitle = prompt("Name your new drawing", "Untitled drawing") || "Untitled drawing";
+      artworkId = crypto.randomUUID();
+      const ctx = canvas.getContext("2d");
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      frames = [{ layers: [makeLayer("Layer 1", canvas)], active: 0 }];
+      current = 0;
+      panel.querySelector("[data-title]").value = artworkTitle;
+      composite(); refresh(); setEditorVisible(true); scheduleAutosave();
+    };
+    manager.querySelector("[data-library=new]").onclick = createNewArtwork;
+    manager.querySelector("[data-library=import]").onclick = () => manager.querySelector("[data-library-file]").click();
+    manager.querySelector("[data-library-file]").addEventListener("change", async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const project = JSON.parse(await file.text());
+        await loadProject(project);
+        artworkTitle = file.name.replace(/\.maxpaint\.json$/i, "") || "Imported artwork";
+        artworkId = crypto.randomUUID();
+        panel.querySelector("[data-title]").value = artworkTitle;
+        setEditorVisible(true); scheduleAutosave();
+      } catch (error) { managerNotice.textContent = `Could not import project: ${error.message}`; }
+      finally { event.target.value = ""; }
+    });
+    window.addEventListener("pagehide", () => {
+      if (!libraryDb || !artworkId) return;
+      clearTimeout(autosaveTimer);
+      try {
+        const project = serializeProject();
+        void saveArtworkRecord({
+          id: artworkId, title: artworkTitle, updatedAt: Date.now(),
+          status: "closed", project, thumbnail: project.thumbnail,
+        });
+      } catch (error) { console.warn("Could not mark MaxPaint work for recovery", error); }
+    });
     const refresh = () => {
       layerList.replaceChildren();
       frame().layers.forEach((layer, i) => {
@@ -105,12 +310,12 @@
         row.querySelector("span").textContent = layer.name;
         row.querySelector("span").ondblclick = () => {
           const name = prompt("Layer name", layer.name);
-          if (name?.trim()) layer.name = name.trim();
+          if (name?.trim()) { layer.name = name.trim(); scheduleAutosave(); }
           refresh();
         };
         row.querySelector("span").onclick = () => { frame().active = i; composite(); refresh(); };
-        row.querySelector("input[type=checkbox]").onchange = (e) => { layer.visible = e.target.checked; composite(); };
-        row.querySelector("input[type=range]").oninput = (e) => { layer.opacity = Number(e.target.value) / 100; composite(); };
+        row.querySelector("input[type=checkbox]").onchange = (e) => { layer.visible = e.target.checked; composite(); scheduleAutosave(); };
+        row.querySelector("input[type=range]").oninput = (e) => { layer.opacity = Number(e.target.value) / 100; composite(); scheduleAutosave(); };
         layerList.append(row);
       });
       frameList.replaceChildren(...frames.map((item, i) => {
@@ -124,7 +329,7 @@
           const ctx = thumb.getContext("2d");
           ctx.globalAlpha = layer.opacity; ctx.drawImage(layer.bitmap, 0, 0); ctx.globalAlpha = 1;
         });
-        button.append(thumb); button.onclick = () => { saveActive(); current = i; composite(); refresh(); };
+        button.append(thumb); button.onclick = () => { saveActive(); current = i; composite(); refresh(); scheduleAutosave(); };
         return button;
       }));
     };
@@ -152,17 +357,22 @@
     colorPicker.onchange = updateColor;
     panel.dataset.version = "3";
     panel.querySelector("[data-action=apply-color]").addEventListener("click", () => updateColor());
-    panel.addEventListener("click", (event) => {
+    panel.addEventListener("click", async (event) => {
       const action = event.target.dataset.action;
-      if (action === "hide") panel.hidden = !panel.hidden;
+      if (action === "hide") panel.classList.toggle("collapsed");
+      if (action === "library") {
+        scheduleAutosave();
+        await renderLibrary();
+        setEditorVisible(false);
+      }
       if (action === "apply-color") window.setMaxPaintForegroundColor(colorPicker.value);
       if (action === "add-layer") {
         frame().layers.splice(frame().active + 1, 0, makeLayer(`Layer ${frame().layers.length + 1}`));
-        frame().active++; composite(); refresh();
+        frame().active++; composite(); refresh(); scheduleAutosave();
       }
       if (action === "remove-layer" && frame().layers.length > 1) {
         frame().layers.splice(frame().active, 1);
-        frame().active = Math.max(0, frame().active - 1); composite(); refresh();
+        frame().active = Math.max(0, frame().active - 1); composite(); refresh(); scheduleAutosave();
       }
       if (action === "add-frame") {
         saveActive();
@@ -170,7 +380,7 @@
           layers: frame().layers.map(cloneLayer),
           active: frame().active,
         });
-        current++; refresh();
+        current++; refresh(); scheduleAutosave();
       }
       if (action === "play") {
         playing = !playing;
@@ -189,33 +399,12 @@
       if (!file) return;
       try {
         const project = JSON.parse(await file.text());
-        if (project.version !== 1 || !Array.isArray(project.frames) || !project.frames.length) {
-          throw new Error("This is not a supported MaxPaint project.");
-        }
-        if (project.width !== canvas.width || project.height !== canvas.height) {
-          throw new Error(`Project canvas must be ${canvas.width}×${canvas.height}. Resize the canvas first.`);
-        }
-        const loadedFrames = await Promise.all(project.frames.map(async (savedFrame) => ({
-          active: Math.max(0, Math.min(savedFrame.layers.length - 1, savedFrame.active | 0)),
-          layers: await Promise.all(savedFrame.layers.map(async (savedLayer) => {
-            if (typeof savedLayer.data !== "string" || !savedLayer.data.startsWith("data:image/png")) {
-              throw new Error("A layer image in this project is invalid.");
-            }
-            const image = new Image();
-            image.src = savedLayer.data;
-            await image.decode();
-            const layer = makeLayer(String(savedLayer.name || "Layer"), image);
-            layer.visible = savedLayer.visible !== false;
-            layer.opacity = Math.max(0, Math.min(1, Number(savedLayer.opacity) || 0));
-            return layer;
-          })),
-        })));
-        if (loadedFrames.some((item) => !item.layers.length)) throw new Error("Every frame needs at least one layer.");
-        frames = loadedFrames;
-        current = Math.max(0, Math.min(frames.length - 1, project.current | 0));
-        panel.querySelector("[data-fps]").value = String(Math.max(1, Math.min(24, Number(project.fps) || 6)));
-        composite();
-        refresh();
+        await loadProject(project);
+        artworkTitle = file.name.replace(/\.maxpaint\.json$/i, "") || "Imported artwork";
+        artworkId = crypto.randomUUID();
+        panel.querySelector("[data-title]").value = artworkTitle;
+        setEditorVisible(true);
+        scheduleAutosave();
       } catch (error) {
         alert(`Could not open project: ${error.message}`);
       } finally {
@@ -223,23 +412,7 @@
       }
     });
     function saveProject() {
-      saveActive();
-      const project = {
-        version: 1,
-        width: canvas.width,
-        height: canvas.height,
-        current,
-        fps: Number(panel.querySelector("[data-fps]").value) || 6,
-        frames: frames.map((item) => ({
-          active: item.active,
-          layers: item.layers.map((layer) => ({
-            name: layer.name,
-            visible: layer.visible,
-            opacity: layer.opacity,
-            data: layer.bitmap.toDataURL("image/png"),
-          })),
-        })),
-      };
+      const project = serializeProject();
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: "application/json" }));
       link.download = "maxpaint-project.maxpaint.json";
@@ -270,6 +443,16 @@
         }
       }, 1000 / Math.max(1, Number(panel.querySelector("[data-fps]").value) || 6));
     }
+    panel.querySelector("[data-fps]").addEventListener("change", scheduleAutosave);
+    const initializeLibrary = async () => {
+      try {
+        libraryDb = await openLibraryDb();
+        await renderLibrary();
+      } catch (error) {
+        managerNotice.textContent = `The local art library could not open: ${error.message}`;
+      }
+    };
+    void initializeLibrary();
     refresh();
   }
   waitForEditor();
