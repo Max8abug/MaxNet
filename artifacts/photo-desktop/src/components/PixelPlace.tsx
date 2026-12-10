@@ -17,7 +17,7 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
   const [selectedCell, setSelectedCell] = useState<{ x: number; y: number } | null>(null);
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [zoom, setZoom] = useState(4);
+  const [zoom, setZoom] = useState(3);
   const [connection, setConnection] = useState<"loading" | "live" | "error">("loading");
   const [message, setMessage] = useState("");
   const [placing, setPlacing] = useState(false);
@@ -89,17 +89,24 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
       context.fillRect(pixel.x, pixel.y, 1, 1);
     }
     if (selectedCell) {
+      context.globalAlpha = 0.65;
+      context.fillStyle = selectedColor;
+      context.fillRect(selectedCell.x, selectedCell.y, 1, 1);
+      context.globalAlpha = 1;
       context.strokeStyle = "#111111";
-      context.lineWidth = 0.2;
+      context.lineWidth = 0.3;
       context.strokeRect(selectedCell.x + 0.1, selectedCell.y + 0.1, 0.8, 0.8);
     }
-  }, [pixels, selectedCell, size]);
+  }, [pixels, selectedCell, selectedColor, size]);
 
   function chooseCell(event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = Math.floor(((event.clientX - rect.left) / rect.width) * size);
     const y = Math.floor(((event.clientY - rect.top) / rect.height) * size);
-    if (x >= 0 && y >= 0 && x < size && y < size) setSelectedCell({ x, y });
+    if (x >= 0 && y >= 0 && x < size && y < size) {
+      setSelectedCell({ x, y });
+      setMessage(`Preview ${selectedColor.toUpperCase()} at ${x + 1}, ${y + 1}.`);
+    }
   }
 
   async function submitPixel() {
@@ -127,6 +134,7 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
 
   function toggleAdminCooldownBypass(enabled: boolean) {
     setAdminCooldownBypass(enabled);
+    setMessage(enabled ? "Admin cooldown bypass is on." : "The 10-second cooldown is back on.");
     if (!user?.isAdmin) return;
     try {
       localStorage.setItem(`pixel-place-admin-bypass:${user.username}`, String(enabled));
@@ -142,53 +150,88 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-400 pb-2">
         <div>
           <strong className="text-base">Pixel Place</strong>
-          <span className="ml-2 text-xs text-gray-600">Shared {size} × {size} canvas · one pixel every 10 seconds</span>
+          <div className="text-xs text-gray-600">{size} × {size} shared canvas · one pixel every 10 seconds</div>
         </div>
-        <div className="flex items-center gap-2 text-xs" data-testid="status-pixel-board">
-          <span className={`inline-block h-2 w-2 rounded-full ${connection === "live" ? "bg-green-600" : connection === "error" ? "bg-red-600" : "bg-yellow-500"}`} />
-          {connection === "live" ? "Live updates" : connection === "error" ? "Connection issue" : "Loading board"}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 rounded border border-gray-400 bg-white px-2 py-1 text-xs" data-testid="status-pixel-board">
+            <span className={`inline-block h-2 w-2 rounded-full ${connection === "live" ? "bg-green-600" : connection === "error" ? "bg-red-600" : "bg-yellow-500"}`} />
+            {connection === "live" ? "Live" : connection === "error" ? "Offline" : "Connecting"}
+          </div>
+          {user?.isAdmin && (
+            <div className={`flex items-center gap-2 rounded border px-2 py-1 text-xs ${adminCooldownBypass ? "border-amber-600 bg-amber-50" : "border-gray-400 bg-white"}`}>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Admin cooldown bypass"
+                aria-checked={adminCooldownBypass}
+                data-testid="toggle-pixel-admin-cooldown"
+                title="Admin-only: place pixels without the 10-second cooldown"
+                className={`relative h-5 w-9 rounded-full transition-colors ${adminCooldownBypass ? "bg-amber-600" : "bg-gray-400"}`}
+                onClick={() => toggleAdminCooldownBypass(!adminCooldownBypass)}
+              >
+                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${adminCooldownBypass ? "translate-x-4" : "translate-x-0.5"}`} />
+              </button>
+              <span className="whitespace-nowrap">{adminCooldownBypass ? "Bypass on" : "Admin tools"}</span>
+            </div>
+          )}
         </div>
-        {user?.isAdmin && (
-          <label className="flex cursor-pointer items-center gap-1 text-xs" title="Admin-only: place pixels without the 10-second cooldown">
-            <input
-              type="checkbox"
-              aria-label="Admin cooldown bypass"
-              data-testid="toggle-pixel-admin-cooldown"
-              checked={adminCooldownBypass}
-              onChange={(event) => toggleAdminCooldownBypass(event.target.checked)}
-            />
-            No cooldown
-          </label>
-        )}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <span className="font-semibold">Color:</span>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Pixel colors">
-              {palette.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={`Select ${color}`}
-                  aria-pressed={selectedColor === color}
-                  data-testid={`button-pixel-color-${color.slice(1)}`}
-                  className={`h-6 w-6 border ${selectedColor === color ? "border-black ring-2 ring-blue-500" : "border-gray-500"}`}
-                  style={{ backgroundColor: color }}
-                  onClick={() => setSelectedColor(color)}
-                />
-              ))}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border border-gray-400 bg-[#e9e7e2] p-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 rounded border border-gray-400 bg-white px-2 py-1">
+                <span className="h-6 w-6 shrink-0 border border-gray-500" style={{ backgroundColor: selectedColor }} aria-label={`Selected color ${selectedColor}`} />
+                <span className="text-xs font-semibold">Color {selectedColor.toUpperCase()}</span>
+              </div>
+              <div className="grid grid-cols-8 gap-1" role="group" aria-label="Pixel colors">
+                {palette.map((color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={`Select ${color}`}
+                    aria-pressed={selectedColor === color}
+                    data-testid={`button-pixel-color-${color.slice(1)}`}
+                    className={`relative h-6 w-6 border-2 transition-transform hover:scale-110 ${selectedColor === color ? "z-10 border-blue-700 ring-2 ring-blue-300" : "border-white shadow-[0_0_0_1px_#777]"}`}
+                    style={{ backgroundColor: color }}
+                    onClick={() => {
+                      setSelectedColor(color);
+                      setMessage(`Selected ${color.toUpperCase()}.`);
+                    }}
+                  >
+                    {selectedColor === color && <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-[0_1px_1px_#000]">✓</span>}
+                  </button>
+                ))}
+              </div>
             </div>
-            <label className="ml-auto flex items-center gap-1 text-xs">
-              Zoom
-              <select aria-label="Canvas zoom" data-testid="select-pixel-zoom" className="win98-inset bg-white px-1 py-0.5" value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
-                {[3, 4, 5, 6, 8].map((value) => <option key={value} value={value}>{value}×</option>)}
-              </select>
-            </label>
+            <div className="flex shrink-0 items-center gap-1 rounded border border-gray-400 bg-white p-1" aria-label="Canvas zoom controls">
+              <span className="px-1 text-xs font-semibold text-gray-600">Zoom</span>
+              <button
+                type="button"
+                className="win98-button h-7 w-7"
+                aria-label="Zoom out"
+                data-testid="button-pixel-zoom-out"
+                disabled={zoom <= 2}
+                onClick={() => setZoom((value) => Math.max(2, value - 1))}
+              >
+                −
+              </button>
+              <span className="w-10 text-center text-xs font-semibold tabular-nums" data-testid="status-pixel-zoom">{zoom}×</span>
+              <button
+                type="button"
+                className="win98-button h-7 w-7"
+                aria-label="Zoom in"
+                data-testid="button-pixel-zoom-in"
+                disabled={zoom >= 12}
+                onClick={() => setZoom((value) => Math.min(12, value + 1))}
+              >
+                +
+              </button>
+            </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto border-2 border-gray-500 bg-gray-300 p-2 shadow-[inset_1px_1px_#222,inset_-1px_-1px_#fff]">
+          <div className="min-h-0 flex-1 overflow-auto border-2 border-gray-500 bg-[#d9d7d2] p-2 shadow-[inset_1px_1px_#222,inset_-1px_-1px_#fff]">
             <canvas
               ref={canvasRef}
               width={size}
