@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, bigint, boolean, varchar, jsonb, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, bigint, boolean, varchar, jsonb, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
 
 export type MaxNetServicePreference = "website" | "companion_app" | "both";
 
@@ -8,6 +8,22 @@ export const drawingsTable = pgTable("drawings", {
   dataUrl: text("data_url").notNull(),
   votes: jsonb("votes").notNull().default({}),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const pixelBoardPixelsTable = pgTable("pixel_board_pixels", {
+  x: integer("x").notNull(),
+  y: integer("y").notNull(),
+  color: varchar("color", { length: 7 }).notNull(),
+  username: text("username").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.x, table.y] }),
+  index("pixel_board_pixels_updated_at_idx").on(table.updatedAt),
+]);
+
+export const pixelBoardCooldownsTable = pgTable("pixel_board_cooldowns", {
+  username: text("username").primaryKey(),
+  lastPlacedAt: timestamp("last_placed_at").notNull(),
 });
 
 export const chatMessagesTable = pgTable("chat_messages", {

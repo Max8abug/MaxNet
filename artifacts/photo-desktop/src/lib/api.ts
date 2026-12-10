@@ -27,6 +27,7 @@ export const CHAT_ROOMS = [
   { id: "media", label: "Media" },
   { id: "games", label: "Games" },
   { id: "random", label: "Random" },
+  { id: "pixelplace", label: "Pixel Place" },
   { id: "staff", label: "Staff Room" },
 ] as const;
 export type ChatRoom = typeof CHAT_ROOMS[number]["id"];
@@ -206,6 +207,33 @@ export async function submitDrawing(dataUrl: string, author: string): Promise<Dr
     ...opts, method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ dataUrl, author }),
+  }));
+}
+export interface PixelBoardPixel {
+  x: number;
+  y: number;
+  color: string;
+  username: string;
+  updatedAt: string;
+}
+export interface PixelBoardSnapshot {
+  size: number;
+  cooldownMs: number;
+  palette: string[];
+  pixels: PixelBoardPixel[];
+  serverTime: number;
+  cooldownUntil: number | null;
+}
+export async function fetchPixelBoard(since?: number): Promise<PixelBoardSnapshot> {
+  const query = since === undefined ? "" : `?since=${encodeURIComponent(since)}`;
+  return jsonOrThrow(await fetch(`${BASE}/pixel-board${query}`, { ...opts, cache: "no-store" }));
+}
+export async function placePixel(x: number, y: number, color: string, adminCooldownBypass = false): Promise<{ pixel: PixelBoardPixel; cooldownUntil: number }> {
+  return jsonOrThrow(await fetch(`${BASE}/pixel-board`, {
+    ...opts,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ x, y, color, adminCooldownBypass }),
   }));
 }
 export interface SiteSettings {

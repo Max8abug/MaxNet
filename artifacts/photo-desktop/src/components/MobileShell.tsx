@@ -79,6 +79,7 @@ const APPS: AppDefinition[] = [
   { label: 'Games Manager', type: 'gamesmanager', icon: Gamepad2, tone: 'bg-[#557c68]', size: 'medium', subtitle: 'Launch games & manage icons' },
   { label: 'Drawings', type: 'drawing', icon: Pencil, tone: 'bg-[#e5a279]', size: 'small' },
   { label: 'MaxPaint', type: 'maxpaint', icon: Paintbrush, tone: 'bg-[#4d8dcd]', size: 'medium', subtitle: 'Layered image editor' },
+  { label: 'Pixel Place', type: 'pixelboard', icon: Image, tone: 'bg-[#76a98a]', size: 'wide', subtitle: 'Shared pixel canvas' },
   { label: 'Guestbook', type: 'guestbook', icon: BookOpen, tone: 'bg-[#b2c889]', size: 'small' },
   { label: 'Visitor Counter', type: 'visits', icon: BarChart3, tone: 'bg-[#dfc276]', size: 'small' },
   { label: 'Notes', type: 'text', icon: StickyNote, tone: 'bg-[#e4d58a]', size: 'small' },

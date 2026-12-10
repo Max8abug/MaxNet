@@ -170,7 +170,7 @@ router.delete("/drawings/:id", requireDeleteMessages, async (req, res) => {
 });
 
 // ---------- Chat ----------
-const CHAT_ROOMS = ["lobby", "media", "games", "random", "staff"] as const;
+const CHAT_ROOMS = ["lobby", "media", "games", "random", "pixelplace", "staff"] as const;
 type ChatRoom = typeof CHAT_ROOMS[number];
 const CHAT_SEND_DELAY_MS = 5_000;
 const chatLastPostMap = new Map<string, number>();

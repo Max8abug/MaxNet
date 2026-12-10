@@ -345,6 +345,7 @@ export function Taskbar({ page }: { page: string }) {
     { label: "Open Music Player", feature: 'music', act: () => open({ type: 'music', title: 'Music Player', width: 360, height: 380 }) },
     { label: "Open My Playlists", feature: 'personalplaylists', act: openPersonalPlaylists },
     { label: "Add Drawing Pad", feature: 'drawing', act: () => open({ type: 'drawing', title: 'Visitor Drawings', width: 460, height: 440 }) },
+    { label: "Open Pixel Place", feature: 'pixelboard', act: () => open({ type: 'pixelboard', title: 'Pixel Place', width: 820, height: 700 }) },
     { label: "Open MaxPaint", feature: 'maxpaint', act: () => open({ type: 'maxpaint', title: 'MaxPaint', width: 1180, height: 780 }) },
   ];
 

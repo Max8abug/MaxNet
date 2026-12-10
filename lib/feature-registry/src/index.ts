@@ -33,6 +33,7 @@ export const ARCHIVABLE_FEATURES = [
   { id: "personalplaylists", name: "My Playlists", category: "Social" },
   { id: "drawing", name: "Drawing Pad", category: "Social" },
   { id: "maxpaint", name: "MaxPaint", category: "Tools" },
+  { id: "pixelboard", name: "Pixel Place", category: "Social" },
   { id: "link", name: "Link Shortcut", category: "Tools" },
   { id: "text", name: "Text Note", category: "Tools" },
 ] as const;

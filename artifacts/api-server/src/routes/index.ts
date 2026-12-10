@@ -29,6 +29,7 @@ import plannerRouter from "./planner";
 import personalPlaylistsRouter from "./personal-playlists";
 import { requireAuth } from "../lib/auth";
 import { createGameSavesRouter } from "./game-saves";
+import pixelBoardRouter from "./pixel-board";
 
 const router: IRouter = Router();
 
@@ -60,6 +61,7 @@ router.use(adminBackupRouter);
 router.use(pushRouter);
 router.use(plannerRouter);
 router.use(personalPlaylistsRouter);
+router.use(pixelBoardRouter);
 router.use(createGameSavesRouter(requireAuth));
 
 export default router;

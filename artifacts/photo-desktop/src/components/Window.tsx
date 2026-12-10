@@ -4,6 +4,7 @@ import { useLocation } from 'wouter';
 import { X, Square, Minus } from 'lucide-react';
 import { DrawingPad } from './DrawingPad';
 import { MaxPaint } from './MaxPaint';
+import { PixelPlace } from './PixelPlace';
 import { ChatBox } from './ChatBox';
 import { VisitCounter } from './VisitCounter';
 import { Guestbook } from './Guestbook';
@@ -341,6 +342,7 @@ export function Window({
 
         {w.type === 'drawing' && !isEditing && <DrawingPad onRequestLogin={() => setShowLogin(true)} />}
         {w.type === 'maxpaint' && !isEditing && <MaxPaint />}
+        {w.type === 'pixelboard' && !isEditing && <PixelPlace onRequestLogin={() => setShowLogin(true)} />}
         {w.type === 'chat' && !isEditing && <ChatBox onRequestLogin={() => setShowLogin(true)} />}
         {w.type === 'visits' && !isEditing && <VisitCounter />}
         {w.type === 'guestbook' && !isEditing && <Guestbook />}
