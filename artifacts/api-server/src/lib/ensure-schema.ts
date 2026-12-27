@@ -641,6 +641,20 @@ export async function ensureSchema(): Promise<void> {
       updated_at timestamp NOT NULL DEFAULT now()
     );
 
+    CREATE TABLE IF NOT EXISTS pixel_board_pixels (
+      x integer NOT NULL,
+      y integer NOT NULL,
+      color varchar(7) NOT NULL,
+      username text NOT NULL,
+      updated_at timestamp NOT NULL DEFAULT now(),
+      PRIMARY KEY (x, y)
+    );
+    CREATE INDEX IF NOT EXISTS pixel_board_pixels_updated_at_idx ON pixel_board_pixels (updated_at);
+    CREATE TABLE IF NOT EXISTS pixel_board_cooldowns (
+      username text PRIMARY KEY,
+      last_placed_at timestamp NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS flappy_players (
       username text PRIMARY KEY,
       y integer NOT NULL DEFAULT 0,

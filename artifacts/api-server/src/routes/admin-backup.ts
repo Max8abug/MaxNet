@@ -12,15 +12,22 @@ import { logger } from "../lib/logger";
 import { storageScope } from "../lib/app-storage";
 import { acceptFileChunk, materializeFiles, prepareFiles } from "../lib/backup-files";
 import { BACKUP_LOCK } from "../lib/storage-mutations";
-import { TABLES, EXCLUDED, exportSiteBackup } from "../lib/site-backup";
+import {
+  activeTables, clearTables, tablesForManifest, CORE_TABLES, COMPANION_TABLES, EXCLUDED, exportSiteBackup,
+  type BackupTable,
+} from "../lib/site-backup";
+import { ensureCompanionSchema } from "../companion/schema";
 
 const router: IRouter = Router();
 
 const FILE_TABLES = new Set(["wiki_pages", "wiki_assets", "hosted_sites", "hosted_site_files"]);
+// Database-only backups predate every later table and carry no file bytes.
+const LEGACY_TABLES = CORE_TABLES.filter(t => !FILE_TABLES.has(t.name));
 
-router.get("/admin/backup/contents", requireAdmin, (_req, res) => {
+router.get("/admin/backup/contents", requireAdmin, async (_req, res) => {
+  const tables = await activeTables(db);
   res.json({
-    version: 2, tables: TABLES.map(t => t.name),
+    version: 2, tables: tables.map(t => t.name),
     storageBackend: storageScope().startsWith("local:") ? "local" : "replit",
     files: "Every object referenced by wiki_assets and hosted_site_files, with byte size and SHA-256.",
     excluded: EXCLUDED,
@@ -135,9 +142,8 @@ router.get("/admin/export", requireAdmin, async (_req, res) => {
 // is well under any plausible proxy limit, so the upload always lands.
 // State is kept in-memory in a session map keyed by sessionId.
 //
-// Version 2 stages rows on disk and replaces the database atomically at commit.
-// Legacy version 1 still truncates at begin and inserts each chunk separately;
-// interruption can leave those older restores partially applied.
+// Rows are staged on disk and replace the database atomically at commit, for
+// both version 2 and legacy version 1 backups.
 //
 // Caveat: in-memory sessions don't survive process restart and don't
 // federate across autoscale instances. For one user driving a sequential
@@ -146,7 +152,9 @@ router.get("/admin/export", requireAdmin, async (_req, res) => {
 // re-run the import from the beginning.
 
 interface ImportSession {
-  directory?: string;
+  directory: string;
+  full: boolean;
+  tables: BackupTable[];
   expectedCounts?: Record<string, number>;
   fileMapping: Map<string, string>;
   fileSizes: Map<string, number>;
@@ -179,7 +187,7 @@ function sweepExpiredSessions(): void {
   for (const [id, s] of sessions) {
     if (s.status !== "committing" && now - s.lastTouchedAt > SESSION_IDLE_TIMEOUT_MS) {
       sessions.delete(id);
-      if (s.directory) void rm(s.directory, { recursive: true, force: true });
+      void rm(s.directory, { recursive: true, force: true });
     }
   }
 }
@@ -204,14 +212,14 @@ function buildJsToPgMap(table: any): Map<string, string> {
   return m;
 }
 
-// Re-hydrate JSON-stringified Date values back into Date objects so
-// drizzle's timestamp-with-timezone columns accept them. Same heuristic
-// used by the legacy import route.
-function rehydrateDates(row: Record<string, any>): Record<string, any> {
+// Re-hydrate JSON-stringified Date values back into Date objects so drizzle's
+// timestamp columns accept them, using the column type rather than its name.
+function rehydrateDates(row: Record<string, any>, table: any): Record<string, any> {
+  const columns: any = table[Symbol.for("drizzle:Columns")] || {};
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(row)) {
     if (typeof v === "string"
-      && /(_at|At|Seen|firstSeen|lastSeen|createdAt|updatedAt)$/.test(k)
+      && columns[k]?.dataType === "date"
       && /^\d{4}-\d{2}-\d{2}T/.test(v)) {
       out[k] = new Date(v);
     } else {
@@ -276,13 +284,10 @@ router.post("/admin/import/begin", requireAdmin, chunkJson, async (req, res) => 
   let directory: string | undefined;
   let fileMapping = new Map<string, string>();
   let fileSizes = new Map<string, number>();
-  if (isFull) {
-    const counts = payload.tableCounts;
-    if (!counts || Object.keys(counts).length !== TABLES.length ||
-      TABLES.some(t => !Number.isSafeInteger(counts[t.name]) || counts[t.name] < 0)) {
-      res.status(400).json({ error: "A complete version 2 table manifest is required." });
-      return;
-    }
+  const covered = isFull ? tablesForManifest(payload.tableCounts) : LEGACY_TABLES;
+  if (!covered) {
+    res.status(400).json({ error: "A complete version 2 table manifest is required." });
+    return;
   }
   if (beginningImport) {
     res.status(409).json({ error: "Another restore is being prepared." });
@@ -301,23 +306,20 @@ router.post("/admin/import/begin", requireAdmin, chunkJson, async (req, res) => 
       const files = await materializeFiles(payload.fileSessionId, req.session.username!);
       fileMapping = files.mapping;
       fileSizes = files.sizes;
-      directory = await mkdtemp(path.join(tmpdir(), "site-restore-"));
     }
+    if (covered.includes(COMPANION_TABLES[0]!)) await ensureCompanionSchema();
+    directory = await mkdtemp(path.join(tmpdir(), "site-restore-"));
     await db.transaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${BACKUP_LOCK}, 0)`);
       const existing = await tx.execute<{ table_name: string }>(sql.raw(
         `SELECT table_name FROM information_schema.tables
           WHERE table_schema = 'public'
-            AND table_name = ANY(ARRAY[${TABLES.map((t) => `'${t.pgName}'`).join(", ")}])`,
+            AND table_name = ANY(ARRAY[${covered.map((t) => `'${t.pgName}'`).join(", ")}])`,
       ));
       const existingNames = new Set<string>(existing.rows.map((r: any) => r.table_name));
-      const truncatable = TABLES.filter((t) => existingNames.has(t.pgName) && (isFull || !FILE_TABLES.has(t.name)));
-      if (isFull && truncatable.length !== TABLES.length) throw new Error("Restore schema is incomplete; database not changed.");
-      if (truncatable.length > 0) {
-        const tableList = truncatable.map((t) => `"${t.pgName}"`).join(", ");
-        if (!isFull) await tx.execute(sql.raw(`TRUNCATE TABLE ${tableList} RESTART IDENTITY`));
-        for (const t of truncatable) truncatedTables.push(t.name);
-      }
+      const truncatable = covered.filter((t) => existingNames.has(t.pgName));
+      if (truncatable.length !== covered.length) throw new Error("Restore schema is incomplete; database not changed.");
+      for (const t of truncatable) truncatedTables.push(t.name);
 
       // Cache live column sets so per-chunk inserts don't re-query.
       for (const t of truncatable) {
@@ -340,6 +342,8 @@ router.post("/admin/import/begin", requireAdmin, chunkJson, async (req, res) => 
 
   const session: ImportSession = {
     directory,
+    full: isFull,
+    tables: covered,
     expectedCounts: isFull ? payload.tableCounts : undefined,
     fileMapping,
     fileSizes,
@@ -391,7 +395,7 @@ router.post("/admin/import/rows", requireAdmin, chunkJson, async (req, res) => {
     res.status(400).json({ error: "Body must be { sessionId, table: string, rows: any[] }." });
     return;
   }
-  const tableEntry = TABLES.find((t) => t.name === table);
+  const tableEntry = session.tables.find((t) => t.name === table);
   if (!tableEntry) {
     res.status(400).json({ error: `Unknown table "${table}".` });
     return;
@@ -423,7 +427,7 @@ router.post("/admin/import/rows", requireAdmin, chunkJson, async (req, res) => {
     for (const [k, v] of Object.entries(r)) {
       const pg = jsToPg.get(k) || k;
       if (!liveCols.has(pg) || !jsToPg.has(k)) {
-        if (session.directory) {
+        if (session.full) {
           res.status(400).json({ error: `Unknown backup column ${table}.${k}; database unchanged.` });
           return;
         }
@@ -440,23 +444,13 @@ router.post("/admin/import/rows", requireAdmin, chunkJson, async (req, res) => {
       session.usedFileKeys.add(filtered.objectKey);
       filtered.objectKey = key;
     }
-    fixed.push(rehydrateDates(filtered));
+    fixed.push(filtered);
   }
 
   try {
-    if (session.directory) {
-      const count = (session.tableRowCounts[table] ?? 0) + fixed.length;
-      if (count > (session.expectedCounts?.[table] ?? 0)) throw new Error("More rows than declared in table manifest.");
-      await appendFile(path.join(session.directory, `${table}.jsonl`), fixed.map(r => JSON.stringify(r)).join("\n") + "\n");
-    } else {
-    // Postgres caps bound parameters at ~65k per statement; 500 rows is a
-    // safe per-statement chunk for any reasonable column count.
-    const SUBCHUNK = 500;
-    for (let i = 0; i < fixed.length; i += SUBCHUNK) {
-      const slice = fixed.slice(i, i + SUBCHUNK);
-      await db.insert(tableEntry.table).values(slice as any);
-    }
-    }
+    const count = (session.tableRowCounts[table] ?? 0) + fixed.length;
+    if (session.full && count > (session.expectedCounts?.[table] ?? 0)) throw new Error("More rows than declared in table manifest.");
+    await appendFile(path.join(session.directory, `${table}.jsonl`), fixed.map(r => JSON.stringify(r)).join("\n") + "\n");
     session.importedTables.add(table);
     session.tableRowCounts[table] = (session.tableRowCounts[table] ?? 0) + rows.length;
     session.totalRows += rows.length;
@@ -482,8 +476,8 @@ router.post("/admin/import/abort", requireAdmin, chunkJson, async (req, res) => 
     return;
   }
   session.status = "failed";
-  if (session.directory) await rm(session.directory, { recursive: true, force: true });
-  res.json({ ok: true, databaseChanged: !session.directory });
+  await rm(session.directory, { recursive: true, force: true });
+  res.json({ ok: true, databaseChanged: false });
 });
 
 router.post("/admin/import/commit", requireAdmin, chunkJson, async (req, res) => {
@@ -502,7 +496,7 @@ router.post("/admin/import/commit", requireAdmin, chunkJson, async (req, res) =>
     return;
   }
   session.lastTouchedAt = Date.now();
-  if (session.directory && (session.errors.length || session.usedFileKeys.size !== session.fileMapping.size || TABLES.some(t =>
+  if (session.errors.length || session.full && (session.usedFileKeys.size !== session.fileMapping.size || session.tables.some(t =>
     (session.tableRowCounts[t.name] ?? 0) !== session.expectedCounts?.[t.name]))) {
     res.status(400).json({ error: "Restore staging is incomplete or has errors; database not changed." });
     return;
@@ -510,19 +504,16 @@ router.post("/admin/import/commit", requireAdmin, chunkJson, async (req, res) =>
   session.status = "committing";
 
   // Precheck ID/sequence ownership so text primary keys never poison a
-  // transaction. Version 2 rolls back on any sequence error; legacy restores
-  // report independent per-table warnings.
-  const sequenceWarnings: { table: string; error: string }[] = [];
-  const finish = async (executor: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
-  if (session.directory) {
+  // transaction. Any failure rolls back the complete restore.
+  const finish = async (executor: Parameters<Parameters<typeof db.transaction>[0]>[0]) => {
     await executor.execute(sql`SELECT pg_advisory_xact_lock(${BACKUP_LOCK}, 0)`);
-    await executor.execute(sql.raw(`TRUNCATE TABLE ${TABLES.map(t => `"${t.pgName}"`).join(", ")} RESTART IDENTITY`));
-    for (const t of TABLES) {
+    const restorePreserved = await clearTables(executor, session.tables);
+    for (const t of session.tables) {
       if (!session.tableRowCounts[t.name]) continue;
       const input = createInterface({ input: createReadStream(path.join(session.directory, `${t.name}.jsonl`)), crlfDelay: Infinity });
       let rows: any[] = [];
       for await (const line of input) {
-        rows.push(rehydrateDates(JSON.parse(line)));
+        rows.push(rehydrateDates(JSON.parse(line), t.table));
         if (rows.length >= 500) {
           await executor.insert(t.table).values(rows);
           rows = [];
@@ -530,76 +521,35 @@ router.post("/admin/import/commit", requireAdmin, chunkJson, async (req, res) =>
       }
       if (rows.length) await executor.insert(t.table).values(rows);
     }
-  }
-  for (const t of TABLES) {
-    if (!session.liveColsByTable.has(t.name)) continue;
-    const liveCols = session.liveColsByTable.get(t.name)!;
-    if (!liveCols.has("id")) continue; // no id column = nothing to reset
-
-    try {
-      // pg_get_serial_sequence returns NULL when the column has no
-      // owned sequence (e.g. an integer PK without DEFAULT nextval()).
-      // We resolve it first so we can SKIP, not fail, when there's no
-      // sequence to reset.
+    await restorePreserved();
+    for (const t of session.tables) {
+      if (!session.liveColsByTable.get(t.name)?.has("id")) continue;
+      // NULL when the column owns no sequence (e.g. text primary keys).
       const seqRes = await executor.execute<{ seq: string | null }>(sql.raw(
         `SELECT pg_get_serial_sequence('"${t.pgName}"', 'id') AS seq`,
       ));
-      const seq = (seqRes.rows[0] as any)?.seq ?? null;
+      const seq = seqRes.rows[0]?.seq;
       if (!seq) continue;
-
-      if (session.directory) {
-        const maximum = await executor.execute<{ maximum: number }>(sql.raw(
-          `SELECT COALESCE(MAX(id), 0) AS maximum FROM "${t.pgName}"`,
-        ));
-        const nextId = Number(maximum.rows[0]?.maximum ?? 0) + 1;
-        // setval is NOT transactional. ALTER SEQUENCE RESTART is, so a
-        // later reset/commit failure preserves the live sequence as well as
-        // the live rows. seq is a qualified identifier produced by PostgreSQL.
-        await executor.execute(sql.raw(`ALTER SEQUENCE ${seq} RESTART WITH ${nextId}`));
-        continue;
-      }
-
-      // GREATEST(MAX(id), 1) so even an empty table leaves the sequence
-      // in a usable state (setval to 0 would raise; to 1 means the next
-      // nextval() returns 2 — but with is_called=false we'd get 1, which
-      // is exactly what we want for an empty table; see below).
-      //
-      // For non-empty tables we want is_called=true so the next nextval()
-      // returns MAX(id)+1. For empty tables we want is_called=false so the
-      // next nextval() returns 1.
-      await executor.execute(sql.raw(`
-        SELECT
-          CASE
-            WHEN (SELECT COALESCE(MAX(id), 0) FROM "${t.pgName}") = 0
-              THEN setval('${seq}', 1, false)
-            ELSE setval('${seq}', (SELECT MAX(id) FROM "${t.pgName}"), true)
-          END
-      `));
-    } catch (e: any) {
-      if (session.directory) throw e; // Roll back the complete restore, not just a sequence.
-      sequenceWarnings.push({
-        table: t.name,
-        error: `sequence reset failed: ${e?.message || "unknown"}`,
-      });
-      logger.warn({ err: e, table: t.name }, "sequence reset failed for table");
+      const maximum = await executor.execute<{ maximum: number }>(sql.raw(
+        `SELECT COALESCE(MAX(id), 0) AS maximum FROM "${t.pgName}"`,
+      ));
+      const nextId = Number(maximum.rows[0]?.maximum ?? 0) + 1;
+      // setval is NOT transactional. ALTER SEQUENCE RESTART is, so a later
+      // reset/commit failure preserves the live sequence as well as the live
+      // rows. seq is a qualified identifier produced by PostgreSQL.
+      await executor.execute(sql.raw(`ALTER SEQUENCE ${seq} RESTART WITH ${nextId}`));
     }
-  }
   };
   try {
-    if (session.directory) await db.transaction(finish);
-    else await finish(db);
+    await db.transaction(finish);
   } catch (error: any) {
     session.status = "failed";
-    if (session.directory) await rm(session.directory, { recursive: true, force: true });
+    await rm(session.directory, { recursive: true, force: true });
     res.status(500).json({ error: `Restore failed; database transaction rolled back: ${error.message}` });
     return;
   }
-  if (sequenceWarnings.length > 0) {
-    session.errors.push(...sequenceWarnings);
-  }
-
   session.status = "committed";
-  if (session.directory) await rm(session.directory, { recursive: true, force: true });
+  await rm(session.directory, { recursive: true, force: true });
   const result = {
     ok: true,
     sessionId: session.id,
@@ -659,9 +609,7 @@ router.post("/admin/import", requireAdmin, expressJson({ limit: "1024mb" }), asy
   }
 
   // Use a single transaction so a partial restore doesn't leave the site in
-  // a half-broken state. TRUNCATE ... CASCADE clears all FK-referenced rows
-  // in one shot so we can re-insert in dependency order without juggling
-  // constraint deferral.
+  // a half-broken state. Rows this backup never covered are preserved.
   const importedTables: string[] = [];
   const tableRowCounts: Record<string, number> = {};
   const errors: { table: string; error: string }[] = [];
@@ -678,19 +626,17 @@ router.post("/admin/import", requireAdmin, expressJson({ limit: "1024mb" }), asy
       const existing = await tx.execute<{ table_name: string }>(sql.raw(
         `SELECT table_name FROM information_schema.tables
           WHERE table_schema = 'public'
-            AND table_name = ANY(ARRAY[${TABLES.map((t) => `'${t.pgName}'`).join(", ")}])`,
+            AND table_name = ANY(ARRAY[${LEGACY_TABLES.map((t) => `'${t.pgName}'`).join(", ")}])`,
       ));
       const existingNames = new Set<string>(existing.rows.map((r: any) => r.table_name));
-      const truncatable = TABLES.filter((t) => existingNames.has(t.pgName) && !FILE_TABLES.has(t.name));
+      const truncatable = LEGACY_TABLES.filter((t) => existingNames.has(t.pgName));
+      let restorePreserved = async () => {};
       if (truncatable.length > 0) {
         stage = "TRUNCATE";
-        const tableList = truncatable.map((t) => `"${t.pgName}"`).join(", ");
-        // CASCADE handles cross-table dependencies; RESTART IDENTITY zeroes the
-        // serial sequences so re-inserted ids don't clash with future inserts.
-        await tx.execute(sql.raw(`TRUNCATE TABLE ${tableList} RESTART IDENTITY`));
+        restorePreserved = await clearTables(tx, truncatable);
       }
 
-      for (const t of TABLES) {
+      for (const t of LEGACY_TABLES) {
         const rows = tables[t.name];
         if (!Array.isArray(rows) || rows.length === 0) continue;
         if (!existingNames.has(t.pgName)) {
@@ -760,7 +706,10 @@ router.post("/admin/import", requireAdmin, expressJson({ limit: "1024mb" }), asy
         }
       }
 
-      // After inserting rows with fixed ids, the sequences still point to 1.
+      stage = "restore preserved rows";
+      await restorePreserved();
+
+      // Rows were inserted with fixed ids, which does not advance sequences.
       // Bump each serial sequence to max(id)+1 so future inserts don't collide.
       //
       // IMPORTANT: each setval is its OWN savepoint so a NULL-sequence

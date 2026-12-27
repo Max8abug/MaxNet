@@ -168,8 +168,21 @@ guestbook_entries, photos, news_posts, news_comments, polls, tracks, dms,
 chess_lobbies, cafe_settings, cafe_rooms, cafe_objects, cafe_presence, cafe_chat,
 forum_threads, forum_posts, youtube_sync, blackjack_tables, flappy_players,
 flappy_scores, visit_counter, chat_audit_log, wiki_pages, wiki_assets,
-hosted_sites, hosted_site_files
+hosted_sites, hosted_site_files, pixel_board_pixels, chat_mutes, dm_groups,
+dm_group_members, dm_reports, music_playlists, network_news, social_posts,
+social_follows, social_post_likes, social_post_comments, social_comment_likes,
+social_comment_reposts, social_post_reposts, social_notifications,
+planner_entries, personal_youtube_playlists
 ```
+
+Where the companion is hosted, also: `companion_profiles`, `companion_rooms`,
+`companion_channels`, `companion_members`, `companion_room_moderators`,
+`companion_room_mutes`, `companion_messages`, `companion_invites`,
+`companion_notifications`, `companion_reads`.
+
+Older version 2 backups without these later tables still restore. Data in tables
+an older backup does not contain is kept, except planner entries and personal
+playlists belonging to accounts that no longer exist after the restore.
 
 Included bytes: every distinct object referenced by `wiki_assets` or
 `hosted_site_files`, from whichever backend is currently configured. Inline
@@ -182,9 +195,10 @@ historical objects cause export to fail explicitly. Use the raw database/disk
 backup method for such installations.
 
 Not included: login sessions, unreferenced/orphaned objects, the storage cleanup
-queue, server configuration/secrets, external URL contents, or database tables
-not explicitly listed above (for example push subscriptions and Expo push
-tokens). This is a site-content backup, not a complete server/PostgreSQL dump.
+queue, server configuration/secrets, external URL contents, attachment files for
+chat, DMs, social posts and the companion (back up the upload directory), push
+subscriptions and Expo push tokens, pixel cooldowns, sync codes, or live voice
+state. This is a site-content backup, not a complete server/PostgreSQL dump.
 `site_settings` may itself contain private service settings. Keep backups
 private: they also contain account password hashes and private messages.
 
@@ -220,9 +234,9 @@ leave temporary directories for the operator/OS to remove after checking that
 no restore is running. Chunked restore requires one server process, not
 requests distributed across multiple instances.
 
-Legacy version 1 restores still use the older non-atomic database import:
-interruption can leave partial data. They preserve the four wiki/mini-site
-tables because those tables were not backed up, and they do not recover file
+Legacy version 1 restores are also staged and applied in one transaction. They
+preserve the four wiki/mini-site tables and all later tables because those were
+not backed up, and they do not recover file
 bytes. Avoid version 1 for migration.
 
 ### Opt-in scheduled private backups
