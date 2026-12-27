@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, serial, primaryKey, jsonb, index } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, timestamp, serial, primaryKey, foreignKey, jsonb, index } from "drizzle-orm/pg-core";
 
 export const appProfiles = pgTable("companion_profiles", {
   userId: integer("user_id").primaryKey(),
@@ -12,6 +12,8 @@ export const appRooms = pgTable("companion_rooms", {
   description: text("description").notNull().default(""),
   ownerId: integer("owner_id").notNull(),
   owner: text("owner").notNull(),
+  avatarMediaKey: text("avatar_media_key"),
+  avatarMediaType: text("avatar_media_type"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -29,6 +31,26 @@ export const appMembers = pgTable("companion_members", {
   username: text("username").notNull(),
   joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.roomId, t.userId] })]);
+
+export const appRoomModerators = pgTable("companion_room_moderators", {
+  roomId: text("room_id").notNull(),
+  userId: integer("user_id").notNull(),
+  assignedBy: integer("assigned_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.roomId, t.userId] }),
+  foreignKey({ columns: [t.roomId, t.userId], foreignColumns: [appMembers.roomId, appMembers.userId] }).onDelete("cascade"),
+]);
+
+export const appRoomMutes = pgTable("companion_room_mutes", {
+  roomId: text("room_id").notNull(),
+  userId: integer("user_id").notNull(),
+  mutedBy: integer("muted_by").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.roomId, t.userId] }),
+  foreignKey({ columns: [t.roomId, t.userId], foreignColumns: [appMembers.roomId, appMembers.userId] }).onDelete("cascade"),
+]);
 
 export const appMessages = pgTable("companion_messages", {
   id: serial("id").primaryKey(),

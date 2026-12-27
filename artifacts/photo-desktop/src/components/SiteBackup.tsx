@@ -160,7 +160,7 @@ export function SiteBackup() {
   async function importNow() {
     if (!pendingPayload) return;
     const full = pendingPayload.version === 2;
-    if (!confirm(`Restore from backup?\n\nThis replaces ${full ? "the backed-up site tables, including wiki pages and mini-sites" : "the legacy database tables (wiki pages and mini-sites are preserved)"}. Login sessions are not restored or erased.\n\n${full ? "Files are checksum-checked and written under new keys; existing storage is not overwritten or deleted. Database changes are applied together at the end. Put the site in maintenance mode first so new activity is not lost." : "This older backup contains no uploaded file bytes. An interrupted import leaves partial database data."}\n\nExport a fresh backup first. Continue?`)) return;
+    if (!confirm(`Restore from backup?\n\nThis replaces ${full ? "the backed-up site tables, including wiki pages and mini-sites" : "the legacy database tables (wiki pages, mini-sites and newer features are preserved)"}. Login sessions are not restored or erased.\n\n${full ? "Files are checksum-checked and written under new keys; existing storage is not overwritten or deleted." : "This older backup contains no uploaded file bytes."} Database changes are applied together at the end. Put the site in maintenance mode first so new activity is not lost.\n\nExport a fresh backup first. Continue?`)) return;
     clearMessages();
     setBusy("import");
     setProgress("Starting…");
@@ -199,7 +199,7 @@ export function SiteBackup() {
         }
       }
       // ---- Phase 1: BEGIN — server truncates and creates a session ----
-      setProgress(full ? "Checking checksums and creating new storage objects (database unchanged)…" : "Preparing database (TRUNCATE)…");
+      setProgress(full ? "Checking checksums and creating new storage objects (database unchanged)…" : "Preparing restore (database unchanged)…");
       const beginR = await fetch(`${BASE}/admin/import/begin`, {
         method: "POST",
         credentials: "include",
@@ -307,9 +307,7 @@ export function SiteBackup() {
           await flush();
         } catch (e: any) {
           if (e instanceof ChunkRejected) {
-            if (full) throw new Error(`Restore stopped at ${tableName}; database unchanged. Prepare the backup again.`);
-            // Table-level failure: continue with the next table.
-            continue;
+            throw new Error(`Restore stopped at ${tableName}; database unchanged. Prepare the backup again.`);
           }
           throw e;
         }

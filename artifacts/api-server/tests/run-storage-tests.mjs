@@ -18,7 +18,7 @@ try {
   });
   const result = spawnSync(process.execPath, [outfile], {
     stdio: "inherit",
-    env: { ...process.env, NODE_ENV: "production", ...(process.argv.includes("--local-only") ? { TEST_STORAGE_BACKENDS: "local" } : {}) },
+    env: { SESSION_SECRET: "disposable-storage-test-secret", ...process.env, NODE_ENV: "production", ...(process.argv.includes("--local-only") ? { TEST_STORAGE_BACKENDS: "local" } : {}) },
   });
   process.exitCode = result.status ?? 1;
 } finally {

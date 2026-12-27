@@ -94,6 +94,7 @@ try {
     env: {
       ...process.env,
       NODE_ENV: "production",
+      SESSION_SECRET: "disposable-backup-test-secret",
       DATABASE_URL: `postgresql://backup_test@127.0.0.1:${port}/postgres`,
       BACKUP_TEST_WITH_REPLIT: process.argv.includes("--with-replit")
         ? "1"

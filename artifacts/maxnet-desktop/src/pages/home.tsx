@@ -66,7 +66,7 @@ export default function Home() {
     : TOP;
 
   const main = view.kind === "chat" ? <ChatView key={view.source + ("target" in view ? view.target : "")} view={view} state={state} setView={setView} onLogin={login} voice={voice} />
-    : view.pane === "news" ? <NewsPane state={state} loading={st.isLoading} />
+    : view.pane === "news" ? <NewsPane state={state} loading={st.isLoading} onLogin={login} />
     : view.pane === "network" ? <NetworkPane state={state} onLogin={login} />
     : view.pane === "youtube" ? <YoutubePane state={state} onLogin={login} />
     : view.pane === "forums" ? <ForumsPane state={state} onLogin={login} />

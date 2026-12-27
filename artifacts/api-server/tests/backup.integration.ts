@@ -18,6 +18,8 @@ import {
 import { sql } from "drizzle-orm";
 import backup from "../src/routes/admin-backup";
 import { ensureSchema } from "../src/lib/ensure-schema";
+import { ensureCompanionSchema } from "../src/companion/schema";
+import { checkSchemaCoverage, seedLaterTables, checkOlderBackups } from "./backup-coverage.integration";
 import { appStorage } from "../src/lib/app-storage";
 import { digest } from "../src/lib/backup-files";
 import { checkScheduledBackups } from "./scheduled-backup.integration";
@@ -111,6 +113,8 @@ async function sessionUnchanged() {
 }
 try {
   await ensureSchema();
+  await ensureCompanionSchema();
+  await checkSchemaCoverage();
   await db
     .insert(usersTable)
     .values({
@@ -128,6 +132,7 @@ try {
       updatedBy: admin,
     });
   await db.insert(hostedSitesTable).values({ username: admin, active: true });
+  await seedLaterTables(admin);
   for (const [i, bytes] of [png, html].entries())
     assert(
       (
@@ -394,6 +399,7 @@ try {
     );
   }
   process.env.STORAGE_BACKEND = "local";
+  await checkOlderBackups(admin, payload, request, prepare);
   assert.deepEqual(await readFile(path.join(disk, sourceKeys[0])), png);
   assert.deepEqual(await readFile(path.join(disk, sourceKeys[1])), html);
   const collision = await appStorage.createFromBytes(sourceKeys[0], html);

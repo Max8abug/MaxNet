@@ -20,7 +20,16 @@ const PgSession = connectPgSimple(session);
 const databaseUrl = process.env["DATABASE_URL"];
 if (!databaseUrl) throw new Error("DATABASE_URL required");
 
-const secret = process.env["SESSION_SECRET"] || "dev-insecure-secret";
+// Anyone who knows the secret can forge session cookies, so never fall back to
+// a value published in this repository outside local development.
+const configuredSecret = process.env["SESSION_SECRET"]?.trim();
+const secretMissing = !configuredSecret || configuredSecret === "replace_with_random_secret";
+if (secretMissing && process.env["NODE_ENV"] !== "development") {
+  throw new Error(
+    "SESSION_SECRET is missing or still the example value. Set it in selfhost/.env (generate one with: openssl rand -hex 32).",
+  );
+}
+const secret = secretMissing ? "dev-insecure-secret" : configuredSecret!;
 
 // COOKIE_SECURE must be set to "true" explicitly — only when the site is
 // served over HTTPS. Tying this to NODE_ENV was wrong: self-hosted setups
@@ -56,6 +65,13 @@ export const sessionMiddleware: RequestHandler = session({
     maxAge: 1000 * 60 * 60 * 24 * 30,
   },
 });
+
+// Applies when a password is set. Existing shorter passwords still sign in.
+export const MIN_PASSWORD_LENGTH = 8;
+export const PASSWORD_LENGTH_ERROR = `Password must be ${MIN_PASSWORD_LENGTH}-128 chars`;
+export function isValidPasswordLength(password: string): boolean {
+  return password.length >= MIN_PASSWORD_LENGTH && password.length <= 128;
+}
 
 export async function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, 10);

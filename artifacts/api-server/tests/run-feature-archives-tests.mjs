@@ -25,7 +25,10 @@ try {
       },
     }],
   });
-  const result = spawnSync(process.execPath, [outfile], { stdio: "inherit" });
+  // Production logging avoids background transport workers in this test.
+  const result = spawnSync(process.execPath, [outfile], {
+    stdio: "inherit", env: { ...process.env, NODE_ENV: "production" },
+  });
   process.exitCode = result.status ?? 1;
 } finally {
   await rm(directory, { recursive: true, force: true });

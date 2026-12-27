@@ -337,7 +337,7 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
                 className="win98-inset px-1 py-0.5"
                 type="password"
                 autoComplete="new-password"
-                placeholder="New password (4-128 characters)"
+                placeholder="New password (8-128 characters)"
                 value={newPassword}
                 disabled={busy}
                 onChange={(e) => setNewPassword(e.target.value)}

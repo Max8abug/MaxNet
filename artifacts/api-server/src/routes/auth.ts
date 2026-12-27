@@ -1,9 +1,10 @@
 import { Router, type IRouter } from "express";
 import { db, usersTable, bannedUsersTable, userPagesTable, hostedSitesTable, chatAuditTable, deviceAppealsTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
-import { hashPassword, verifyPassword, isAdminUsername, findUserByUsername, requireAdmin } from "../lib/auth";
+import { hashPassword, verifyPassword, isValidPasswordLength, PASSWORD_LENGTH_ERROR, isAdminUsername, findUserByUsername, requireAdmin } from "../lib/auth";
 import { getClientIp, isIpBanned, recordUserIp } from "../lib/ip-tracking";
 import { flagDevicesForUsername, getDeviceReview, getDeviceStatus, recordDeviceAssociation, getDeviceIdForRequest } from "../lib/device-tracking";
+import { beginPasswordAttempt, TOO_MANY_ATTEMPTS } from "../lib/login-limit";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
 
 const router: IRouter = Router();
@@ -59,8 +60,8 @@ router.post("/auth/signup", async (req, res, next) => {
       res.status(400).json({ error: "That username contains a blocked word or phrase." });
       return;
     }
-    if (password.length < 4 || password.length > 128) {
-      res.status(400).json({ error: "Password must be 4-128 chars" });
+    if (!isValidPasswordLength(password)) {
+      res.status(400).json({ error: PASSWORD_LENGTH_ERROR });
       return;
     }
     const ip = getClientIp(req);
@@ -122,6 +123,11 @@ router.post("/auth/login", async (req, res, next) => {
       return;
     }
     const ip = getClientIp(req);
+    const attemptSucceeded = beginPasswordAttempt(ip);
+    if (!attemptSucceeded) {
+      res.status(429).json({ error: TOO_MANY_ATTEMPTS });
+      return;
+    }
     const user = await findUserByUsername(username.trim());
     if (!user) {
       res.status(401).json({ error: "Invalid credentials" });
@@ -137,6 +143,7 @@ router.post("/auth/login", async (req, res, next) => {
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
+    attemptSucceeded();
     const [accountBan] = await db.select({ id: bannedUsersTable.id })
       .from(bannedUsersTable)
       .where(eq(bannedUsersTable.username, user.username))
@@ -183,11 +190,17 @@ router.post("/auth/device-appeals", async (req, res, next) => {
       res.status(400).json({ error: "username, password, and appeal message are required" });
       return;
     }
+    const attemptSucceeded = beginPasswordAttempt(getClientIp(req));
+    if (!attemptSucceeded) {
+      res.status(429).json({ error: TOO_MANY_ATTEMPTS });
+      return;
+    }
     const user = await findUserByUsername(username.trim());
     if (!user || !(await verifyPassword(password, user.passwordHash))) {
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
+    attemptSucceeded();
     const review = await getDeviceReview(req, user.id);
     if (!review) {
       res.status(400).json({ error: "This device is not currently awaiting an appeal." });
@@ -237,8 +250,8 @@ router.patch("/auth/password", async (req, res, next) => {
       res.status(400).json({ error: "Current and new passwords are required" });
       return;
     }
-    if (newPassword.length < 4 || newPassword.length > 128) {
-      res.status(400).json({ error: "Password must be 4-128 chars" });
+    if (!isValidPasswordLength(newPassword)) {
+      res.status(400).json({ error: PASSWORD_LENGTH_ERROR });
       return;
     }
     const [user] = await db.select().from(usersTable)
@@ -542,8 +555,8 @@ router.patch("/users/:username/credentials", requireAdmin, async (req, res) => {
       res.status(400).json({ error: "password must be a string" });
       return;
     }
-    if (body.password.length < 4 || body.password.length > 128) {
-      res.status(400).json({ error: "Password must be 4-128 chars" });
+    if (!isValidPasswordLength(body.password)) {
+      res.status(400).json({ error: PASSWORD_LENGTH_ERROR });
       return;
     }
     nextPasswordHash = await hashPassword(body.password);
