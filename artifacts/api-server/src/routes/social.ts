@@ -631,7 +631,7 @@ router.post("/chat", requireAuth, async (req, res) => {
           body: preview,
           tag: `chat-mention:${author}`,
           kind: "chat-mention",
-          url: "/",
+          url: "/desktop",
         }).catch(() => {});
       }
     }
@@ -646,7 +646,7 @@ router.post("/chat", requireAuth, async (req, res) => {
           body: trimmedBody.slice(0, 140),
           tag: `chat:${room}:${row.id}`,
           kind: "chat-message",
-          url: "/",
+          url: "/desktop",
         }),
       )),
     ).catch(() => {});

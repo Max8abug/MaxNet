@@ -24,7 +24,7 @@ export function ForumsPane({ state, onLogin }: { state?: DesktopState; onLogin: 
         {!me && <SignInNudge onLogin={onLogin} what="start threads and reply" />}
         {composing && <NewThread done={(id) => { setComposing(false); if (id) setOpen(id); }} />}
         {q.isLoading ? <LoadingCards /> : q.isError ? <PaneError error={q.error} retry={() => q.refetch()} /> : threads.length === 0 ? <Empty title="No threads yet." sub="Start the first conversation." /> : threads.map((t) => (
-          <button key={t.id} onClick={() => setOpen(t.id)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-foreground bg-card p-4 text-left transition hover:-translate-y-0.5 hover:shadow-[3px_3px_0_hsl(var(--foreground))]" data-testid={"button-thread-" + t.id}>
+          <button key={t.id} onClick={() => setOpen(t.id)} className="flex w-full items-center gap-3 rounded-2xl border-2 border-foreground bg-card p-4 text-left transition " data-testid={"button-thread-" + t.id}>
             <MxAvatar name={t.author || "?"} size={36} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 truncate font-bold">{t.pinned && <Pin className="h-3.5 w-3.5 text-primary" />}{t.hasPassword && <Lock className="h-3.5 w-3.5" />}{t.title}</p>
@@ -42,7 +42,7 @@ function NewThread({ done }: { done: (id?: string) => void }) {
   const [title, setTitle] = useState(""); const [body, setBody] = useState(""); const [err, setErr] = useState<string | null>(null);
   const site = useSite(); const { toast } = useToast();
   return (
-    <form className="pop space-y-2 rounded-2xl border-2 border-foreground bg-card p-4 shadow-[3px_3px_0_hsl(var(--primary))]" onSubmit={async (e) => { e.preventDefault(); setErr(null);
+    <form className="pop space-y-2 rounded-2xl border-2 border-foreground bg-card p-4" onSubmit={async (e) => { e.preventDefault(); setErr(null);
       try { const r = await site.run(L, "POST", { title: title.trim(), body: body.trim() }, [L]); toast({ title: "Thread posted" }); done(str(r, "id") || undefined); } catch (x) { setErr(errMsg(x)); } }}>
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Thread title" className="w-full rounded-lg border-2 border-foreground bg-background px-3 py-2 font-bold outline-none" data-testid="input-thread-title" />
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} placeholder="Say your piece" className="w-full rounded-lg border-2 border-foreground bg-background px-3 py-2 outline-none" data-testid="input-thread-body" />
@@ -66,7 +66,7 @@ function ThreadView({ id, back, me, onLogin, state }: { id: string; back: () => 
       actions={<button onClick={back} className="flex items-center gap-1 rounded-xl border-2 border-foreground px-3 py-1.5 text-sm font-bold hover:bg-card" data-testid="button-back-threads"><ArrowLeft className="h-4 w-4" />All</button>}>
       <div className="mx-auto max-w-2xl space-y-3">
         {q.isLoading ? <LoadingCards n={3} /> : q.isError ? <PaneError error={q.error} retry={() => q.refetch()} /> : <>
-          {t.body && <article className="rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--foreground))]"><div className="mb-2 flex items-center gap-2 text-sm"><MxAvatar name={t.author || "?"} size={28} /><b>{t.author}</b><span className="font-mono text-xs text-muted-foreground">{ago(t.createdAt)}</span></div><p className="whitespace-pre-wrap">{t.body}</p></article>}
+          {t.body && <article className="rounded-2xl border-2 border-foreground bg-card p-5"><div className="mb-2 flex items-center gap-2 text-sm"><MxAvatar name={t.author || "?"} size={28} /><b>{t.author}</b><span className="font-mono text-xs text-muted-foreground">{ago(t.createdAt)}</span></div><p className="whitespace-pre-wrap">{t.body}</p></article>}
           {posts.map((p) => (
             <div key={p.id} className="ml-4 rounded-xl border-2 border-foreground/30 bg-card p-3" data-testid={"post-" + p.id}>
               <div className="mb-1 flex items-center gap-2 text-sm"><MxAvatar name={p.author || "?"} url={state?.users.find((u) => u.username === p.author)?.avatarUrl} size={24} /><b>{p.author}</b><span className="font-mono text-xs text-muted-foreground">{ago(p.createdAt)}</span></div>

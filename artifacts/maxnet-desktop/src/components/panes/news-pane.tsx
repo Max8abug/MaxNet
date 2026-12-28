@@ -70,7 +70,7 @@ function NewsCard({ news, index, state, onLogin }: {
   };
 
   return (
-    <article key={news.id} className="pop rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--foreground))]" style={{ animationDelay: index * 50 + "ms" }} data-testid={"card-news-" + news.id}>
+    <article key={news.id} className="pop rounded-2xl border-2 border-foreground bg-card p-5" style={{ animationDelay: index * 50 + "ms" }} data-testid={"card-news-" + news.id}>
       {index === 0 && <span className="mb-2 inline-block rounded-full bg-primary px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground">latest</span>}
       <h2 className="font-display text-2xl font-extrabold leading-tight">{news.title}</h2>
       <p className="mt-2 whitespace-pre-wrap leading-relaxed">{news.body}</p>

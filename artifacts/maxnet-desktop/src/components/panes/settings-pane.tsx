@@ -25,7 +25,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
     <PaneFrame title="Profile Settings" kicker="you, as the network sees you" icon={<Settings2 className="h-5 w-5" />}>
       <div className="mx-auto max-w-xl space-y-5">
         {user ? (
-          <section className="rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--primary))]">
+          <section className="rounded-2xl border-2 border-foreground bg-card p-5">
             <div className="flex items-center gap-4"><MxAvatar name={user.username} url={user.avatarUrl} size={64} online />
               <div className="flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">{IN_BROWSER
                 ? <a href={ACCOUNT_URL} className="font-bold underline" data-testid="link-account">Change picture, username or password</a>
@@ -49,7 +49,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
             </form>
           </section>
         ) : (
-          <section className="rotate-[-1deg] rounded-2xl border-2 border-foreground bg-accent/60 p-6 text-center">
+          <section className="rounded-2xl border-2 border-foreground bg-accent/60 p-6 text-center">
             <p className="font-display text-3xl font-extrabold">Who goes there?</p>
             <p className="mt-1 text-sm">Sign in with your MaxNet account to edit your bio, service preference, and time zone.</p>
             <button onClick={onLogin} className="sticker sticker-hover mx-auto mt-4 rounded-xl bg-primary px-5 py-2 font-bold text-primary-foreground" data-testid="button-settings-login">Sign in</button>
@@ -58,7 +58,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
         <section className="rounded-2xl border-2 border-foreground bg-card p-5">
           <h3 className="font-display text-xl font-extrabold">This computer</h3>
           <p className="mb-3 text-xs text-muted-foreground">Stored locally, just for this app.</p>
-           <Row label="Dark mode" sub="Use a darker look across this app."><Switch checked={prefs.dark} onCheckedChange={(v) => upd({ dark: v })} data-testid="switch-dark-mode" /></Row>
+           <Row label="Green screen" sub="Turn off for the grey Windows 98 look."><Switch checked={prefs.green} onCheckedChange={(v) => upd({ green: v })} data-testid="switch-green-screen" /></Row>
            <Row label="24-hour clock" sub="Switch the desk clock off AM/PM."><Switch checked={prefs.h24} onCheckedChange={(v) => upd({ h24: v })} data-testid="switch-24h" /></Row>
            <Row label="Compact messages" sub="Tighter spacing in chats."><Switch checked={prefs.compact} onCheckedChange={(v) => upd({ compact: v })} data-testid="switch-compact" /></Row>
         </section>

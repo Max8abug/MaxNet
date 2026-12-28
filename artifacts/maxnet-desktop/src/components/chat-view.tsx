@@ -64,7 +64,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
+      <header className="titlebar flex flex-wrap items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
         {view.source === "global" ? <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-secondary text-secondary-foreground"><Globe2 className="h-5 w-5" /></span>
           : view.source === "dm" ? <MxAvatar name={view.target} url={dmUser?.avatarUrl} online={dmUser?.online} size={40} />
           : <MxAvatar name={title} url={room?.avatarUrl} size={40} />}
@@ -239,13 +239,13 @@ function ScreenShareTile({ name, stream, muted = false }: { name: string; stream
 }
 
 function IconBtn({ children, onClick, label, testid, active }: { children: React.ReactNode; onClick: () => void; label: string; testid: string; active?: boolean }) {
-  return <button title={label} onClick={onClick} data-testid={testid} className={cn("wobble grid h-9 w-9 place-items-center rounded-xl border-2 transition", active ? "border-foreground bg-accent" : "border-transparent hover:border-foreground hover:bg-card")}>{children}</button>;
+  return <button title={label} onClick={onClick} data-testid={testid} className={cn("grid h-9 w-9 place-items-center rounded-xl border-2 transition", active ? "border-foreground bg-accent" : "border-transparent hover:border-foreground hover:bg-card")}>{children}</button>;
 }
 
 export function Center({ title, sub, action }: { title: string; sub?: string; action?: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-3 p-6 text-center">
-      <X className="h-8 w-8 rotate-12 text-primary" strokeWidth={3} />
+      <X className="h-8 w-8 text-primary" strokeWidth={3} />
       <h3 className="font-display text-2xl font-extrabold">{title}</h3>
       {sub && <p className="max-w-sm text-sm text-muted-foreground">{sub}</p>}
       {action}

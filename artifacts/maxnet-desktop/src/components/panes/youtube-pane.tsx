@@ -85,17 +85,17 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
         <span className={cn("h-2 w-2 rounded-full", ready ? "bg-accent pulse-dot" : "bg-muted-foreground")} />{!ready ? "loading player" : drift === null ? "syncing" : Math.abs(drift) <= 3 ? "in sync" : "catching up"}</span> : null}>
       <div className="mx-auto max-w-3xl space-y-4">
         {q.isLoading ? <Skeleton className="aspect-video w-full rounded-2xl" /> : q.isError ? <PaneError error={q.error} retry={() => q.refetch()} /> : !vid ? (
-          <div className="grid aspect-video place-items-center rounded-2xl border-2 border-dashed border-foreground/50 bg-card text-center"><div><Tv className="mx-auto h-10 w-10 text-muted-foreground" /><p className="font-display mt-2 text-2xl italic">The TV is off.</p><p className="text-sm text-muted-foreground">Queue a video and it starts for everyone.</p></div></div>
+          <div className="grid aspect-video place-items-center rounded-2xl border-2 border-dashed border-foreground/50 bg-card text-center"><div><Tv className="mx-auto h-10 w-10 text-muted-foreground" /><p className="font-display mt-2 text-2xl">The TV is off.</p><p className="text-sm text-muted-foreground">Queue a video and it starts for everyone.</p></div></div>
         ) : (
           <>
-            <div className="overflow-hidden rounded-2xl border-2 border-foreground bg-foreground shadow-[5px_5px_0_hsl(var(--primary))]"><div ref={host} className="aspect-video w-full [&>iframe]:h-full [&>iframe]:w-full" data-testid="player-youtube" /></div>
+            <div className="overflow-hidden rounded-2xl border-2 border-foreground bg-foreground"><div ref={host} className="aspect-video w-full [&>iframe]:h-full [&>iframe]:w-full" data-testid="player-youtube" /></div>
             {ytErr && <p className="flex items-center gap-2 text-sm text-destructive"><AlertTriangle className="h-4 w-4" />{ytErr}</p>}
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span>Started by <b>{sync?.setBy || "someone"}</b> {sync?.startedAt && <span className="font-mono text-xs text-muted-foreground">{ago(sync.startedAt)}</span>}</span>
               <span className="ml-auto font-mono text-xs text-muted-foreground" data-testid="text-skip-votes">{sync?.skipCount ?? 0} skip / {sync?.totalVotes ?? 0} votes</span>
               {me && <>
-                <button onClick={() => vote("skip")} disabled={site.pending} className={cn("flex items-center gap-1 rounded-full border-2 border-foreground px-3 py-0.5 font-bold transition hover:-translate-y-0.5", sync?.myVote === "skip" && "bg-primary text-primary-foreground")} data-testid="button-vote-skip"><SkipForward className="h-3.5 w-3.5" />skip</button>
-                <button onClick={() => vote("keep")} disabled={site.pending} className={cn("flex items-center gap-1 rounded-full border-2 border-foreground px-3 py-0.5 font-bold transition hover:-translate-y-0.5", sync?.myVote === "keep" && "bg-secondary text-secondary-foreground")} data-testid="button-vote-keep"><ThumbsUp className="h-3.5 w-3.5" />keep</button>
+                <button onClick={() => vote("skip")} disabled={site.pending} className={cn("flex items-center gap-1 rounded-full border-2 border-foreground px-3 py-0.5 font-bold transition ", sync?.myVote === "skip" && "bg-primary text-primary-foreground")} data-testid="button-vote-skip"><SkipForward className="h-3.5 w-3.5" />skip</button>
+                <button onClick={() => vote("keep")} disabled={site.pending} className={cn("flex items-center gap-1 rounded-full border-2 border-foreground px-3 py-0.5 font-bold transition ", sync?.myVote === "keep" && "bg-secondary text-secondary-foreground")} data-testid="button-vote-keep"><ThumbsUp className="h-3.5 w-3.5" />keep</button>
               </>}
             </div>
           </>
@@ -103,7 +103,7 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
         {me ? (
           <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(null); const id = parseId(input); if (!id) { setErr("That doesn't look like a YouTube link or video ID."); return; }
             try { await site.run("/youtube/queue", "POST", { videoId: id }, [P]); setInput(""); toast({ title: "Added to queue" }); } catch (x) { setErr(errMsg(x)); } }}>
-            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste a YouTube link" className="flex-1 rounded-xl border-2 border-foreground bg-card px-3 py-2 outline-none focus:shadow-[3px_3px_0_hsl(var(--primary))]" data-testid="input-video" />
+            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste a YouTube link" className="flex-1 rounded-xl border-2 border-foreground bg-card px-3 py-2 outline-none focus:" data-testid="input-video" />
             <button disabled={site.pending} className="sticker sticker-hover flex items-center gap-1 rounded-xl bg-accent px-4 font-bold" data-testid="button-queue">{site.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Queue</button>
           </form>
         ) : <SignInNudge onLogin={onLogin} what="add videos and vote" />}

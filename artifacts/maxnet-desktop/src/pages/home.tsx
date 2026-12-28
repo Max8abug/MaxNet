@@ -22,14 +22,14 @@ import { ModerationPane, type ModerationCapabilities } from "@/components/panes/
 import { errMsg, type PaneId, type View } from "@/lib/maxnet";
 import { cn } from "@/lib/utils";
 
-const TOP: { id: PaneId; label: string; icon: typeof Newspaper; tint: string }[] = [
-  { id: "news", label: "Site News", icon: Newspaper, tint: "bg-[hsl(44_72%_39%)] text-[#fff6d8]" },
-  { id: "network", label: "The Network", icon: Radio, tint: "bg-[hsl(8_58%_39%)] text-[#fff0e8]" },
-  { id: "youtube", label: "Synced Youtube", icon: Tv, tint: "bg-[hsl(177_53%_31%)] text-[#e2fffb]" },
-  { id: "forums", label: "Forums", icon: MessagesSquare, tint: "bg-[hsl(263_42%_43%)] text-[#f7efff]" },
-  { id: "drawing", label: "Drawing Pad", icon: Brush, tint: "bg-[hsl(329_48%_43%)] text-[#fff0f7]" },
-  { id: "users", label: "Users", icon: Users, tint: "bg-[hsl(202_56%_37%)] text-[#eaf7ff]" },
-  { id: "settings", label: "Profile Settings", icon: Settings2, tint: "bg-[hsl(258_24%_39%)] text-[#f5efff]" },
+const TOP: { id: PaneId; label: string; icon: typeof Newspaper }[] = [
+  { id: "news", label: "Site News", icon: Newspaper },
+  { id: "network", label: "The Network", icon: Radio },
+  { id: "youtube", label: "Synced Youtube", icon: Tv },
+  { id: "forums", label: "Forums", icon: MessagesSquare },
+  { id: "drawing", label: "Drawing Pad", icon: Brush },
+  { id: "users", label: "Users", icon: Users },
+  { id: "settings", label: "Profile Settings", icon: Settings2 },
 ];
 
 
@@ -65,7 +65,7 @@ export default function Home() {
   const status = st.isLoading ? "connecting" : !health.isError && online ? "online" : "offline";
   const unreadN = (state?.notifications ?? []).filter((n) => !n.read).length;
   const navItems = capabilities?.canOpen
-    ? [...TOP, { id: "moderation" as const, label: "Staff tools", icon: ShieldCheck, tint: "bg-[hsl(263_52%_32%)] text-[#f5efff]" }]
+    ? [...TOP, { id: "moderation" as const, label: "Staff tools", icon: ShieldCheck }]
     : TOP;
 
   const main = view.kind === "chat" ? <ChatView key={view.source + ("target" in view ? view.target : "")} view={view} state={state} setView={setView} onLogin={login} voice={voice} />
@@ -81,7 +81,7 @@ export default function Home() {
   return (
     <div className="flex min-h-[100dvh] flex-col gap-3 p-3 lg:grid lg:h-[100dvh] lg:grid-cols-[272px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
       {/* clock, upper left */}
-      <section className="sticker rounded-2xl bg-card px-4 py-3" style={{ boxShadow: "3px 3px 0 hsl(var(--foreground))" }}>
+      <section className="sticker rounded-2xl bg-card px-4 py-3">
         <AnalogClock timeZone={user?.timeZone ?? undefined} />
       </section>
 
@@ -91,22 +91,22 @@ export default function Home() {
           const active = view.kind === "pane" && view.pane === t.id; const Icon = t.icon;
           return (
             <button key={t.id} onClick={() => setView({ kind: "pane", pane: t.id })} data-testid={"button-pane-" + t.id}
-              className={cn("wobble group flex min-w-[78px] flex-1 flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 transition-all duration-150",
-                active ? "-translate-y-0.5 border-foreground bg-background shadow-[3px_3px_0_hsl(var(--foreground))]" : "border-transparent hover:-translate-y-0.5 hover:border-foreground/30")}>
-              <span className={cn("grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground", t.tint)}><Icon className="h-5 w-5" /></span>
-              <span className="whitespace-nowrap text-[11px] font-bold leading-none">{t.label}</span>
+              className={cn("group flex min-w-[98px] flex-1 lg:min-w-[78px] flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 transition-all duration-150",
+                active ? "border-foreground bg-accent text-accent-foreground" : "border-transparent hover:border-foreground/30")}>
+              <span className={cn("grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground", active ? "bg-primary text-primary-foreground" : "bg-background text-primary")}><Icon className="h-5 w-5" /></span>
+              <span className="whitespace-nowrap text-[11px] font-bold leading-none tracking-tight">{t.label}</span>
             </button>
           );
         })}
       </nav>
 
       {/* brand + status, top right */}
-      <section className="sticker flex items-center gap-3 rounded-2xl bg-[#e7bc3c] px-4 py-3 text-[#2d2144]" style={{ backgroundImage: "repeating-linear-gradient(-45deg, transparent 0 12px, hsl(263 38% 22% / .08) 12px 24px)" }}>
+      <section className="sticker titlebar flex items-center gap-3 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="font-display text-3xl font-extrabold leading-none tracking-tight" data-testid="text-app-title">MaxNet</p>
-          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.22em] opacity-85">desktop companion</p>
+          <p className="font-display text-3xl cursor font-extrabold leading-none" data-testid="text-app-title">MaxNet</p>
+          <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.22em] opacity-85">social</p>
           <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] font-bold" data-testid="status-connection">
-            <span className={cn("h-2.5 w-2.5 rounded-full border border-primary-foreground", status === "online" ? "bg-accent pulse-dot" : status === "connecting" ? "bg-primary-foreground/50 pulse-dot" : "bg-foreground")} />{status}
+            <span className={cn("h-2.5 w-2.5 rounded-full border border-foreground", status === "online" ? "bg-[#3cff6e] pulse-dot" : status === "connecting" ? "bg-foreground/50 pulse-dot" : "bg-destructive")} />{status}
           </p>
         </div>
         {user ? (
@@ -115,10 +115,10 @@ export default function Home() {
             <span className="max-w-[80px] truncate text-[11px] font-bold">{user.username}</span>
           </button>
         ) : (
-          <button onClick={login} className="flex items-center gap-1.5 rounded-xl border-2 border-foreground bg-card px-3 py-2 text-sm font-bold text-foreground shadow-[2px_2px_0_hsl(var(--foreground))] transition hover:-translate-y-0.5" data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
+          <button onClick={login} className="flex items-center gap-1.5 rounded-xl border-2 border-foreground bg-card px-3 py-2 text-sm font-bold text-foreground transition " data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
         )}
         {IN_BROWSER && (
-          <a href="/room" title="Quit to the monitor room" className="flex flex-col items-center gap-0.5 rounded-xl border-2 border-foreground bg-card px-2.5 py-1.5 text-xs font-bold text-foreground shadow-[2px_2px_0_hsl(var(--foreground))] transition hover:-translate-y-0.5" data-testid="link-quit"><Power className="h-5 w-5 text-red-700" strokeWidth={3} aria-hidden="true" />Quit</a>
+          <a href="/" title="Quit to the monitor room" className="flex flex-col items-center gap-0.5 rounded-xl border-2 border-foreground bg-card px-2.5 py-1.5 text-xs font-bold text-foreground transition " data-testid="link-quit"><Power className="h-5 w-5 text-destructive" strokeWidth={3} aria-hidden="true" />Quit</a>
         )}
       </section>
 
@@ -129,7 +129,7 @@ export default function Home() {
       </aside>
 
       {/* main box */}
-      <main className="sticker order-2 flex h-[75vh] min-h-0 flex-col overflow-hidden rounded-2xl bg-card lg:order-none lg:h-auto" style={{ boxShadow: "5px 5px 0 hsl(var(--foreground))" }}>
+      <main className="sticker order-2 flex h-[75vh] min-h-0 flex-col overflow-hidden rounded-2xl bg-card lg:order-none lg:h-auto">
         {(state?.notice || st.isError) && (
           <div className="flex items-center gap-2 border-b-2 border-foreground bg-accent px-4 py-2 text-sm" data-testid="text-notice">
             <AlertTriangle className="h-4 w-4 shrink-0" />

@@ -15,7 +15,7 @@ export function AnalogClock({ timeZone }: { timeZone?: string }) {
   const s = value("second"), m = value("minute") + s / 60, h = (value("hour") % 12) + m / 60;
   return (
     <div className="flex items-center gap-4" data-testid="clock">
-      <svg viewBox="0 0 100 100" className="h-24 w-24 shrink-0 drop-shadow-[3px_3px_0_hsl(var(--foreground))]">
+      <svg viewBox="0 0 100 100" className="h-24 w-24 shrink-0 drop-">
         <circle cx="50" cy="50" r="46" fill="hsl(var(--card))" stroke="hsl(var(--foreground))" strokeWidth="3" />
         <circle cx="50" cy="50" r="38" fill="hsl(var(--accent) / .35)" />
         {Array.from({ length: 12 }).map((_, i) => (
@@ -33,7 +33,7 @@ export function AnalogClock({ timeZone }: { timeZone?: string }) {
         <div className="font-mono text-xl font-bold tabular-nums leading-none" data-testid="text-time">
           {now.toLocaleTimeString([], { timeZone, hour: "2-digit", minute: "2-digit", hour12: !h24 })}
         </div>
-        <div className="font-display mt-1 text-lg italic leading-tight">{now.toLocaleDateString([], { timeZone, weekday: "long" })}</div>
+        <div className="font-display mt-1 text-lg leading-tight">{now.toLocaleDateString([], { timeZone, weekday: "long" })}</div>
         <div className="text-xs text-muted-foreground">{now.toLocaleDateString([], { timeZone, month: "long", day: "numeric", year: "numeric" })}</div>
       </div>
     </div>

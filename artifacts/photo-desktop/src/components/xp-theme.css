@@ -239,7 +239,7 @@
   color: #fff;
 }
 
-/* Mobile launcher stays tile-forward, with XP blue framing and readable controls. */
+/* Mobile launcher: XP blue framing and readable controls. */
 :is(html, body)[data-app-theme="xp-light"] .mobile-shell:not(:where(.theme-lab, .theme-lab *)),
 :is(html, body)[data-app-theme="xp-dark"] .mobile-shell:not(:where(.theme-lab, .theme-lab *)) {
   font-family: var(--xp-font);
@@ -251,12 +251,6 @@
 :is(html, body)[data-app-theme="xp-dark"] .mobile-phone-status:not(:where(.theme-lab, .theme-lab *)) {
   background: rgba(5, 12, 23, .78);
   color: #f3f7ff;
-}
-:is(html, body)[data-app-theme="xp-light"] .mobile-phone-heading:not(:where(.theme-lab, .theme-lab *)) {
-  background: linear-gradient(180deg, rgba(24,83,157,.25), transparent);
-}
-:is(html, body)[data-app-theme="xp-dark"] .mobile-phone-heading:not(:where(.theme-lab, .theme-lab *)) {
-  background: linear-gradient(180deg, rgba(46,100,164,.2), transparent);
 }
 :is(html, body)[data-app-theme="xp-light"] .mobile-section-label:not(:where(.theme-lab, .theme-lab *)),
 :is(html, body)[data-app-theme="xp-dark"] .mobile-section-label:not(:where(.theme-lab, .theme-lab *)) {
@@ -272,12 +266,6 @@
 :is(html, body)[data-app-theme="xp-light"] .mobile-window-stage > .win98-window:not(:where(.theme-lab, .theme-lab *)),
 :is(html, body)[data-app-theme="xp-dark"] .mobile-window-stage > .win98-window:not(:where(.theme-lab, .theme-lab *)) {
   border-radius: 8px 8px 3px 3px;
-}
-:is(html, body)[data-app-theme="xp-light"] .mobile-all-apps-footer:not(:where(.theme-lab, .theme-lab *)) {
-  background: linear-gradient(to top, rgba(18,63,121,.86), rgba(28,86,157,.2));
-}
-:is(html, body)[data-app-theme="xp-dark"] .mobile-all-apps-footer:not(:where(.theme-lab, .theme-lab *)) {
-  background: linear-gradient(to top, rgba(4,10,20,.94), rgba(18,43,73,.26));
 }
 
 /* Keyboard navigation always gets a visible, theme-appropriate focus ring. */
@@ -301,9 +289,5 @@
   :is(html, body)[data-app-theme="xp-light"] .win98-titlebar:not(:where(.theme-lab, .theme-lab *)),
   :is(html, body)[data-app-theme="xp-dark"] .win98-titlebar:not(:where(.theme-lab, .theme-lab *)) {
     min-height: 34px;
-  }
-  :is(html, body)[data-app-theme="xp-light"] .mobile-app-header:not(:where(.theme-lab, .theme-lab *)),
-  :is(html, body)[data-app-theme="xp-dark"] .mobile-app-header:not(:where(.theme-lab, .theme-lab *)) {
-    padding-inline: 10px;
   }
 }

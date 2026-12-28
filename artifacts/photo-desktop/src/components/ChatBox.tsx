@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useEffect, useRef, useState } from "react";
 import { resolveChatGif, verifyGifImage } from "../lib/chat-gif";
 import { ChatImage } from "./ChatImage";
@@ -62,6 +63,8 @@ export function ChatBox({ onRequestLogin }: Props) {
   const [text, setText] = useState("");
   const [imageData, setImageData] = useState<string | null>(null);
   const [gifUrl, setGifUrl] = useState("");
+  const isMobile = useIsMobile();
+  const [gifOpen, setGifOpen] = useState(false);
   const [gifResolving, setGifResolving] = useState(false);
   const gifRequest = useRef(0);
   const [videoData, setVideoData] = useState<string | null>(null);
@@ -483,7 +486,7 @@ export function ChatBox({ onRequestLogin }: Props) {
                   <button className="win98-button px-1 text-[10px]" onClick={() => { gifRequest.current++; setGifResolving(false); setImageData(null); setVideoData(null); }}>remove</button>
                 </div>
               )}
-              <div className="flex gap-1 mt-1 shrink-0">
+              {(!isMobile || gifOpen) && <div className="flex gap-1 mt-1 shrink-0">
                 <input
                   type="url"
                   className="win98-inset px-1 flex-1 min-w-0 text-xs"
@@ -494,10 +497,10 @@ export function ChatBox({ onRequestLogin }: Props) {
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addGifLink(); } }}
                 />
                 <button className="win98-button px-2 text-xs" type="button" disabled={gifResolving || sending} onClick={() => void addGifLink()}>{gifResolving ? "Loading GIF…" : "Add GIF"}</button>
-              </div>
-              <div className="flex gap-1 mt-1 shrink-0">
-                <input type="text" className="win98-inset px-1 flex-1"
-                  placeholder={`Message as ${user.username}… Try :skull: or :heart:`}
+              </div>}
+              <div className={`flex gap-1 mt-1 shrink-0 ${isMobile ? "mobile-composer flex-wrap" : ""}`}>
+                <input type="text" className={`win98-inset px-1 flex-1 ${isMobile ? "basis-full" : ""}`}
+                  placeholder={isMobile ? `Message as ${user.username}…` : `Message as ${user.username}… Try :skull: or :heart:`}
                   value={text} onChange={(e) => onTypeChange(e.target.value)} disabled={sending}
                   onKeyDown={(e) => { if (e.key === "Enter") void send(); }} />
                 <input ref={fileRef} type="file" accept="image/*,image/gif" className="hidden"
@@ -506,7 +509,8 @@ export function ChatBox({ onRequestLogin }: Props) {
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickVideo(f); e.target.value = ""; }} />
                 <button className="win98-button px-2" title="Attach image" onClick={() => fileRef.current?.click()}>📎</button>
                 <button className="win98-button px-2" title="Attach video" onClick={() => videoRef.current?.click()}>🎥</button>
-                <button className="win98-button px-3" disabled={sending || sendCooldown || gifResolving} onClick={send}>
+                {isMobile && <button className="win98-button px-2 text-xs" type="button" aria-expanded={gifOpen} onClick={() => setGifOpen((open) => !open)} data-testid="button-chat-gif">GIF</button>}
+                <button className={`win98-button px-3 ${isMobile ? "ml-auto font-bold" : ""}`} disabled={sending || sendCooldown || gifResolving} onClick={send}>
                   {sending ? "Sending…" : sendCooldown ? `Send in ${sendCountdown}s` : "Send"}
                 </button>
               </div>

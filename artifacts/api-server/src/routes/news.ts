@@ -98,7 +98,7 @@ router.post("/news", requireNewsPost, async (req, res) => {
     body: title || body.slice(0, 160) || "A new announcement was posted.",
     tag: `site-news:${row.id}`,
     kind: "site-news",
-    url: "/",
+    url: "/desktop",
     excludeUsername: author,
   });
   res.json(row);

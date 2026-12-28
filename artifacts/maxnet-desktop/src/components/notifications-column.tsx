@@ -9,7 +9,7 @@ const KIND = {
   news: { icon: Megaphone, color: "bg-accent", label: "News" },
   dm: { icon: Mail, color: "bg-secondary text-secondary-foreground", label: "DMs" },
   mention: { icon: AtSign, color: "bg-primary text-primary-foreground", label: "Mentions" },
-  invite: { icon: Ticket, color: "bg-[hsl(262_45%_80%)]", label: "Invites" },
+  invite: { icon: Ticket, color: "bg-muted", label: "Invites" },
 } as const;
 type Filter = "all" | "unread" | keyof typeof KIND;
 
@@ -46,7 +46,7 @@ export function NotificationsColumn({ state, setView, signedIn }: { state?: Desk
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
+      <div className="titlebar flex items-center gap-2 border-b-2 border-foreground px-3 py-2">
         <Bell className="h-4 w-4" />
         <h2 className="font-display text-xl font-extrabold">Pinboard</h2>
         {unread > 0 && <span className="rounded-full bg-primary px-2 font-mono text-xs font-bold text-primary-foreground" data-testid="text-unread-count">{unread}</span>}
@@ -67,16 +67,16 @@ export function NotificationsColumn({ state, setView, signedIn }: { state?: Desk
       </div>
       <div className="scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-4">
         {list.length === 0 && (
-          <div className="mt-8 rotate-[-1.5deg] rounded-xl border-2 border-dashed border-foreground/40 p-5 text-center">
-            <p className="font-display text-lg italic">Nothing pinned here.</p>
+          <div className="mt-8 rounded-xl border-2 border-dashed border-foreground/40 p-5 text-center">
+            <p className="font-display text-lg">Nothing pinned here.</p>
             <p className="mt-1 text-xs text-muted-foreground">{filter === "all" ? "News and pings from the network land on this board." : "No " + filter + " notes right now."}</p>
           </div>
         )}
         {list.map((n, i) => {
           const K = KIND[n.kind] ?? KIND.news; const Icon = K.icon;
           return (
-            <div key={n.id} className={cn("pop group relative rounded-xl border-2 border-foreground bg-card p-3 transition hover:-translate-y-0.5", !n.read && "shadow-[3px_3px_0_hsl(var(--primary))]")}
-              style={{ animationDelay: Math.min(i, 10) * 30 + "ms", transform: `rotate(${((i * 37) % 5 - 2) * 0.25}deg)` }} data-testid={"card-notification-" + n.id}>
+            <div key={n.id} className={cn("pop group relative rounded-xl border-2 border-foreground bg-card p-3 transition ", !n.read && "")}
+              style={{ animationDelay: Math.min(i, 10) * 30 + "ms" }} data-testid={"card-notification-" + n.id}>
               <button className="block w-full text-left" onClick={() => open(n)} data-testid={"button-open-notification-" + n.id}>
                 <div className="flex items-start gap-2">
                   <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 border-foreground", K.color)}><Icon className="h-3.5 w-3.5" /></span>

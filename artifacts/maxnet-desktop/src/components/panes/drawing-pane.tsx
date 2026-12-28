@@ -42,7 +42,7 @@ export function DrawingPane({ state, onLogin }: { state?: DesktopState; onLogin:
             <button onClick={() => { const a = document.createElement("a"); a.href = canvas.current!.toDataURL("image/png"); a.download = "maxnet-drawing.png"; a.click(); }} className="flex items-center gap-1 rounded-lg border-2 border-foreground/25 px-2 py-1 text-sm font-semibold hover:border-foreground" data-testid="button-download"><Download className="h-4 w-4" />save</button>
           </div>
         </div>
-        <canvas ref={canvas} width={960} height={600} className="w-full touch-none rounded-2xl border-2 border-foreground shadow-[5px_5px_0_hsl(var(--secondary))]" style={{ cursor: "crosshair", background: BG }} data-testid="canvas-drawing"
+        <canvas ref={canvas} width={960} height={600} className="w-full touch-none rounded-2xl border-2 border-foreground" style={{ cursor: "crosshair", background: BG }} data-testid="canvas-drawing"
           onPointerDown={(e) => { drawing.current = true; (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId); const p = pos(e); last.current = p; line(p, p); setDirty(true); }}
           onPointerMove={(e) => { if (!drawing.current || !last.current) return; const p = pos(e); line(last.current, p); last.current = p; }}
           onPointerUp={() => { drawing.current = false; last.current = null; }} onPointerLeave={() => { drawing.current = false; last.current = null; }} />
@@ -57,7 +57,7 @@ export function DrawingPane({ state, onLogin }: { state?: DesktopState; onLogin:
           : gallery.isError ? <PaneError error={gallery.error} retry={() => gallery.refetch()} />
           : items.length === 0 ? <p className="text-sm text-muted-foreground">No drawings yet.</p> : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{items.map((d, i) => (
-            <figure key={d.id || i} className="rounded-xl border-2 border-foreground bg-card p-1.5 transition hover:rotate-0 hover:scale-[1.03]" style={{ transform: `rotate(${((i * 53) % 7 - 3) * 0.6}deg)` }} data-testid={"card-drawing-" + d.id}>
+            <figure key={d.id || i} className="rounded-xl border-2 border-foreground bg-card p-1.5 transition hover:border-primary" data-testid={"card-drawing-" + d.id}>
               {d.url && <img src={d.url} alt={"Drawing by " + d.author} className="aspect-[8/5] w-full rounded-md object-cover" loading="lazy" />}
               <figcaption className="flex justify-between px-1 pt-1 text-[11px]"><b>{d.author}</b><span className="font-mono text-muted-foreground">{ago(d.createdAt)}</span></figcaption>
             </figure>

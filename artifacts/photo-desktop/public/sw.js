@@ -13,7 +13,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  let payload = { title: "New notification", body: "", tag: undefined, url: "/", kind: "" };
+  let payload = { title: "New notification", body: "", tag: undefined, url: "/desktop", kind: "" };
   if (event.data) {
     try { payload = Object.assign(payload, event.data.json()); }
     catch { payload.body = event.data.text(); }
@@ -25,18 +25,20 @@ self.addEventListener("push", (event) => {
       renotify: !!payload.tag,             // still vibrate/sound when same tag updates
       icon: "/favicon.svg",
       badge: "/favicon.svg",
-      data: { url: payload.url || "/", kind: payload.kind || "" },
+      data: { url: payload.url || "/desktop", kind: payload.kind || "" },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/";
+  const targetUrl = (event.notification.data && event.notification.data.url) || "/desktop";
   event.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of all) {
-      if ("focus" in c) {
+      // The room, account and Social pages cannot open a desktop window.
+      const path = new URL(c.url).pathname;
+      if ("focus" in c && (path === "/desktop" || path.startsWith("/desktop/"))) {
         try { await c.focus(); } catch {}
         try {
           c.postMessage({ type: payloadKindToMessage(event.notification.data?.kind) });

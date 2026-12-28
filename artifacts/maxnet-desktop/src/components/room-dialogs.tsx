@@ -86,7 +86,7 @@ export function ChannelDialog({ open, onOpenChange, roomId }: { open: boolean; o
         <div className="grid grid-cols-2 gap-2">
           {(["text", "voice"] as const).map((k) => (
             <button type="button" key={k} onClick={() => setKind(k)} data-testid={"button-kind-" + k}
-              className={cn("flex items-center justify-center gap-2 rounded-xl border-2 border-foreground py-3 font-bold capitalize transition", kind === k ? "bg-secondary text-secondary-foreground shadow-[3px_3px_0_hsl(var(--foreground))]" : "bg-background")}>
+              className={cn("flex items-center justify-center gap-2 rounded-xl border-2 border-foreground py-3 font-bold capitalize transition", kind === k ? "bg-secondary text-secondary-foreground" : "bg-background")}>
               {k === "text" ? <Hash className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}{k}
             </button>
           ))}

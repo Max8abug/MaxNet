@@ -15,7 +15,7 @@ export function ThemePreferencePrompt() {
       aria-modal="true"
       aria-labelledby="theme-preference-title"
     >
-      <div className="theme-preference-dialog win98-window w-[420px] max-w-full bg-[#c0c0c0]">
+      <div className="theme-preference-dialog win98-window max-h-full w-[420px] max-w-full overflow-y-auto bg-[#c0c0c0]">
         <div className="win98-titlebar px-2 py-1 text-sm">
           <span>Welcome to MaxNet OS</span>
         </div>

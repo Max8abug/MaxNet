@@ -132,7 +132,7 @@ router.post("/dms/groups/:id", requireAuth, async (req, res) => {
   await audit("dm", "group-send", me, String(id), body.slice(0, 200));
   for (const member of access.members) {
     if (member !== me) void sendPushToUser(member, {
-      title: `${me} in ${access.group.name}`, body: body.slice(0, 140), tag: `dm-group:${id}`, url: "/",
+      title: `${me} in ${access.group.name}`, body: body.slice(0, 140), tag: `dm-group:${id}`, url: "/desktop",
       kind: "dm",
     }).catch(() => {});
   }
@@ -303,7 +303,7 @@ router.post("/dms/:other", requireAuth, async (req, res) => {
     body: (trimmed || (storedImageUrl ? "Sent an image or GIF" : "Sent a video")).slice(0, 140),
     tag: `dm:${me}`,
     kind: "dm",
-    url: "/",
+    url: "/desktop",
   }).catch(() => {});
   res.json(row);
 });

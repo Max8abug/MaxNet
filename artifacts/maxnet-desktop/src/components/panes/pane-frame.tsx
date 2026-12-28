@@ -5,8 +5,8 @@ import { errMsg } from "@/lib/maxnet";
 export function PaneFrame({ title, kicker, icon, actions, children }: { title: string; kicker: string; icon: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
-        <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-accent">{icon}</span>
+      <header className="titlebar flex items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
+        <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-accent text-accent-foreground">{icon}</span>
         <div className="min-w-0 flex-1">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">{kicker}</p>
           <h1 className="font-display truncate text-2xl font-extrabold leading-tight">{title}</h1>
@@ -24,7 +24,7 @@ export function LoadingCards({ n = 4 }: { n?: number }) {
 
 export function PaneError({ error, retry }: { error: unknown; retry: () => void }) {
   return (
-    <div className="mx-auto mt-10 max-w-sm rotate-[-1deg] rounded-2xl border-2 border-foreground bg-card p-6 text-center shadow-[4px_4px_0_hsl(var(--primary))]">
+    <div className="mx-auto mt-10 max-w-sm rounded-2xl border-2 border-foreground bg-card p-6 text-center">
       <p className="font-display text-2xl font-extrabold">The site didn't answer.</p>
       <p className="mt-1 text-sm text-muted-foreground" data-testid="text-pane-error">{errMsg(error)}</p>
       <button onClick={retry} className="sticker sticker-hover mx-auto mt-4 flex items-center gap-2 rounded-xl bg-accent px-4 py-2 font-bold" data-testid="button-retry"><RotateCw className="h-4 w-4" />Try again</button>
@@ -33,7 +33,7 @@ export function PaneError({ error, retry }: { error: unknown; retry: () => void 
 }
 
 export function Empty({ title, sub }: { title: string; sub: string }) {
-  return <div className="mx-auto mt-10 max-w-sm rounded-2xl border-2 border-dashed border-foreground/40 p-6 text-center"><p className="font-display text-xl italic">{title}</p><p className="mt-1 text-sm text-muted-foreground">{sub}</p></div>;
+  return <div className="mx-auto mt-10 max-w-sm rounded-2xl border-2 border-dashed border-foreground/40 p-6 text-center"><p className="font-display text-xl">{title}</p><p className="mt-1 text-sm text-muted-foreground">{sub}</p></div>;
 }
 
 export function SignInNudge({ onLogin, what }: { onLogin: () => void; what: string }) {
