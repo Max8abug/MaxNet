@@ -5,6 +5,7 @@
 @import "./components/vista-gold-theme.css";
 @import "./components/silver-vista-dark-theme.css";
 @import "./components/clean-themes.css";
+@import "./components/desktop-icons.css";
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));

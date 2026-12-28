@@ -1,30 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Gamepad2, Search, Pencil, Check, X, Clock3 } from "lucide-react";
-import { NEW_GAME_PORTS, type NewGamePortId } from "../lib/game-ports";
+import { GAMES, gameWindow, type Game } from "../lib/desktop-apps";
 import { fetchGameIcons, fetchPortedGameApprovals, setGameIcon, uploadGameIcon } from "../lib/api";
 import { useAuth } from "../lib/auth-store";
-import { useDesktopStore, type WindowType } from "../store";
-
-type Game = { id: string; title: string; type: WindowType; gameId?: NewGamePortId; steamId?: string };
-const GAMES: Game[] = [
-  { id: "chess", title: "Chess", type: "chess" },
-  { id: "blackjack", title: "Blackjack", type: "blackjack" },
-  { id: "flappy-bird", title: "Flappy Bird", type: "flappy", steamId: "1536610" },
-  { id: "geometry-dash", title: "Geometry Dash", type: "geometry", steamId: "322170" },
-  { id: "poker", title: "Poker", type: "poker" },
-  { id: "eaglercraft", title: "Eaglercraft", type: "eaglercraft" },
-  { id: "new-club-penguin", title: "New Club Penguin", type: "newcp" },
-  { id: "terraria", title: "Terraria", type: "terraria", steamId: "105600" },
-  { id: "gettingoverit", title: "Getting Over It", type: "gettingoverit", steamId: "240720" },
-  { id: "pvz", title: "Plants vs. Zombies", type: "pvz", steamId: "3590" },
-  { id: "webfishing", title: "Web Fishing", type: "webfishing" },
-  { id: "undertale", title: "Undertale", type: "undertale", steamId: "391540" },
-  ...NEW_GAME_PORTS.map(port => ({ id: port.id, title: port.title, type: "portedgame" as const, gameId: port.id, steamId: ({
-    amongus: "945360", cuphead: "268910", deltarune: "1671210", gangbeasts: "285900",
-    untitledgoose: "837470", oneshot: "420530", nightinthewoods: "481510", tattletail: "568090",
-    tabs: "508440", daddygame: "427730", webbalatro: "2379780",
-  } as Record<string, string>)[port.id] })),
-];
+import { useDesktopStore } from "../store";
 
 export function GamesManager({ page }: { page: string }) {
   const user = useAuth(state => state.user);
@@ -65,13 +44,7 @@ export function GamesManager({ page }: { page: string }) {
   });
 
   const launch = (game: Game) => {
-    addWindow(page, {
-      type: game.type,
-      ...(game.gameId ? { gameId: game.gameId, gamePreview: user?.isAdmin && !approved.includes(game.id) } : {}),
-      title: game.title,
-      width: game.type === "terraria" ? 1100 : 1000,
-      height: 700,
-    });
+    addWindow(page, gameWindow(game, !!user?.isAdmin && !!game.gameId && !approved.includes(game.id)));
   };
 
   const saveIcon = async (gameId: string, url: string | null, iconDataUrl = uploadDataUrl) => {

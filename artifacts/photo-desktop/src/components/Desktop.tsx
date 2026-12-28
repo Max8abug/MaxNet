@@ -1,4 +1,5 @@
 import { useDesktopStore } from '../store';
+import { DesktopIcons } from './DesktopIcons';
 import { RedStrings } from './RedStrings';
 import { Window } from './Window';
 import { ToastHost } from './Toast';
@@ -47,6 +48,7 @@ export function Desktop({ page, appOnly = false }: { page: string; appOnly?: boo
       className={`desktop-surface absolute inset-0 overflow-hidden ${darkMode && !backgroundUrl ? "dark-solid-background" : ""}`}
       style={{ minWidth: '100vw', minHeight: '100vh', ...bgStyle }}
     >
+      {!appOnly && <DesktopIcons page={page} />}
       {!appOnly && <RedStrings page={page} />}
       {windows.map(w => (
         <Window key={w.id} window={w} page={page} boundsRef={boundsRef} appOnly={appOnly} />

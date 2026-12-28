@@ -50,17 +50,61 @@ const ART = {
   bomb: "d 4 6 7 8;d 3 7 9 6;w 5 8 2 2;t 8 4 1 2;t 9 3 2 1;y 11 2 2 2;r 12 3 1 1",
   door: "t 4 2 8 12;o 5 3 6 4;o 5 8 6 5;y 9 8 1 1",
   windows: "w 2 2 9 7;b 2 2 9 2;w 5 7 9 7;b 5 7 9 2;d 6 11 6 1",
+  mycomputer: "g 2 2 9 8;n 3 3 7 5;c 4 4 4 1;c 4 6 2 1;g 5 10 3 1;g 2 11 9 2;d 3 12 7 1;g 11 4 3 9;d 12 5 1 1;d 12 7 1 1;v 12 11 1 1",
+  chess: "w 6 2 4 2;w 5 4 6 3;w 3 5 3 2;w 7 7 4 3;w 5 10 7 2;w 4 12 9 2;k 7 4 1 1;d 10 4 1 6;d 4 13 9 1",
+  cards: "w 2 2 7 10;r 4 5 3 2;r 5 7 1 1;d 8 4 6 10;w 9 5 5 9;k 11 8 1 3;k 10 9 3 1",
+  bird: "y 4 5 8 6;y 3 7 2 3;w 9 4 3 3;k 11 5 1 1;o 11 8 3 2;w 3 8 4 2;o 5 11 5 1",
+  cube: "y 2 2 12 12;o 2 12 12 2;c 4 5 3 3;c 9 5 3 3;k 4 10 8 1",
+  chip: "r 5 2 6 12;r 3 3 10 10;r 2 5 12 6;w 7 2 2 2;w 7 12 2 2;w 2 7 2 2;w 12 7 2 2;w 6 6 4 4;r 7 7 2 2",
+  block: "t 2 4 12 10;v 2 2 12 4;v 4 6 2 1;v 9 6 3 1;o 4 9 2 1;o 9 11 2 1;o 11 8 1 1;y 4 3 1 1;y 10 3 1 1",
+  penguin: "n 5 2 6 11;n 3 6 10 5;w 6 7 4 6;w 6 4 1 1;w 9 4 1 1;o 7 5 2 1;o 4 13 3 1;o 9 13 3 1",
+  tree: "v 5 2 6 7;v 3 3 10 5;y 5 4 1 1;y 9 6 1 1;t 7 8 2 6;v 2 13 12 1",
+  hammer: "d 2 9 8 5;g 3 9 2 4;s 5 3 3 3;s 4 6 5 3;t 8 6 4 1;g 11 2 3 5",
+  sunflower: "y 4 2 8 8;y 3 4 10 4;t 6 4 4 4;v 7 10 2 4;v 4 11 3 2;v 9 12 3 1",
+  fish: "o 3 5 8 6;o 5 4 5 8;o 11 4 2 3;o 11 9 2 3;o 10 7 2 2;w 4 6 2 2;k 4 7 1 1;y 7 8 2 2",
+  heart: "r 3 3 4 2;r 9 3 4 2;r 2 5 12 3;r 3 8 10 2;r 5 10 6 2;r 7 12 2 1;w 4 4 1 2",
+  sliders: "g 2 2 12 12;d 4 4 1 8;d 8 4 1 8;d 11 4 1 8;r 3 5 3 2;b 7 8 3 2;v 10 4 3 2",
+  cabinet: "d 3 2 10 12;g 4 3 8 5;g 4 9 8 4;w 4 3 8 1;w 4 9 8 1;k 7 5 2 1;k 7 11 2 1",
+  pending: "d 2 2 10 11;y 4 4 6 4;w 8 8 6 6;k 10 9 1 3;k 10 11 3 1",
   palette: "g 2 2 12 12;b 3 3 5 5;y 8 3 5 5;r 3 8 5 5;v 8 8 5 5",
 } as const;
 
-export type PixelIconName = keyof typeof ART;
+type ArtName = keyof typeof ART;
+export type PixelIconName = ArtName | `cart:${string}`;
+
+/** 3x5 letters, one octal digit a row. */
+const LETTERS: Record<string, string> = {
+  A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553", H: "55755", I: "72227", J: "11152",
+  K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644", Q: "25563", R: "65655", S: "34216", T: "72222",
+  U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247", 0: "75557", 1: "26227", 2: "61247", 3: "61216",
+  4: "55711", 5: "74616", 6: "34652", 7: "71122", 8: "25252", 9: "25316",
+};
+const CASES = "rbvoptnd", LABELS = "wycsmg";
+
+/** A game cartridge with initials on its label; `at` picks a different colouring for each game. */
+export function cartridge(title: string, at: number): PixelIconName {
+  const words = title.toUpperCase().replace(/^THE /, "").replace(/[^A-Z0-9 ]/g, "").split(" ").filter(Boolean);
+  const initials = words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "?").slice(0, 2);
+  return `cart:${initials}:${at}`;
+}
+function cartridgeArt(name: string) {
+  const [, initials, at] = name.split(":");
+  const casing = CASES[+at % CASES.length], label = LABELS[Math.floor(+at / CASES.length) % LABELS.length];
+  const blocks = [`${casing} 2 2 12 11`, `${casing} 4 13 8 1`, "k 5 2 1 1", "k 7 2 1 1", "k 9 2 1 1", `${label} 3 4 10 7`];
+  [...initials].forEach((letter, index) => {
+    [...(LETTERS[letter] ?? "")].forEach((row, y) => {
+      for (let x = 0; x < 3; x++) if (+row & (4 >> x)) blocks.push(`k ${4 + index * 5 + x} ${5 + y} 1 1`);
+    });
+  });
+  return blocks.join(";");
+}
 
 const drawn = new Map<string, { x: number; y: number; w: number; fill: string }[]>();
 function draw(name: PixelIconName) {
   let runs = drawn.get(name);
   if (runs) return runs;
   const grid: string[][] = Array.from({ length: 16 }, () => Array<string>(16).fill(""));
-  for (const block of ART[name].split(";")) {
+  for (const block of (name.startsWith("cart:") ? cartridgeArt(name) : ART[name as ArtName]).split(";")) {
     const [ink, ...at] = block.split(" ");
     const [x, y, w, h] = at.map(Number);
     for (let row = y; row < y + h; row++) grid[row].fill(INK[ink], x, x + w);
@@ -101,10 +145,11 @@ export function WindowGlyph({ name }: { name: keyof typeof GLYPHS }) {
 const WINDOW_ICONS: Partial<Record<WindowType, PixelIconName>> = {
   chat: "chat", dms: "mail", forum: "board", browser: "globe", userlist: "users", mypage: "user", userpage: "user",
   youtube: "tv", music: "music", personalplaylists: "tape", sharedphotos: "photo", photo: "photo", gallery: "photo",
-  gamesmanager: "joystick", gameportreview: "joystick", portedgame: "joystick", blackjack: "joystick", flappy: "joystick",
-  geometry: "joystick", poker: "joystick", chess: "joystick", eaglercraft: "joystick", newcp: "joystick", terraria: "joystick",
+  gamesmanager: "joystick", gameportreview: "pending", portedgame: "joystick", blackjack: "cards", flappy: "bird",
+  geometry: "cube", poker: "chip", chess: "chess", eaglercraft: "block", newcp: "penguin", terraria: "tree",
+  gettingoverit: "hammer", pvz: "sunflower", webfishing: "fish", undertale: "heart", mycomputer: "mycomputer",
   pixelboard: "pixels", maxpaint: "paint", drawing: "pencil", polls: "chart", planner: "calendar", news: "news",
-  settings: "gear", sitesettings: "gear", featurearchive: "folder", text: "note", guestbook: "book", visits: "counter",
+  settings: "gear", sitesettings: "sliders", featurearchive: "cabinet", text: "note", guestbook: "book", visits: "counter",
   link: "shortcut", ranksadmin: "shield", accountadmin: "key", themelab: "palette", sitebackup: "floppy",
   diagnostics: "pulse", iplookup: "search",
 };
