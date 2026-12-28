@@ -35,13 +35,6 @@ export function initials(name: string) {
   return (name.slice(0, 2) || "?").toUpperCase();
 }
 
-const HUES = [9, 178, 45, 262, 200, 330, 120, 25];
-export function hueFor(name: string) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return HUES[h % HUES.length];
-}
-
 export function toMs(v: unknown): number {
   if (typeof v === "number") return v < 1e12 ? v * 1000 : v;
   if (typeof v === "string") { const t = Date.parse(v); return isNaN(t) ? 0 : t; }
@@ -118,11 +111,14 @@ export function useSite() {
   return { run, pending: m.isPending };
 }
 
-export type LocalPreferences = { h24: boolean; compact: boolean; dark: boolean };
+export const SCREENS = ["green", "grey", "dark"] as const;
+export type Screen = (typeof SCREENS)[number];
+export type LocalPreferences = { h24: boolean; compact: boolean; screen: Screen };
 
-export function applyTheme(dark: boolean) {
+export function applyTheme(screen: Screen) {
   if (typeof document !== "undefined") {
-    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.dataset.screen = screen;
+    document.documentElement.classList.toggle("dark", screen !== "grey");
   }
 }
 
@@ -132,14 +128,14 @@ export function getPrefs(): LocalPreferences {
     return {
       h24: typeof stored.h24 === "boolean" ? stored.h24 : false,
       compact: typeof stored.compact === "boolean" ? stored.compact : false,
-      dark: typeof stored.dark === "boolean" ? stored.dark : false,
+      screen: SCREENS.find((screen) => screen === stored.screen) ?? "green",
     };
   } catch {
-    return { h24: false, compact: false, dark: false };
+    return { h24: false, compact: false, screen: "green" };
   }
 }
 export function setPrefs(p: LocalPreferences) {
   localStorage.setItem("maxnet-prefs", JSON.stringify(p));
-  applyTheme(p.dark);
+  applyTheme(p.screen);
   window.dispatchEvent(new Event("maxnet-prefs"));
 }

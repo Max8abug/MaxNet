@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Router as WouterRouter, useLocation } from "wouter";
+import { Redirect, Router as WouterRouter, useLocation } from "wouter";
+import { DESKTOP_PATH, ROOM_PATH, desktopPage, shortcutPath } from "@/lib/desktop-path";
 import { Desktop } from "@/components/Desktop";
 import { Taskbar } from "@/components/Taskbar";
 import { pingVisit } from "@/lib/api";
@@ -27,21 +28,17 @@ const RoomMenu = lazy(() => import("@/components/RoomMenu").catch(() => ({ defau
 
 const AccountTerminal = lazy(() => import("@/components/AccountTerminal").catch(() => ({ default: RoomUnavailable })));
 
-const ROOM_PASSED_KEY = "pd-room-passed";
-
 /**
- * A plain visit to the homepage starts in the monitor room, once per browser
- * tab. Links that open something specific, MaxOS and app windows skip it.
+ * The homepage is the monitor room. MaxOS, its app windows and links that open
+ * a particular app also arrive at "/", and those go straight to the desktop.
  */
-function startsInRoom() {
-  const { pathname, search, hash } = window.location;
-  if (pathname !== import.meta.env.BASE_URL || search || hash) return false;
+function skipsRoom() {
+  const params = new URLSearchParams(window.location.search);
+  if ([...params.keys()].some((key) => key === "app" || key.startsWith("maxnet-"))) return true;
   try {
-    return !sessionStorage.getItem(ROOM_PASSED_KEY)
-      && !sessionStorage.getItem("maxnet-os-app-window")
-      && localStorage.getItem("maxnet-os-mode") !== "1";
+    return !!sessionStorage.getItem("maxnet-os-app-window") || localStorage.getItem("maxnet-os-mode") === "1";
   } catch {
-    return false; // storage blocked: we could not remember, so never get in the way
+    return false;
   }
 }
 
@@ -108,7 +105,7 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
 
     function AppLayout() {
   const [location] = useLocation();
-  const page = location || '/';
+  const page = desktopPage(location) ?? '/';
   const [standaloneLaunch, setStandaloneLaunch] = useState(loadAppOnlyLaunch);
   const isStandaloneApp = standaloneLaunch !== null;
   const standalonePage = standaloneLaunch ? "maxnet-app-" + standaloneLaunch.feature + "-" + standaloneLaunch.instance : page;
@@ -239,9 +236,10 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
 
 function SiteEntry() {
   const [location, navigate] = useLocation();
-  const [frontDoor, setFrontDoor] = useState(startsInRoom);
-  // /room always shows the room, for anyone who wants to see it again.
-  const inRoom = location === "/room" || (frontDoor && location === "/");
+  // Only for the address the visitor arrived at, so Quit still reaches the room.
+  const [skipRoom, setSkipRoom] = useState(skipsRoom);
+  useEffect(() => { if (location !== ROOM_PATH) setSkipRoom(false); }, [location]);
+  const inRoom = location === ROOM_PATH && !skipRoom;
   // The room stays on top while it fades out over the freshly opened desktop.
   const [leavingRoom, setLeavingRoom] = useState(false);
 
@@ -253,18 +251,22 @@ function SiteEntry() {
   }, []);
 
   const enterDesktop = () => {
-    try { sessionStorage.setItem(ROOM_PASSED_KEY, "1"); } catch {}
     setLeavingRoom(inRoom);
-    setFrontDoor(false);
-    if (location !== "/") navigate("/");
+    navigate(DESKTOP_PATH);
   };
 
   if (location === "/account") {
     return (
       <Suspense key="account" fallback={<div className="fixed inset-0 bg-black" />}>
-        <AccountTerminal onEnter={enterDesktop} onQuit={() => navigate("/room")} />
+        <AccountTerminal onEnter={enterDesktop} onQuit={() => navigate(ROOM_PATH)} />
       </Suspense>
     );
+  }
+
+  // Addresses from before the desktop moved: "/room" and pages such as "/about".
+  if (!inRoom && desktopPage(location) === null) {
+    const to = location === "/room" ? ROOM_PATH : shortcutPath(location) + window.location.search + window.location.hash;
+    return <Redirect to={to} replace />;
   }
 
   return (

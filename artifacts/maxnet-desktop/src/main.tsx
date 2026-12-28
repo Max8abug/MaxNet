@@ -9,7 +9,7 @@ import './index.css';
 
 // Keep companion calls under its mount, never the website's /api namespace.
 setBaseUrl(import.meta.env.BASE_URL.replace(/\/$/, ''));
-applyTheme(getPrefs().dark);
+applyTheme(getPrefs().screen);
 
 createRoot(document.getElementById('root')!, {
   // Keeps caught errors off reportError(), which would raise the dev overlay.

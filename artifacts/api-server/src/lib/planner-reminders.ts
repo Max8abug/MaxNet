@@ -37,7 +37,7 @@ export async function deliverPlannerReminders(): Promise<void> {
     body: entry.title || "Your planner reminder is due.",
     tag: `planner:${entry.id}`,
     kind: "planner",
-    url: "/?app=planner",
+    url: "/desktop?app=planner",
   })));
 }
 

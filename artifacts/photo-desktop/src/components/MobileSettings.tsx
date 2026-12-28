@@ -18,8 +18,8 @@ export function MobileSettings({ onRequestLogin }: { onRequestLogin: () => void 
           <Palette className="h-7 w-7" strokeWidth={1.8} />
         </div>
         <div className="min-w-0">
-          <div className="font-bold">Pocket settings</div>
-          <div className="text-xs text-gray-600">
+          <div className="font-bold">Settings</div>
+          <div className="text-xs opacity-90">
             Tune the look and feel of your desktop.
           </div>
         </div>

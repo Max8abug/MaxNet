@@ -1,7 +1,7 @@
 import React, { useRef, useState, useCallback } from 'react';
 import { useDesktopStore, WindowData } from '../store';
 import { useLocation } from 'wouter';
-import { X, Square, Minus } from 'lucide-react';
+import { ArrowLeft, X, Square, Minus } from 'lucide-react';
 import { DrawingPad } from './DrawingPad';
 import { MaxPaint } from './MaxPaint';
 import { PixelPlace } from './PixelPlace';
@@ -42,6 +42,7 @@ import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { AccountAdmin } from './AccountAdmin';
 import { MobileSettings } from './MobileSettings';
 import { useAuth } from '../lib/auth-store';
+import { isWebAddress, shortcutPath } from '../lib/desktop-path';
 import { isFeatureHiddenFromLaunchers } from '@workspace/feature-registry';
 
 function getYouTubeEmbedUrl(url: string): string | null {
@@ -88,6 +89,12 @@ export function Window({
       if (!stringStartId) setStringStart(w.id);
       else addString(page, stringStartId, w.id);
     }
+  };
+
+  const openShortcut = () => {
+    if (!w.linkTarget) return;
+    if (isWebAddress(w.linkTarget)) window.open(w.linkTarget.trim(), '_blank', 'noopener,noreferrer');
+    else setLocation(shortcutPath(w.linkTarget));
   };
 
   const flushPos = useCallback(() => {
@@ -223,20 +230,20 @@ export function Window({
         className={`win98-titlebar ${isActive ? '' : 'inactive'} shrink-0 cursor-move select-none`}
         onPointerDown={handleTitleBarPointerDown}
         style={{ touchAction: 'none' }}
-        onDoubleClick={() => toggleWindowState(page, w.id, 'max')}
+        onDoubleClick={mobile ? undefined : () => toggleWindowState(page, w.id, 'max')}
       >
-        <div className="flex items-center gap-2 overflow-hidden px-1">
-          <div className="w-4 h-4 bg-white/20" />
-          <span className="truncate text-sm tracking-wide">{w.title}</span>
-        </div>
-        <div className="flex items-center gap-1 shrink-0 px-1">
+        <div className="flex min-w-0 items-center gap-2 overflow-hidden px-1">
           {mobile ? (
-            <button className="win98-button w-6 h-5 flex items-center justify-center pointer-events-auto" aria-label="Back to apps"
+            <button className="win98-button mobile-back flex shrink-0 items-center gap-1 pointer-events-auto" aria-label={`Close ${w.title}`} data-testid="button-mobile-close"
               onPointerDown={e => e.stopPropagation()}
               onClick={(e) => { e.stopPropagation(); onMobileClose?.(); }}>
-              <X className="w-3 h-3" strokeWidth={3} />
+              <ArrowLeft className="h-4 w-4" strokeWidth={3} aria-hidden="true" />Back
             </button>
-          ) : (
+          ) : <div className="w-4 h-4 bg-white/20" />}
+          <span className="truncate text-sm tracking-wide" data-testid={mobile ? "text-open-app" : undefined}>{w.title}</span>
+        </div>
+        <div className="flex items-center gap-1 shrink-0 px-1">
+          {!mobile && (
             <>
               <button className="win98-button w-5 h-5 flex items-center justify-center pointer-events-auto" onPointerDown={e => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); toggleWindowState(page, w.id, 'min'); }}>
                 <Minus className="w-3 h-3" strokeWidth={3} />
@@ -280,7 +287,7 @@ export function Window({
                 <label className="flex flex-col">Link Label
                   <input type="text" className="win98-inset px-1" value={w.linkLabel || ''} onChange={e => updateWindow(page, w.id, { linkLabel: e.target.value })} />
                 </label>
-                <label className="flex flex-col">Link Target (e.g. /about)
+                <label className="flex flex-col">Link Target (e.g. about opens /desktop/about)
                   <input type="text" className="win98-inset px-1" value={w.linkTarget || ''} onChange={e => updateWindow(page, w.id, { linkTarget: e.target.value })} />
                 </label>
               </>
@@ -333,10 +340,10 @@ export function Window({
         {w.type === 'link' && !isEditing && (
           <div className="w-full h-full flex flex-col items-center justify-center p-4">
             <button className="win98-button text-lg px-8 py-4 bg-gray-300 w-full"
-              onClick={() => { if (w.linkTarget) setLocation(w.linkTarget); }}>
+              onClick={openShortcut}>
               {w.linkLabel || 'Open Link'}
             </button>
-            <div className="mt-4 text-xs text-gray-500 truncate pointer-events-none">Target: {w.linkTarget}</div>
+            <div className="mt-4 text-xs text-gray-500 truncate pointer-events-none">Target: {w.linkTarget && (isWebAddress(w.linkTarget) ? w.linkTarget : shortcutPath(w.linkTarget))}</div>
           </div>
         )}
 
@@ -384,7 +391,7 @@ export function Window({
         {w.type === 'accountadmin' && !isEditing && <AccountAdmin />}
         {showLogin && <LoginDialog onClose={() => setShowLogin(false)} />}
 
-        {!isMax && (
+        {!isMax && !mobile && (
           <div className="absolute bottom-0 right-0 w-4 h-4 cursor-se-resize flex items-end justify-end p-0.5 opacity-50 group-hover:opacity-100"
             onPointerDown={handleResize} style={{ touchAction: 'none' }}>
             <svg width="10" height="10" viewBox="0 0 10 10">

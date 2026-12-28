@@ -101,7 +101,7 @@ async function sendExpoNotifications(
       body: payload.body,
       sound: "default",
       channelId: "default",
-      data: { url: payload.url || "/", kind: payload.kind || "site" },
+      data: { url: payload.url || "/desktop", kind: payload.kind || "site" },
     }));
     try {
       const response = await fetch("https://exp.host/--/api/v2/push/send", {
@@ -190,7 +190,7 @@ export async function sendPushToUser(
   if (user?.email && user.emailVerifiedAt && categoryEnabled(prefs, "email", payload.kind)) {
     const safe = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]!));
     const base = process.env.PUBLIC_SITE_URL?.replace(/\/+$/, "");
-    const path = payload.url?.startsWith("/") && !payload.url.startsWith("//") ? payload.url : "/";
+    const path = payload.url?.startsWith("/") && !payload.url.startsWith("//") ? payload.url : "/desktop";
     const destination = base ? new URL(path, base).toString() : "";
     const link = destination ? `<p><a href="${safe(destination)}">Open Portfolio 98</a></p>` : "";
     await sendResendEmail(user.email, payload.title, `<p>${safe(payload.body)}</p>${link}<p>Manage these emails in Settings → Notifications.</p>`);

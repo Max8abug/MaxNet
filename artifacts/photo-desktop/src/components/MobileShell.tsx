@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
-  ExternalLink,
+  LayoutGrid,
+  LogIn,
   Gamepad2,
   Globe,
   Image,
   Link2,
   DatabaseBackup,
   Activity,
-  ArrowRight,
   Settings,
   ShieldCheck,
   UserCog,
@@ -38,6 +38,11 @@ import { useThemeMode } from '../lib/theme';
 import { formatLocalTime } from '../lib/dates';
 import { fetchDueReminders } from '../lib/planner-api';
 import { useServerNow } from '../lib/server-clock';
+import { ROOM_PATH } from '../lib/desktop-path';
+import { useMobileUnread } from '../lib/use-mobile-unread';
+import { useProfileDialogStore } from '../lib/profile-dialog-store';
+import { ImageViewerHost } from './ImageViewer';
+import { LoginDialog } from './LoginDialog';
 import type { NewGamePortId } from '../lib/game-ports';
 import type { WindowType } from '../store';
 
@@ -50,13 +55,21 @@ type MobileWindowProps = {
   onMobileClose: () => void;
 };
 
+// Launcher sections, in display order. The colour tints that section's icons.
+const GROUPS = {
+  talk: { label: 'Talk', color: '#000080' },
+  media: { label: 'Watch & listen', color: '#8b1a1a' },
+  make: { label: 'Play & make', color: '#0b6b3a' },
+  desk: { label: 'Desk', color: '#5b3a8c' },
+  admin: { label: 'Administrator tools', color: '#7a4a00' },
+} as const;
+type GroupId = keyof typeof GROUPS;
+
 type AppDefinition = {
   label: string;
   type: WindowType;
   icon: typeof Newspaper;
-  tone: string;
-  size: 'wide' | 'medium' | 'small';
-  subtitle?: string;
+  group: GroupId;
   adminOnly?: boolean;
   gameId?: NewGamePortId;
 };
@@ -64,37 +77,41 @@ type AppDefinition = {
 const EMPTY_WINDOWS: WindowData[] = [];
 
 const APPS: AppDefinition[] = [
-  { label: 'Planner', type: 'planner', icon: CalendarDays, tone: 'bg-[#b6cda0]', size: 'medium', subtitle: 'Notes & reminders' },
-  { label: 'Site News', type: 'news', icon: Newspaper, tone: 'bg-[#f2d36b]', size: 'wide', subtitle: 'Latest updates' },
-  { label: 'Chatbox', type: 'chat', icon: MessageCircle, tone: 'bg-[#7db9bd]', size: 'wide', subtitle: 'Live conversation' },
-  { label: 'Forum', type: 'forum', icon: MessagesSquare, tone: 'bg-[#b59be8]', size: 'wide', subtitle: 'Community threads' },
-  { label: 'Direct Messages', type: 'dms', icon: Send, tone: 'bg-[#7fadd9]', size: 'wide', subtitle: 'Private messages' },
-  { label: 'Photo Gallery', type: 'sharedphotos', icon: Image, tone: 'bg-[#f0a36b]', size: 'medium' },
-  { label: 'YouTube', type: 'youtube', icon: Youtube, tone: 'bg-[#e66d72]', size: 'medium' },
-  { label: 'Music', type: 'music', icon: Music, tone: 'bg-[#7fc6cf]', size: 'medium' },
-  { label: 'My Playlists', type: 'personalplaylists', icon: Music, tone: 'bg-[#6fa7ba]', size: 'medium', subtitle: 'Private YouTube library' },
-  { label: 'Polls', type: 'polls', icon: Vote, tone: 'bg-[#91c995]', size: 'medium' },
-  { label: 'Users', type: 'userlist', icon: Users, tone: 'bg-[#93c8af]', size: 'medium' },
-  { label: 'My Page', type: 'mypage', icon: UserRound, tone: 'bg-[#d5a7dc]', size: 'medium' },
-  { label: 'the Network', type: 'browser', icon: Globe, tone: 'bg-[#9ab5e5]', size: 'medium' },
-  { label: 'Settings', type: 'settings', icon: Settings, tone: 'bg-[#9ca9bb]', size: 'medium', subtitle: 'Theme & account' },
-  { label: 'Games Manager', type: 'gamesmanager', icon: Gamepad2, tone: 'bg-[#557c68]', size: 'medium', subtitle: 'Launch games & manage icons' },
-  { label: 'Drawings', type: 'drawing', icon: Pencil, tone: 'bg-[#e5a279]', size: 'small' },
-  { label: 'MaxPaint', type: 'maxpaint', icon: Paintbrush, tone: 'bg-[#4d8dcd]', size: 'medium', subtitle: 'Layered image editor' },
-  { label: 'Pixel Place', type: 'pixelboard', icon: Image, tone: 'bg-[#76a98a]', size: 'wide', subtitle: 'Shared pixel canvas' },
-  { label: 'Guestbook', type: 'guestbook', icon: BookOpen, tone: 'bg-[#b2c889]', size: 'small' },
-  { label: 'Visitor Counter', type: 'visits', icon: BarChart3, tone: 'bg-[#dfc276]', size: 'small' },
-  { label: 'Notes', type: 'text', icon: StickyNote, tone: 'bg-[#e4d58a]', size: 'small' },
-  { label: 'Shortcut', type: 'link', icon: Link2, tone: 'bg-[#a8b6c8]', size: 'small' },
-  { label: 'Ranks Admin', type: 'ranksadmin', icon: ShieldCheck, tone: 'bg-[#d18cc0]', size: 'medium', adminOnly: true },
-  { label: 'Account Admin', type: 'accountadmin', icon: UserCog, tone: 'bg-[#c493d3]', size: 'medium', adminOnly: true },
-  { label: 'Site Settings', type: 'sitesettings', icon: Settings, tone: 'bg-[#a78cdb]', size: 'medium', adminOnly: true },
-  { label: 'Feature Archive', type: 'featurearchive', icon: Settings, tone: 'bg-[#a78cdb]', size: 'medium', adminOnly: true },
-  { label: 'Pending Game Ports', type: 'gameportreview', icon: Gamepad2, tone: 'bg-[#9a86bb]', size: 'medium', adminOnly: true },
-  { label: 'Theme Lab', type: 'themelab', icon: Settings, tone: 'bg-[#b899cf]', size: 'medium', adminOnly: true },
-  { label: 'Backup / Restore', type: 'sitebackup', icon: DatabaseBackup, tone: 'bg-[#c29c75]', size: 'medium', adminOnly: true },
-  { label: 'Diagnostics', type: 'diagnostics', icon: Activity, tone: 'bg-[#8fb2ce]', size: 'medium', adminOnly: true },
+  { label: 'Chatbox', type: 'chat', icon: MessageCircle, group: 'talk' },
+  { label: 'Direct Messages', type: 'dms', icon: Send, group: 'talk' },
+  { label: 'Forum', type: 'forum', icon: MessagesSquare, group: 'talk' },
+  { label: 'the Network', type: 'browser', icon: Globe, group: 'talk' },
+  { label: 'Users', type: 'userlist', icon: Users, group: 'talk' },
+  { label: 'My Page', type: 'mypage', icon: UserRound, group: 'talk' },
+  { label: 'YouTube', type: 'youtube', icon: Youtube, group: 'media' },
+  { label: 'Music', type: 'music', icon: Music, group: 'media' },
+  { label: 'My Playlists', type: 'personalplaylists', icon: Music, group: 'media' },
+  { label: 'Photo Gallery', type: 'sharedphotos', icon: Image, group: 'media' },
+  { label: 'Games Manager', type: 'gamesmanager', icon: Gamepad2, group: 'make' },
+  { label: 'Pixel Place', type: 'pixelboard', icon: Image, group: 'make' },
+  { label: 'MaxPaint', type: 'maxpaint', icon: Paintbrush, group: 'make' },
+  { label: 'Drawings', type: 'drawing', icon: Pencil, group: 'make' },
+  { label: 'Polls', type: 'polls', icon: Vote, group: 'make' },
+  { label: 'Planner', type: 'planner', icon: CalendarDays, group: 'desk' },
+  { label: 'Site News', type: 'news', icon: Newspaper, group: 'desk' },
+  { label: 'Settings', type: 'settings', icon: Settings, group: 'desk' },
+  { label: 'Notes', type: 'text', icon: StickyNote, group: 'desk' },
+  { label: 'Guestbook', type: 'guestbook', icon: BookOpen, group: 'desk' },
+  { label: 'Visitor Counter', type: 'visits', icon: BarChart3, group: 'desk' },
+  { label: 'Shortcut', type: 'link', icon: Link2, group: 'desk' },
+  { label: 'Ranks Admin', type: 'ranksadmin', icon: ShieldCheck, group: 'admin', adminOnly: true },
+  { label: 'Account Admin', type: 'accountadmin', icon: UserCog, group: 'admin', adminOnly: true },
+  { label: 'Site Settings', type: 'sitesettings', icon: Settings, group: 'admin', adminOnly: true },
+  { label: 'Feature Archive', type: 'featurearchive', icon: Settings, group: 'admin', adminOnly: true },
+  { label: 'Pending Game Ports', type: 'gameportreview', icon: Gamepad2, group: 'admin', adminOnly: true },
+  { label: 'Theme Lab', type: 'themelab', icon: Settings, group: 'admin', adminOnly: true },
+  { label: 'Backup / Restore', type: 'sitebackup', icon: DatabaseBackup, group: 'admin', adminOnly: true },
+  { label: 'Diagnostics', type: 'diagnostics', icon: Activity, group: 'admin', adminOnly: true },
 ];
+
+const LAUNCHABLE = new Set<string>(APPS.map((app) => app.type));
+const DOCK_TYPES: WindowType[] = ['chat', 'dms', 'forum'];
+const DOCK_LABELS: Partial<Record<WindowType, string>> = { chat: 'Chat', dms: 'DMs', forum: 'Forum' };
 
 const MobileWindow = Window as unknown as ComponentType<MobileWindowProps>;
 
@@ -117,9 +134,19 @@ function createWindowData(app: AppDefinition): Partial<WindowData> {
 export function MobileShell({ page }: { page: string }) {
   const boundsRef = useRef<HTMLDivElement>(null);
   const homeMainRef = useRef<HTMLElement>(null);
-  const [openWindowId, setOpenWindowId] = useState<string | null>(null);
+  const homeScroll = useRef(0);
+  // Screens opened on top of each other, e.g. Users → a member's page.
+  const [stack, setStackState] = useState<string[]>([]);
+  const stackRef = useRef<string[]>([]);
+  const historyEntries = useRef(0);
+  const ignorePop = useRef(false);
+  const lastTop = useRef<{ page: string; zIndex: number } | null>(null);
+  const openWindowId = stack[stack.length - 1] ?? null;
+  const [loginOpen, setLoginOpen] = useState(false);
   const [plannerDue, setPlannerDue] = useState(0);
   const user = useAuth((state) => state.user);
+  const logout = useAuth((state) => state.logout);
+  const setProfileOpen = useProfileDialogStore((state) => state.setProfileOpen);
   const [, setLocation] = useLocation();
   const siteSettings = useAuth((state) => state.siteSettings);
   const refreshSiteSettings = useAuth((state) => state.refreshSiteSettings);
@@ -145,6 +172,7 @@ export function MobileShell({ page }: { page: string }) {
   const windows = savedWindows.filter((window) => !isFeatureHiddenFromLaunchers(window.type));
   const addWindow = useDesktopStore((state) => state.addWindow);
   const updateWindow = useDesktopStore((state) => state.updateWindow);
+  const removeWindow = useDesktopStore((state) => state.removeWindow);
   const bringToFront = useDesktopStore((state) => state.bringToFront);
   const setActivePage = useDesktopStore((state) => state.setActivePage);
 
@@ -158,8 +186,6 @@ export function MobileShell({ page }: { page: string }) {
       (!isArchivableFeatureId(app.type) || !(siteSettings.archivedFeatures || []).includes(app.type)),
     );
   }, [user?.isAdmin, siteSettings.archivedFeatures]);
-  const regularApps = apps.filter((app) => !app.adminOnly);
-  const adminApps = apps.filter((app) => app.adminOnly);
   const personalBackground = darkMode ? user?.darkBackgroundUrl : user?.backgroundUrl;
   const backgroundUrl = personalBackground ?? (darkMode
     ? (siteSettings.mobileDarkBackgroundDataUrl || siteSettings.darkBackgroundDataUrl)
@@ -172,6 +198,70 @@ export function MobileShell({ page }: { page: string }) {
     }
     : {};
 
+  const unread = useMobileUnread(user?.username, openWindow?.type);
+
+  const setStack = (next: string[]) => {
+    // Pages opened from inside an app are one-off; don't let them pile up.
+    const saved = useDesktopStore.getState().windows[page] ?? [];
+    for (const id of stackRef.current) {
+      const closed = !next.includes(id) && saved.find((candidate) => candidate.id === id);
+      if (closed && !LAUNCHABLE.has(closed.type)) removeWindow(page, id);
+    }
+    stackRef.current = next;
+    setStackState(next);
+    setActivePage(page);
+  };
+  // Each open screen gets a history entry, so the phone's own Back button or
+  // gesture closes it instead of leaving the site.
+  const pushHistory = () => {
+    history.pushState({ ...history.state, mobileApp: true }, '');
+    historyEntries.current += 1;
+  };
+  const showApp = (id: string) => {
+    if (stackRef.current.length === 0) pushHistory();
+    setStack([id]);
+  };
+  const goBack = () => {
+    if (historyEntries.current > 0 && history.state?.mobileApp) history.back();
+    else setStack(stackRef.current.slice(0, -1));
+  };
+  const goHome = () => {
+    setStack([]);
+    if (historyEntries.current > 0 && history.state?.mobileApp) {
+      ignorePop.current = true;
+      history.go(-historyEntries.current);
+    }
+    historyEntries.current = 0;
+  };
+  const setStackRef = useRef(setStack);
+  setStackRef.current = setStack;
+  useEffect(() => {
+    const onPop = () => {
+      if (ignorePop.current) { ignorePop.current = false; return; }
+      historyEntries.current = Math.max(0, historyEntries.current - 1);
+      if (stackRef.current.length > 0) setStackRef.current(stackRef.current.slice(0, -1));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Apps open other windows themselves (a game, a member's page, a photo).
+  // There is no desktop to show those on, so bring them up as the next screen.
+  useEffect(() => {
+    const top = savedWindows.reduce<WindowData | null>((best, w) => (!best || w.zIndex > best.zIndex ? w : best), null);
+    const previous = lastTop.current;
+    lastTop.current = { page, zIndex: top?.zIndex ?? 0 };
+    if (!top || !previous || previous.page !== page || top.zIndex <= previous.zIndex) return;
+    const current = stackRef.current;
+    if (current.length === 0 || current[current.length - 1] === top.id) return;
+    pushHistory();
+    setStackRef.current([...current.filter((id) => id !== top.id), top.id]);
+  }, [savedWindows, page]);
+
+  useEffect(() => {
+    if (!openWindow && homeMainRef.current) homeMainRef.current.scrollTop = homeScroll.current;
+  }, [openWindow]);
+
   const launchApp = (app: AppDefinition) => {
     const currentWindows = useDesktopStore.getState().windows[page] ?? [];
     const existing = currentWindows.find((candidate) => candidate.type === app.type && candidate.gameId === app.gameId);
@@ -182,8 +272,7 @@ export function MobileShell({ page }: { page: string }) {
         title: existing.title || app.label,
       });
       bringToFront(page, existing.id);
-      setOpenWindowId(existing.id);
-      setActivePage(page);
+      showApp(existing.id);
       return;
     }
 
@@ -195,8 +284,7 @@ export function MobileShell({ page }: { page: string }) {
 
     if (created) {
       bringToFront(page, created.id);
-      setOpenWindowId(created.id);
-      setActivePage(page);
+      showApp(created.id);
     }
   };
 
@@ -226,171 +314,155 @@ export function MobileShell({ page }: { page: string }) {
     }
     if (!("serviceWorker" in navigator)) return;
     const handler = (event: MessageEvent) => {
-      if (event.data?.type === "open-planner") launchApp(planner);
+      const target = { "open-planner": "planner", "open-dms": "dms", "open-site-news": "news" }[String(event.data?.type)];
+      const app = target && APPS.find((candidate) => candidate.type === target);
+      if (app) launchApp(app);
     };
     navigator.serviceWorker.addEventListener("message", handler);
     return () => navigator.serviceWorker.removeEventListener("message", handler);
   }, [user?.username, page, launchApp]);
 
   const reminderBanner = plannerDue > 0 ? (
-    <button type="button" className="win98-button shrink-0 px-2 py-1 text-xs"
+    <button type="button" className="win98-button min-h-10 shrink-0 px-2 py-1 text-sm font-bold"
       onClick={() => launchApp(APPS.find(app => app.type === 'planner')!)}>
       {plannerDue} planner reminder{plannerDue === 1 ? "" : "s"} due — open Planner
     </button>
   ) : null;
 
-  const closeApp = () => {
-    setOpenWindowId(null);
-    setActivePage(page);
+  const badgeFor = (type: WindowType) => (type === 'chat' ? unread.chat : type === 'dms' ? unread.dms : type === 'planner' ? plannerDue : 0);
+  const badge = (type: WindowType) => {
+    const count = badgeFor(type);
+    return count > 0 ? <span className="mobile-badge" data-testid={`badge-${type}`}>{count > 99 ? '99+' : count}</span> : null;
   };
 
-  const renderTile = (app: AppDefinition) => {
+  const renderIcon = (app: AppDefinition) => {
     const Icon = app.icon;
+    const count = badgeFor(app.type);
     return (
       <button
         key={app.gameId ?? app.type}
         type="button"
-        className={`mobile-tile mobile-tile--${app.size} ${app.tone} group flex flex-col text-white transition-transform active:translate-y-px`}
+        className="mobile-icon"
         onClick={() => launchApp(app)}
         data-testid={`button-launch-${app.type}${app.gameId ? `-${app.gameId}` : ''}`}
-        aria-label={`Open ${app.label}`}
+        aria-label={`Open ${app.label}${count ? `, ${count} new` : ''}`}
       >
-        <span className="mobile-tile-icon flex items-center justify-center transition-transform group-active:scale-95">
-          <Icon strokeWidth={1.7} />
+        <span className="mobile-tile" style={{ color: GROUPS[app.group].color }}>
+          <Icon strokeWidth={1.8} aria-hidden="true" />
+          {badge(app.type)}
         </span>
-        <span className="mobile-tile-label">{app.label}</span>
-        {app.subtitle && <span className="mobile-tile-subtitle">{app.subtitle}</span>}
+        <span className="mobile-icon-label">{app.label}</span>
       </button>
     );
   };
 
+  const dock = (
+    <nav className="mobile-dock" aria-label="Quick launch" data-testid="mobile-dock">
+      <button type="button" className={`win98-button ${openWindow ? '' : 'is-active'}`} onClick={goHome}
+        aria-current={openWindow ? undefined : 'page'} data-testid="button-dock-apps">
+        <LayoutGrid aria-hidden="true" />Apps
+      </button>
+      {DOCK_TYPES.map((type) => {
+        const app = apps.find((candidate) => candidate.type === type);
+        if (!app) return null;
+        const Icon = app.icon;
+        const active = openWindow?.type === type;
+        return (
+          <button key={type} type="button" className={`win98-button ${active ? 'is-active' : ''}`} onClick={() => launchApp(app)}
+            aria-current={active ? 'page' : undefined} data-testid={`button-dock-${type}`}>
+            <Icon aria-hidden="true" />{DOCK_LABELS[type]}{badge(type)}
+          </button>
+        );
+      })}
+      <button type="button" className="win98-button mobile-quit" onClick={() => setLocation(ROOM_PATH)}
+        aria-label="Quit to the monitor room" data-testid="button-mobile-quit">
+        <Power className="text-red-700 dark:text-red-400" strokeWidth={3} aria-hidden="true" />Quit
+      </button>
+    </nav>
+  );
+
   if (openWindow) {
     return (
-      <div
-        className="mobile-shell relative flex h-[100dvh] min-h-0 max-h-[100dvh] w-full flex-col overflow-hidden p-1"
-        style={wallpaperStyle}
-        data-testid="mobile-app-view"
-      >
-        <header className="mobile-app-header win98-window relative z-[100] flex min-h-12 shrink-0 items-center justify-between gap-2 px-2 py-1">
-          <div className="min-w-0">
-            <p className="truncate text-[9px] font-bold uppercase tracking-[0.16em] text-[#4b4b4b]">
-              PHOTO DESKTOP
-            </p>
-            <p
-              className="truncate text-[13px] font-bold text-black"
-              data-testid="text-open-app"
-            >
-              {openWindow.title}
-            </p>
-          </div>
-          <button
-            type="button"
-            className="win98-button flex min-h-8 shrink-0 items-center gap-1 px-3 text-xs"
-            onClick={closeApp}
-            data-testid="button-mobile-close"
-            aria-label={`Close ${openWindow.title}`}
-          >
-            <ExternalLink className="h-3.5 w-3.5 rotate-180" strokeWidth={2.5} />
-            Back
-          </button>
-        </header>
+      <div className="mobile-shell relative flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-testid="mobile-app-view">
         {reminderBanner}
-
-        <div
-          ref={boundsRef}
-          className="mobile-window-stage relative min-h-0 flex-1 overflow-hidden"
-          data-testid="mobile-window-stage"
-        >
+        <div ref={boundsRef} className="mobile-window-stage relative min-h-0 flex-1 overflow-hidden" data-testid="mobile-window-stage">
           <MobileWindow
+            key={openWindow.id}
             window={openWindow}
             page={page}
             boundsRef={boundsRef}
             mobile
             mode="mobile"
-            onMobileClose={closeApp}
+            onMobileClose={goBack}
           />
         </div>
+        {dock}
+        <ImageViewerHost />
       </div>
     );
   }
 
   return (
-    <div
-      className="mobile-shell mobile-phone-home flex h-[100dvh] min-h-0 max-h-[100dvh] w-full flex-col overflow-hidden"
-      style={wallpaperStyle}
-      data-testid="mobile-home-screen"
-    >
-      <header className="mobile-phone-status flex shrink-0 items-center justify-between px-3" data-testid="mobile-status-bar">
-        <span className="mobile-phone-time">{formatLocalTime(serverNow)}</span>
-        <span className="mobile-phone-user truncate px-2">
-          {user ? `${user.isAdmin ? '★ ' : ''}${user.username}` : 'Guest'}
-        </span>
-        <span className="mobile-phone-indicators flex shrink-0 items-center gap-1.5" aria-label="Connection status">
-          <span className="mobile-phone-signal" aria-hidden="true" />
-          <span className="mobile-phone-battery" aria-hidden="true" />
-        </span>
+    <div className="mobile-shell flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-testid="mobile-home-screen">
+      <header className="mobile-phone-status flex shrink-0 items-center justify-between gap-3 px-3" data-testid="mobile-status-bar">
+        <h1 className="truncate">{siteSettings.siteName || 'MaxNet'}</h1>
+        <span className="mobile-phone-time shrink-0">{formatLocalTime(serverNow)}</span>
       </header>
       {reminderBanner}
 
-      <div className="mobile-phone-heading flex shrink-0 items-end justify-between px-3 pb-2 pt-2">
-        <div className="min-w-0">
-          <p className="truncate text-[10px] font-bold uppercase tracking-[0.18em] text-white/70">
-            {siteSettings.siteName || 'Photo Desktop'}
-          </p>
-          <h1 className="truncate text-xl font-light tracking-wide text-white">
-            All apps
-          </h1>
-        </div>
-        <div className="mobile-phone-app-count shrink-0" data-testid="status-mobile-desktop">
-          {apps.length}
-        </div>
-      </div>
-
-      <main ref={homeMainRef} className="mobile-home-main min-h-0 flex-1 overflow-y-auto px-2 pb-2 overscroll-contain">
-        <section
-          className="mobile-app-grid grid"
-          aria-label="Desktop applications"
-          data-testid="app-grid"
-        >
-          {regularApps.map(renderTile)}
+      <main ref={homeMainRef} className="mobile-home-main min-h-0 flex-1 overflow-y-auto overscroll-contain p-3"
+        onScroll={(event) => { homeScroll.current = event.currentTarget.scrollTop; }}>
+        <section className="mobile-account" data-testid="mobile-account">
+          {user ? (
+            <>
+              <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setProfileOpen(true)} data-testid="button-mobile-profile">
+                {user.avatarUrl
+                  ? <img src={user.avatarUrl} alt="" className="win98-inset h-11 w-11 shrink-0 object-cover" />
+                  : <span className="win98-inset flex h-11 w-11 shrink-0 items-center justify-center bg-white text-lg font-bold">{user.username[0]?.toUpperCase()}</span>}
+                <span className="min-w-0">
+                  <span className="block truncate text-base font-bold">{user.isAdmin ? '★ ' : ''}{user.username}</span>
+                  <span className="block truncate text-xs">{user.rank ? `${user.rank} · ` : ''}Edit profile</span>
+                </span>
+              </button>
+              <button type="button" className="win98-button min-h-10 shrink-0 px-3 text-sm" onClick={() => void logout()} data-testid="button-mobile-logout">Log Out</button>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-bold">Welcome, guest</span>
+                <span className="block text-xs">Log in to chat, post and save your theme.</span>
+              </span>
+              <button type="button" className="win98-button flex min-h-11 shrink-0 items-center gap-2 px-4 font-bold" onClick={() => setLoginOpen(true)} data-testid="button-mobile-login">
+                <LogIn className="h-4 w-4" aria-hidden="true" />Log In
+              </button>
+            </>
+          )}
         </section>
-        {adminApps.length > 0 && (
-          <>
-            <div className="mobile-section-label mt-3 px-1">
-              <span>Administrator tools</span>
-              <span className="mobile-section-rule" aria-hidden="true" />
-            </div>
-            <section
-              className="mobile-app-grid mt-2 grid"
-              aria-label="Administrator applications"
-              data-testid="admin-app-grid"
-            >
-              {adminApps.map(renderTile)}
+
+        {(Object.keys(GROUPS) as GroupId[]).map((group) => {
+          const items = apps.filter((app) => app.group === group);
+          if (items.length === 0) return null;
+          return (
+            <section key={group} aria-labelledby={`mobile-group-${group}`} data-testid={group === 'admin' ? 'admin-app-grid' : `app-grid-${group}`}>
+              <h2 id={`mobile-group-${group}`} className="mobile-section-label">{GROUPS[group].label}<span className="mobile-section-rule" aria-hidden="true" /></h2>
+              <div className="mobile-app-grid">{items.map(renderIcon)}</div>
             </section>
-          </>
+          );
+        })}
+
+        {siteSettings.customButtons.length > 0 && (
+          <section aria-labelledby="mobile-group-links">
+            <h2 id="mobile-group-links" className="mobile-section-label">Links<span className="mobile-section-rule" aria-hidden="true" /></h2>
+            <div className="flex flex-wrap gap-2">
+              {siteSettings.customButtons.map((button) => (
+                <a key={`${button.label}-${button.url}`} className="win98-button inline-flex min-h-10 items-center px-3 text-sm" href={button.url} target="_blank" rel="noopener noreferrer">{button.label}</a>
+              ))}
+            </div>
+          </section>
         )}
       </main>
-
-      <footer className="mobile-all-apps-footer flex shrink-0 items-center justify-between px-3 pb-2 pt-1">
-        <button
-          type="button"
-          className="mobile-all-apps-button flex items-center gap-2 text-white"
-          onClick={() => homeMainRef.current?.scrollTo({ top: homeMainRef.current.scrollHeight, behavior: 'smooth' })}
-        >
-          <span>All apps</span>
-          <ArrowRight className="h-5 w-5" strokeWidth={1.5} />
-        </button>
-        <button
-          type="button"
-          className="flex h-12 items-center gap-2 border-2 border-white bg-black/45 px-6 text-xl font-bold text-white active:bg-white/30"
-          onClick={() => setLocation('/room')}
-          aria-label="Quit to the monitor room"
-          data-testid="button-mobile-quit"
-        >
-          <Power className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
-          Quit
-        </button>
-      </footer>
+      {dock}
+      {loginOpen && <LoginDialog onClose={() => setLoginOpen(false)} />}
     </div>
   );
 }

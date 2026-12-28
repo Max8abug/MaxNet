@@ -26,10 +26,10 @@ export function LoginDialog({ open, onOpenChange, siteUrl }: { open: boolean; on
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setP(""); setError(null); } }}>
       <DialogContent className="sticker rounded-2xl bg-card sm:max-w-md overflow-hidden p-0">
-        <div className="bg-primary px-6 pb-5 pt-6 text-primary-foreground" style={{ backgroundImage: "repeating-linear-gradient(-45deg, transparent 0 14px, hsl(0 0% 100% / .08) 14px 28px)" }}>
+        <div className="titlebar px-6 pb-5 pt-6">
           <DialogHeader>
             <DialogTitle className="font-display text-3xl">Knock knock.</DialogTitle>
-            <DialogDescription className="text-primary-foreground/85">
+            <DialogDescription>
               Use your existing MaxNet account. Your password is never saved; sign-in is handled by MaxNet.
             </DialogDescription>
           </DialogHeader>

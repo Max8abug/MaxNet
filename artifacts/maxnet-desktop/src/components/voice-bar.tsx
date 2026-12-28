@@ -20,7 +20,7 @@ export function VoiceBar({ voice, state, setView }: { voice: VoiceApi; state?: D
   const room = state?.rooms.find((r) => r.id === voice.active?.room);
   const ch = room?.channels.find((c) => c.id === voice.active?.channel);
   return (
-    <div className="pop mx-2 mb-2 rounded-xl border-2 border-foreground bg-secondary p-2.5 text-secondary-foreground shadow-[3px_3px_0_hsl(var(--foreground))]" data-testid="voice-bar">
+    <div className="pop mx-2 mb-2 rounded-xl border-2 border-foreground bg-secondary p-2.5 text-secondary-foreground" data-testid="voice-bar">
       <button className="block w-full text-left" onClick={() => voice.active && setView({ kind: "chat", source: "room", target: voice.active.room, channel: voice.active.channel })}>
         <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest">
           {voice.active ? <><span className="h-2 w-2 rounded-full bg-accent pulse-dot" />Voice connected</> : voice.connecting ? <><Loader2 className="h-3 w-3 animate-spin" />Connecting</> : "Voice error"}

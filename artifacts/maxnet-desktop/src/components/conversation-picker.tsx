@@ -21,11 +21,11 @@ export function ConversationPicker({ state, view, setView, signedIn, onLogin, on
   const others = (state?.users ?? []).filter((u) => u.username !== state?.user?.username && u.username.toLowerCase().includes(q.toLowerCase()));
   const is = (s: string, t?: string) => view.kind === "chat" && view.source === s && (t === undefined || ("target" in view && view.target === t));
   const item = (active: boolean) => cn("group flex w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left transition-all duration-150",
-    active ? "border-foreground bg-card shadow-[3px_3px_0_hsl(var(--foreground))] -translate-x-0.5 -translate-y-0.5" : "border-transparent hover:border-foreground/30 hover:bg-card/60");
+    active ? "border-foreground bg-card" : "border-transparent hover:border-foreground/30 hover:bg-card/60");
   const head = "mb-1.5 mt-4 flex items-center gap-2 px-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground";
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
         <button className={item(is("global"))} onClick={() => setView({ kind: "chat", source: "global" })} data-testid="button-conversation-global">
           <span className="grid h-9 w-9 place-items-center rounded-xl border-2 border-foreground bg-secondary text-secondary-foreground"><Globe2 className="h-4 w-4" /></span>
           <span className="min-w-0"><span className="block font-bold">Global</span><span className="block truncate text-xs text-muted-foreground">Everyone on MaxNet</span></span>

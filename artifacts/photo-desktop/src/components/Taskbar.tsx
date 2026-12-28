@@ -1,3 +1,4 @@
+import { DESKTOP_PATH, ROOM_PATH, shortcutPath } from "../lib/desktop-path";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDesktopStore } from '../store';
 import { useLocation } from 'wouter';
@@ -585,14 +586,14 @@ export function Taskbar({ page }: { page: string }) {
                 </div>
               ))}
               <div className="h-[2px] w-full border-t border-t-[#808080] border-b border-b-white my-1" />
-              <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation('/'); setStartOpen(false); }}>Go to Home</button>
-              <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation('/street'); setStartOpen(false); }}>Go to Street</button>
-              <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation('/about'); setStartOpen(false); }}>Go to About</button>
+              <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation(DESKTOP_PATH); setStartOpen(false); }}>Go to Home</button>
+              <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation(shortcutPath('/street')); setStartOpen(false); }}>Go to Street</button>
+              <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation(shortcutPath('/about')); setStartOpen(false); }}>Go to About</button>
               <div className="h-[2px] w-full border-t border-t-[#808080] border-b border-b-white my-1" />
               <button
                 type="button"
                 className="win98-button w-full h-12 shrink-0 flex items-center justify-center gap-3 text-xl font-bold"
-                onClick={() => { setStartOpen(false); setLocation('/room'); }}
+                onClick={() => { setStartOpen(false); setLocation(ROOM_PATH); }}
                 title="Leave the desktop and return to the monitor room"
                 data-testid="button-start-quit"
               >

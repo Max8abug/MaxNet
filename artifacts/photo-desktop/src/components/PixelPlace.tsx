@@ -99,7 +99,7 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
     }
   }, [pixels, selectedCell, selectedColor, size]);
 
-  function chooseCell(event: React.PointerEvent<HTMLCanvasElement>) {
+  function chooseCell(event: React.MouseEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = Math.floor(((event.clientX - rect.left) / rect.width) * size);
     const y = Math.floor(((event.clientY - rect.top) / rect.height) * size);
@@ -146,7 +146,7 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
   const bypassCooldown = user?.isAdmin === true && adminCooldownBypass;
   const remaining = bypassCooldown ? 0 : Math.max(0, (cooldownUntil ?? 0) - now);
   return (
-    <section className="flex h-full min-h-0 flex-col gap-2 text-sm" data-testid="pixel-place-app">
+    <section className="flex flex-col gap-2 text-sm sm:h-full sm:min-h-0" data-testid="pixel-place-app">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-400 pb-2">
         <div>
           <strong className="text-base">Pixel Place</strong>
@@ -177,8 +177,8 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      <div className="flex flex-col gap-2 sm:min-h-0 sm:flex-1 sm:flex-row">
+        <div className="flex min-w-0 flex-col gap-2 sm:min-h-0 sm:flex-1">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border border-gray-400 bg-[#e9e7e2] p-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 rounded border border-gray-400 bg-white px-2 py-1">
@@ -231,7 +231,7 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-auto border-2 border-gray-500 bg-[#d9d7d2] p-2 shadow-[inset_1px_1px_#222,inset_-1px_-1px_#fff]">
+          <div className="max-h-[58dvh] overflow-auto border-2 border-gray-500 bg-[#d9d7d2] sm:max-h-none sm:min-h-0 sm:flex-1 p-2 shadow-[inset_1px_1px_#222,inset_-1px_-1px_#fff]">
             <canvas
               ref={canvasRef}
               width={size}
@@ -241,8 +241,8 @@ export function PixelPlace({ onRequestLogin }: { onRequestLogin?: () => void }) 
               aria-label={`Shared pixel canvas. Click to select a pixel. ${selectedCell ? `Selected ${selectedCell.x + 1}, ${selectedCell.y + 1}.` : ""}`}
               data-testid="canvas-pixel-board"
               className="block cursor-crosshair border border-gray-700 bg-white"
-              style={{ width: size * zoom, height: size * zoom, imageRendering: "pixelated", touchAction: "none" }}
-              onPointerDown={(event) => { event.preventDefault(); chooseCell(event); }}
+              style={{ width: size * zoom, height: size * zoom, imageRendering: "pixelated", touchAction: "pan-x pan-y" }}
+              onClick={chooseCell}
             />
           </div>
 

@@ -217,8 +217,6 @@
 /* Mobile launcher and settings */
 :is(html, body)[data-app-theme="silver"] .mobile-phone-status:not(:where(.theme-lab, .theme-lab *)) { background: rgba(18,28,44,.88); color: #eef3f9; }
 :is(html, body)[data-app-theme="vista-dark"] .mobile-phone-status:not(:where(.theme-lab, .theme-lab *)) { background: rgba(4,12,22,.82); color: #eef6fd; }
-:is(html, body)[data-app-theme="silver"] .mobile-phone-heading:not(:where(.theme-lab, .theme-lab *)) { background: linear-gradient(180deg, rgba(180,196,216,.25), transparent); }
-:is(html, body)[data-app-theme="vista-dark"] .mobile-phone-heading:not(:where(.theme-lab, .theme-lab *)) { background: linear-gradient(180deg, rgba(70,130,180,.22), transparent); }
 :is(html, body)[data-app-theme="silver"] .mobile-section-label:not(:where(.theme-lab, .theme-lab *)),
 :is(html, body)[data-app-theme="vista-dark"] .mobile-section-label:not(:where(.theme-lab, .theme-lab *)) { color: #e8eff7; text-shadow: 0 1px 2px rgba(0,0,0,.65); }
 :is(html, body)[data-app-theme="silver"] .mobile-tile:not(:where(.theme-lab, .theme-lab *)) {
@@ -227,8 +225,6 @@
 :is(html, body)[data-app-theme="vista-dark"] .mobile-tile:not(:where(.theme-lab, .theme-lab *)) {
   border: 1px solid rgba(150,200,240,.55); border-radius: 3px; box-shadow: 0 2px 6px rgba(0,0,0,.5), inset 0 1px rgba(200,230,255,.2);
 }
-:is(html, body)[data-app-theme="silver"] .mobile-all-apps-footer:not(:where(.theme-lab, .theme-lab *)) { background: linear-gradient(to top, rgba(14,22,36,.94), rgba(60,76,98,.2)); }
-:is(html, body)[data-app-theme="vista-dark"] .mobile-all-apps-footer:not(:where(.theme-lab, .theme-lab *)) { background: linear-gradient(to top, rgba(3,9,18,.94), rgba(20,50,82,.15)); }
 :is(html, body)[data-app-theme="silver"] :is(.mobile-dock, .mobile-settings):not(:where(.theme-lab, .theme-lab *)) { border-color: #8795a6; background-color: #dde4ec; color: #1c2633; }
 :is(html, body)[data-app-theme="vista-dark"] :is(.mobile-dock, .mobile-settings):not(:where(.theme-lab, .theme-lab *)) { border-color: #4c6781; background-color: #1a283a; color: #e4edf6; }
 :is(html, body)[data-app-theme="silver"] .mobile-settings-hero:not(:where(.theme-lab, .theme-lab *)) { background: linear-gradient(135deg, #3a5078, #17263f); color: #eaf0f8; }
