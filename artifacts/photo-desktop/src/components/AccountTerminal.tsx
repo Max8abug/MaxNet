@@ -462,7 +462,7 @@ function SecurityPage({ user, busy, run }: PanelProps) {
       </form>
       <form className="at-box" onSubmit={rename}>
         <h3>USERNAME</h3>
-        <p>Your personal page moves to the new name. Messages and posts you already made stay under the old name.</p>
+        <p>Your page, website, messages and posts all move to the new name. Your old name stays reserved for you: nobody else can take it.</p>
         <Field label={`New username (now ${user.username})`}><input autoComplete="off" autoCapitalize="none" spellCheck={false} minLength={2} maxLength={32} required value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Current password"><input type="password" autoComplete="current-password" required value={namePassword} onChange={(e) => setNamePassword(e.target.value)} /></Field>
         <div className="at-row"><button className="at-key at-main" disabled={busy}>CHANGE USERNAME</button></div>

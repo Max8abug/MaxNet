@@ -39,6 +39,8 @@ const ADDED = [
   ["social_notifications", "socialNotificationsTable"], ["planner_entries", "plannerEntriesTable"],
   ["personal_youtube_playlists", "personalYouTubePlaylistsTable"],
 ] as const;
+// Newer than both lists above, which must stay as they are to recognize older backups.
+const RECENT = [["retired_usernames", "retiredUsernamesTable"]] as const;
 // Created only where the companion is hosted (SERVE_STATIC=1).
 const COMPANION = [
   ["companion_profiles", "appProfiles"], ["companion_rooms", "appRooms"],
@@ -47,8 +49,8 @@ const COMPANION = [
   ["companion_messages", "appMessages"], ["companion_invites", "appInvites"],
   ["companion_notifications", "appNotifications"], ["companion_reads", "appReads"],
 ] as const;
-// Added after the companion tables; each later addition needs its own entry in
-// tablesForManifest so backups made before it still restore.
+// Each later addition needs its own entry in GENERATIONS, so backups made
+// before it still restore.
 const HIDDEN_ROOM = [["hidden_posts", "hiddenPostsTable"]] as const;
 // Short-lived or per-device state. A coverage test requires every schema table
 // to be backed up or listed here, so a new table cannot be forgotten silently.
@@ -63,9 +65,17 @@ const resolve = (list: readonly (readonly [string, keyof typeof schema])[]): Bac
 export const CORE_TABLES = resolve(CORE);
 const ADDED_TABLES = resolve(ADDED);
 export const COMPANION_TABLES = resolve(COMPANION);
+const RECENT_TABLES = resolve(RECENT);
 const HIDDEN_ROOM_TABLES = resolve(HIDDEN_ROOM);
-const SITE_TABLES = [...CORE_TABLES, ...ADDED_TABLES];
-export const TABLES = [...SITE_TABLES, ...COMPANION_TABLES, ...HIDDEN_ROOM_TABLES];
+const BEFORE_HIDDEN_ROOM = [...CORE_TABLES, ...ADDED_TABLES, ...RECENT_TABLES];
+const SITE_TABLES = [...BEFORE_HIDDEN_ROOM, ...HIDDEN_ROOM_TABLES];
+export const TABLES = [...SITE_TABLES, ...COMPANION_TABLES];
+// What a complete version 2 backup may contain, by the age and kind of installation.
+export const GENERATIONS = [
+  CORE_TABLES, [...CORE_TABLES, ...ADDED_TABLES], [...CORE_TABLES, ...ADDED_TABLES, ...COMPANION_TABLES],
+  BEFORE_HIDDEN_ROOM, [...BEFORE_HIDDEN_ROOM, ...COMPANION_TABLES],
+  SITE_TABLES, TABLES,
+];
 
 type Executor = Pick<typeof db, "execute">;
 
@@ -74,7 +84,7 @@ export async function activeTables(executor: Executor): Promise<BackupTable[]> {
   const result = await executor.execute<{ present: boolean }>(
     sql`SELECT to_regclass('public.companion_rooms') IS NOT NULL AS present`,
   );
-  return result.rows[0]?.present ? TABLES : [...SITE_TABLES, ...HIDDEN_ROOM_TABLES];
+  return result.rows[0]?.present ? TABLES : SITE_TABLES;
 }
 
 // Match a version 2 manifest to a known coverage generation. Anything else is
@@ -83,10 +93,7 @@ export function tablesForManifest(counts: unknown): BackupTable[] | null {
   if (!counts || typeof counts !== "object" || Array.isArray(counts)) return null;
   const manifest = counts as Record<string, unknown>;
   const names = Object.keys(manifest);
-  const covered = [
-    CORE_TABLES, SITE_TABLES, [...SITE_TABLES, ...COMPANION_TABLES],
-    [...SITE_TABLES, ...HIDDEN_ROOM_TABLES], TABLES,
-  ].find(list =>
+  const covered = GENERATIONS.find(list =>
     list.length === names.length && list.every(t => Object.hasOwn(manifest, t.name)));
   if (!covered || covered.some(t => !Number.isSafeInteger(manifest[t.name]) || (manifest[t.name] as number) < 0)) return null;
   return covered;
