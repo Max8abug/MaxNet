@@ -8,6 +8,7 @@ import { NotificationsColumn } from "@/components/notifications-column";
 import { ChatView } from "@/components/chat-view";
 import { VoiceBar } from "@/components/voice-bar";
 import { LoginDialog } from "@/components/login-dialog";
+import { IN_BROWSER, useSharedAccount } from "@/lib/account";
 import { CreateRoomDialog, JoinRoomDialog } from "@/components/room-dialogs";
 import { MxAvatar } from "@/components/mx-avatar";
 import { NewsPane } from "@/components/panes/news-pane";
@@ -31,8 +32,6 @@ const TOP: { id: PaneId; label: string; icon: typeof Newspaper; tint: string }[]
   { id: "settings", label: "Profile Settings", icon: Settings2, tint: "bg-[hsl(258_24%_39%)] text-[#f5efff]" },
 ];
 
-// The installed app has no monitor room to go back to.
-const IN_BROWSER = !/\bElectron\//.test(navigator.userAgent);
 
 export default function Home() {
   const [view, setView] = useState<View>({ kind: "chat", source: "global" });
@@ -58,6 +57,7 @@ export default function Home() {
       setView({ kind: "chat", source: "global" });
     }
   }, [view, capabilityQuery.isLoading, capabilities?.canOpen, user?.username]);
+  useSharedAccount(user?.username, !st.isLoading);
   const voice = useVoice(user?.username);
   const login = () => setLoginOpen(true);
 

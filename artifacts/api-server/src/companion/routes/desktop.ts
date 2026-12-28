@@ -6,7 +6,7 @@ import {
   GetMessagesResponse, GetSiteContentQueryParams, SiteActionBody,
 } from "../validation";
 import {
-  SITE_URL, HttpError, siteCookie, saveSiteCookie, clearSiteCookie, siteFetch, publicSite,
+  SITE_URL, HttpError, siteCookie, saveSiteCookie, deviceCookie, shareSession, adoptOldSession, allSiteCookies, clearAllSiteCookies, siteFetch, publicSite,
   identity, requireIdentity, normalizedUser, normalizedMessage,
   invalidatePublicSite,
 } from "../lib/maxnet";
@@ -33,19 +33,18 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
     const username = required(d.username, "Username");
     const password = d.password;
     if (!password) throw new HttpError(400, "Password is required.");
-    const initial = await siteFetch("/auth/me");
+    const initial = await siteFetch("/auth/me", deviceCookie(req));
     const loggedIn = await siteFetch("/auth/login", initial.cookie, "POST", { username, password });
     const verified = await siteFetch("/auth/me", loggedIn.cookie);
     if (!verified.data.user?.id) throw new HttpError(502, "MaxNet did not create a session. Please try again.");
     await registerProfile(verified.data.user);
-    saveSiteCookie(req, res, loggedIn.cookie);
+    if (!shareSession(res, [...initial.setCookies, ...loggedIn.setCookies])) saveSiteCookie(req, res, loggedIn.cookie);
     res.json({ ok: true });
     return;
   }
   if (d.action === "logout") {
-    const cookie = siteCookie(req);
-    try { if (cookie) await siteFetch("/auth/logout", cookie, "POST", {}); }
-    finally { clearSiteCookie(res); }
+    try { for (const cookie of allSiteCookies(req)) await siteFetch("/auth/logout", cookie, "POST", {}); }
+    finally { clearAllSiteCookies(res); }
     res.json({ ok: true });
     return;
   }
@@ -302,6 +301,7 @@ router.get("/desktop/state", async (req, res): Promise<void> => {
   let rooms: any[] = [];
   let privateError: string | null = null;
   if (user) {
+    adoptOldSession(req, res);
     await registerProfile(user);
     rooms = await roomsFor(user);
     try {

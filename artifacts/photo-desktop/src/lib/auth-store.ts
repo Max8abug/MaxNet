@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { fetchFeatureArchiveState, fetchRanks, fetchSiteSettings, getMe, login as apiLogin, signup as apiSignup, logout as apiLogout, updateProfile as apiUpdateProfile, type AuthUser, type Rank, type SiteSettings } from "./api";
+import { announceAccountChange } from "./account-sync";
 import { setTimeZone } from "./time-settings";
 
 interface AuthState {
@@ -8,6 +9,8 @@ interface AuthState {
   ranks: Rank[];
   siteSettings: SiteSettings;
   refresh: () => Promise<void>;
+  /** Picks up changes made in another tab. Keeps the current account if the server cannot be reached. */
+  sync: () => Promise<void>;
   refreshRanks: () => Promise<void>;
   refreshSiteSettings: () => Promise<void>;
   refreshFeatureArchives: () => Promise<void>;
@@ -18,10 +21,18 @@ interface AuthState {
   updateProfile: (data: { avatarUrl?: string | null; bio?: string; backgroundUrl?: string | null; darkBackgroundUrl?: string | null; backgroundColor?: string | null; timeZone?: string | null; displayTheme?: string; servicePreference?: AuthUser["servicePreference"] }) => Promise<void>;
 }
 
+async function refreshAvatar(username: string) {
+  try {
+    const mod = await import("../components/Avatar");
+    mod.bustAvatarCache(username);
+  } catch {}
+}
+
 export const useAuth = create<AuthState>((set, get) => {
   let archiveRevision = 0;
   let archiveEtag: string | null = null;
   let archiveRefresh: Promise<void> | null = null;
+  let accountSync: Promise<void> | null = null;
   return ({
   user: null,
   loading: true,
@@ -53,6 +64,21 @@ export const useAuth = create<AuthState>((set, get) => {
         setTimeZone(null);
         set({ user: null, loading: false });
       }
+  },
+  sync: () => {
+    accountSync ??= (async () => {
+      const before = get().user;
+      try {
+        const user = await getMe();
+        // A sign-in, sign-out or save here while we were asking is newer than this answer.
+        if (get().user !== before || JSON.stringify(user) === JSON.stringify(before)) return;
+        setTimeZone(user?.timeZone);
+        set({ user, loading: false });
+        if (user && user.avatarUrl !== before?.avatarUrl) await refreshAvatar(user.username);
+      } catch { /* the next focus or change retries */ }
+      finally { accountSync = null; }
+    })();
+    return accountSync;
   },
   refreshRanks: async () => {
     try { const r = await fetchRanks(); set({ ranks: r }); } catch {}
@@ -94,19 +120,15 @@ export const useAuth = create<AuthState>((set, get) => {
     })();
     return archiveRefresh;
   },
-  login: async (username, password) => { await apiLogin(username, password); await get().refresh(); },
-  signup: async (username, password) => { await apiSignup(username, password); await get().refresh(); },
-  logout: async () => { await apiLogout(); set({ user: null }); },
+  login: async (username, password) => { await apiLogin(username, password); await get().refresh(); announceAccountChange(); },
+  signup: async (username, password) => { await apiSignup(username, password); await get().refresh(); announceAccountChange(); },
+  logout: async () => { await apiLogout(); set({ user: null }); announceAccountChange(); },
   updateProfile: async (data) => {
     await apiUpdateProfile(data);
     await get().refresh();
     const u = get().user;
-    if (u) {
-      try {
-        const mod = await import("../components/Avatar");
-        mod.bustAvatarCache(u.username);
-      } catch {}
-    }
+    if (u) await refreshAvatar(u.username);
+    announceAccountChange();
   },
   });
 });

@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
 import { MxAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs } from "@/lib/maxnet";
+import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
 import { useToast } from "@/hooks/use-toast";
 
 type ServicePreference = "website" | "companion_app" | "both";
@@ -26,7 +27,9 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
         {user ? (
           <section className="rounded-2xl border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--primary))]">
             <div className="flex items-center gap-4"><MxAvatar name={user.username} url={user.avatarUrl} size={64} online />
-              <div className="flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">Avatar is managed on the main site.</p></div>
+              <div className="flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">{IN_BROWSER
+                ? <a href={ACCOUNT_URL} className="font-bold underline" data-testid="link-account">Change picture, username or password</a>
+                : "Avatar is managed on the main site."}</p></div>
               <button onClick={async () => { try { await act.run({ action: "logout" }); toast({ title: "Signed out" }); } catch (x) { toast({ title: "Sign out failed", description: errMsg(x), variant: "destructive" }); } }} className="flex items-center gap-1 rounded-xl border-2 border-foreground px-3 py-1.5 text-sm font-bold hover:bg-destructive hover:text-destructive-foreground" data-testid="button-logout"><LogOut className="h-4 w-4" />Sign out</button>
             </div>
             <form className="mt-5 space-y-3" onSubmit={async (e) => { e.preventDefault(); setErr(null);

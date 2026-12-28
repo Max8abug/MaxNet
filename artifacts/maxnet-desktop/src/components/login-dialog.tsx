@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { KeyRound, Loader2 } from "lucide-react";
 import { useAct, errMsg } from "@/lib/maxnet";
+import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
 import { useToast } from "@/hooks/use-toast";
 
 export function LoginDialog({ open, onOpenChange, siteUrl }: { open: boolean; onOpenChange: (o: boolean) => void; siteUrl?: string }) {
@@ -46,7 +47,9 @@ export function LoginDialog({ open, onOpenChange, siteUrl }: { open: boolean; on
           <Button type="submit" disabled={pending || !username.trim() || !password} className="sticker sticker-hover w-full rounded-xl h-11 text-base font-bold" data-testid="button-login">
             {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />} Sign in
           </Button>
-          {siteUrl && <p className="text-center text-xs text-muted-foreground">No account? Register at <span className="font-mono">{siteUrl.replace(/^https?:\/\//, "")}</span></p>}
+          {IN_BROWSER ? (
+            <p className="text-center text-xs text-muted-foreground">No account? <a href={ACCOUNT_URL} className="font-bold underline" data-testid="link-create-account">Create one on the account terminal</a></p>
+          ) : siteUrl && <p className="text-center text-xs text-muted-foreground">No account? Register at <span className="font-mono">{siteUrl.replace(/^https?:\/\//, "")}</span></p>}
         </form>
       </DialogContent>
     </Dialog>

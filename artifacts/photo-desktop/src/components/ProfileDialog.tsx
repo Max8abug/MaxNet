@@ -3,40 +3,11 @@ import { useAuth } from "../lib/auth-store";
 import { changePassword, changeUsername, type MaxNetServicePreference } from "../lib/api";
 import { THEME_OPTIONS, useThemeMode } from "../lib/theme";
 import { TIME_ZONE_OPTIONS } from "../lib/time-settings";
+import { fileToDataUrl } from "../lib/image-upload";
+import { announceAccountChange } from "../lib/account-sync";
 import { ProfileDialogFrame } from "./ProfileDialogFrame";
 
 interface Props { onClose: () => void; mobile?: boolean; }
-
-function fileToDataUrl(file: File, maxSize = 512): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        const ctx = canvas.getContext("2d")!;
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.85));
-      };
-      img.onerror = reject;
-      img.src = reader.result as string;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-function fileToDataUrlRaw(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
 
 export function ProfileDialog({ onClose, mobile = false }: Props) {
   const { user, updateProfile } = useAuth();
@@ -186,6 +157,7 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
     try {
       const result = await changeUsername(usernamePassword, newUsername);
       await useAuth.getState().refresh();
+      announceAccountChange();
       setNewUsername("");
       setUsernamePassword("");
       setUsernameNotice(`Username changed to ${result.username}.`);

@@ -5,7 +5,7 @@ import { logger } from "./logger";
 export const plannerSchema = `
   CREATE TABLE IF NOT EXISTS planner_entries (
     id serial PRIMARY KEY,
-    username text NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    username text NOT NULL REFERENCES users(username) ON DELETE CASCADE ON UPDATE CASCADE,
     kind text NOT NULL CHECK (kind IN ('note', 'event', 'reminder')),
     title text NOT NULL,
     notes text NOT NULL DEFAULT '',

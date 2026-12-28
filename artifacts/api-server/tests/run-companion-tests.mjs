@@ -38,6 +38,7 @@ export { saveSiteCookie, clearSiteCookie, siteCookie } from "./src/companion/lib
           contents: `const client = {query: async () => ({rows: []}), release() {}};
 export const pool = {query: async (sql) => {
   if (sql.startsWith("INSERT INTO companion_profiles")) return {rows: []};
+  if (/^\\s*SELECT\\b[^;]*\\bFROM companion_(rooms|members|notifications)\\b/.test(sql)) return {rows: []};
   throw Error("Unexpected database access");
 }, connect: async () => client};`,
         }));
@@ -128,16 +129,24 @@ export const pool = {query: async (sql) => {
   app.post("/api/social/follow/:username", express.json(), (_req, res) => res.json({ ok: true }));
   app.delete("/api/social/follow/:username", (_req, res) => res.json({ ok: true }));
   app.post("/api/news/:id/comments", express.json(), (_req, res) => res.json({ ok: true }));
+  const live = new Set(["old-session"]);
+  const fixtureSession = (req) => /(?:^|; )connect\.sid=([^;]+)/.exec(req.headers.cookie || "")?.[1];
   app.get("/api/auth/me", (req, res) => {
-    res.json({ user: req.headers.cookie?.includes("sid=fixture-session")
-      ? { id: 1001, username: "fixture-user" } : null });
+    assert.doesNotMatch(req.headers.cookie || "", /unrelated|maxnet_companion/, "only the website's own cookies are passed on");
+    if (!req.headers.cookie?.includes("pd_device=")) res.cookie("pd_device", "new-device", { httpOnly: true });
+    res.json({ user: live.has(fixtureSession(req)) ? { id: 1001, username: "fixture-user" } : null });
   });
+  app.post("/api/auth/logout", express.json(), (req, res) => { live.delete(fixtureSession(req)); res.json({ ok: true }); });
+  const devices = [];
   app.post("/api/auth/login", express.json(), (req, res) => {
     assert.equal(req.secure, true, "preserve HTTPS secure-session handling over the internal hop");
     assert.equal(req.hostname, "moonbat.ddns.net");
     assert.equal(req.body.username, "fixture-user");
     fixtureIps.push(req.ip);
-    res.cookie("sid", "fixture-session", { httpOnly: true, secure: true });
+    assert.equal(fixtureSession(req), undefined, "a sign-in never reuses the browser's previous session");
+    devices.push(/pd_device=([^;]+)/.exec(req.headers.cookie)[1]);
+    live.add("fixture-session");
+    res.cookie("connect.sid", "fixture-session", { httpOnly: true, secure: true, sameSite: "lax" });
     res.json({ ok: true });
   });
   app.use("/cohost", createCompanionApp(directory, { siteOrigin: base }));
@@ -160,12 +169,51 @@ export const pool = {query: async (sql) => {
         body: JSON.stringify({ action: "login", username: "fixture-user", password: "fixture-password" }),
       });
       assert.equal(login.status, 200);
-      const setCookie = login.headers.get("set-cookie") || "";
-      assert.match(setCookie, /maxnet_companion=/);
-      assert.match(login.headers.get("set-cookie"), /Path=\/companion;/);
-      companionCookie = setCookie.split(";")[0] || "";
+      const lines = login.headers.getSetCookie();
+      const session = lines.find(line => line.startsWith("connect.sid="));
+      assert.match(session, /Path=\/;.*HttpOnly; Secure; SameSite=Lax/, "the browser gets the website's own session, unchanged");
+      assert.ok(lines.some(line => line.startsWith("pd_device=new-device; Path=/;")));
+      assert.ok(lines.some(line => line.startsWith("maxnet_companion=;")), "no second sign-in is kept");
+      companionCookie = session.split(";")[0];
     }
     assert.deepEqual(fixtureIps, ["198.51.100.11", "198.51.100.22"]);
+    const stateFor = async (cookie) => {
+      const response = await request("/cohost/api/desktop/state", { headers: { Cookie: cookie } });
+      return { user: (await response.json()).user?.username ?? null, cookies: response.headers.getSetCookie() };
+    };
+    const act = (body, cookie) => request("/cohost/api/desktop/action", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify(body),
+    });
+    // A website sign-in is a companion sign-in, with nothing extra to store.
+    assert.deepEqual(await stateFor("unrelated=1; connect.sid=fixture-session; pd_device=mine"), { user: "fixture-user", cookies: [] });
+    res = await act({ action: "login", username: "fixture-user", password: "x" }, "connect.sid=someone-else; pd_device=mine");
+    assert.equal(res.status, 200);
+    assert.equal(devices.at(-1), "mine", "device checks see the browser's real device");
+    // Sign-ins from before sessions were shared become the shared one.
+    const sealed = [];
+    saveSiteCookie({ secure: true, headers: {} }, { cookie: (name, value) => sealed.push(`${name}=${value}`) }, "pd_device=old-device; connect.sid=old-session");
+    let adopted = await stateFor(sealed[0]);
+    assert.equal(adopted.user, "fixture-user");
+    assert.ok(adopted.cookies.some(line => /^connect\.sid=old-session; Path=\/; .*HttpOnly; SameSite=Lax/.test(line)));
+    assert.ok(adopted.cookies.some(line => line.startsWith("pd_device=old-device;")));
+    assert.ok(adopted.cookies.some(line => line.startsWith("maxnet_companion=;")));
+    adopted = await stateFor(`${sealed[0]}; pd_device=mine`);
+    assert.ok(!adopted.cookies.some(line => line.startsWith("pd_device=")), "the browser's own device is never replaced");
+    // The website's session wins, so signing out there cannot be undone by an old sign-in.
+    assert.deepEqual(await stateFor(`${sealed[0]}; connect.sid=signed-out`), { user: null, cookies: [] });
+    // Signing out ends every session this browser holds.
+    res = await act({ action: "logout" }, `${sealed[0]}; connect.sid=fixture-session`);
+    assert.equal(res.status, 200);
+    assert.deepEqual([...live], []);
+    assert.deepEqual(res.headers.getSetCookie().map(line => line.replace(/; Expires.*/, "")),
+      ["connect.sid=; Path=/", "maxnet_companion=; Path=/companion"]);
+    live.add("fixture-session");
+    // Without the self-hosted bridge there is no website session to share.
+    res = await request("/companion/api/desktop/action", {
+      method: "POST", headers: { "Content-Type": "application/json", Cookie: "connect.sid=fixture-session" },
+      body: JSON.stringify({ action: "createRoom", name: "no bridge" }),
+    });
+    assert.equal(res.status, 401);
     const bridgeHeaders = { Cookie: companionCookie };
     res = await request(`/cohost/api/desktop/site?path=${encodeURIComponent("/moderation/capabilities")}`, { headers: bridgeHeaders });
     assert.equal(res.status, 200, "the scoped capability endpoint is exposed through the companion bridge");

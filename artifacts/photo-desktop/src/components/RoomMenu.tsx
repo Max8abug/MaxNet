@@ -24,7 +24,7 @@ const CORNERS = Object.fromEntries(
 // monitor is not connected to anything yet.
 const SCREENS: { id: ScreenId; label: string; color: string; start?: string }[] = [
   { id: "green", label: "Social monitor: open MaxNet Social", color: "#5dff94", start: "MaxNet Social" },
-  { id: "amber", label: "Amber monitor: not connected yet", color: "#ffad3b" },
+  { id: "amber", label: "Account monitor: sign in or manage your account", color: "#ffad3b", start: "MaxNet Accounts" },
   { id: "blue", label: "Blue monitor: not connected yet", color: "#8fb0ff" },
   { id: "desktop", label: "Main monitor: enter the MaxNet desktop", color: "#4ff0e4", start: "MaxNet OS" },
 ];
@@ -152,7 +152,7 @@ function Static() {
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onGone: () => void }) {
+export default function RoomMenu({ onEnter, onGone, onAccount }: { onEnter: () => void; onGone: () => void; onAccount: () => void }) {
   const roomRef = useRef<HTMLElement>(null);
   const soundRef = useRef<PcSound | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -225,6 +225,11 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
         setZoom(undefined);
         setPhase("room");
       }, 450);
+      return;
+    }
+    if (machine === "amber") {
+      soundRef.current?.stop(1.2);
+      onAccount();
       return;
     }
     if (machine === "green") {

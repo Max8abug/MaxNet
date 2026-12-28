@@ -3,7 +3,7 @@ import { usersTable } from "./social";
 
 export const personalYouTubePlaylistsTable = pgTable("personal_youtube_playlists", {
   id: serial("id").primaryKey(),
-  username: text("username").notNull().references(() => usersTable.username, { onDelete: "cascade" }),
+  username: text("username").notNull().references(() => usersTable.username, { onDelete: "cascade", onUpdate: "cascade" }),
   name: text("name").notNull(),
   revision: integer("revision").notNull().default(0),
   tracks: jsonb("tracks").$type<{ id: string; videoId: string; title: string }[]>().notNull().default([]),
