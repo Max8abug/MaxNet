@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import lamplight from "@/assets/den.webp";
 import tvlight from "@/assets/den-tv.webp";
+import tapesLamp from "@/assets/den-tapes.webp";
+import tapesTv from "@/assets/den-tapes-tv.webp";
 import places from "@/assets/den.json";
 import { canPlay, deleteVideo, listVideos, renameVideo, uploadVideo, videoFile, type Shelf, type Video } from "@/lib/videos";
 import { recorderNoise } from "./tape-sound";
+import { TubePicture } from "./TubePicture";
 import "./VideoRoom.css";
 
 // The pictures and the positions in den.json are both produced by
@@ -17,8 +20,37 @@ const part = ({ left, top, right, bottom }: Place) => ({ "--l": left, "--t": top
 const TV_PART = part({ left: places.tv.left - 0.008, top: places.tv.top - 0.05, right: Math.min(1, places.tv.right + 0.006), bottom: places.tv.bottom });
 const SHELF_PART = part({ left: Math.max(0, places.case.left - 0.012), top: 0.03, right: places.case.right + 0.012, bottom: 1 });
 
-const PER_SHELF = 11;
-const PER_PAGE = PER_SHELF * places.shelves.length;
+// Each spot in the pile has its own picture of a cassette, cut from one sheet.
+const SPOTS = places.tapes.map((spot) => {
+  const width = spot.right - spot.left, height = (spot.bottom - spot.top) * 0.625; // in picture widths, like everything below
+  const [x, y, ux, uy, vx, vy] = spot.text;
+  const across = Math.hypot(ux, uy), down = Math.hypot(vx, vy);
+  const cut = { backgroundSize: `${100 / width}% auto`, backgroundPosition: `${(spot.sheet[0] / (1 - width)) * 100}% ${(spot.sheet[1] / (1 - height / places.sheet)) * 100}%` };
+  return {
+    box: at(spot), above: spot.above, across, down,
+    lamp: { ...cut, backgroundImage: `url(${tapesLamp})` } as CSSProperties, tv: { ...cut, backgroundImage: `url(${tapesTv})` } as CSSProperties,
+    outline: spot.outline.map((point) => point.join(",")).join(" "),
+    clip: `polygon(${spot.outline.map(([px, py]) => `${px * 100}% ${py * 100}%`).join(",")})`,
+    // The writing lies on the label, turned the way the cassette is.
+    writing: {
+      left: `${((x - spot.left) / width) * 100}%`, top: `${((y - spot.top) / (spot.bottom - spot.top)) * 100}%`,
+      width: `calc(var(--s) * ${across})`, height: `calc(var(--s) * ${down})`,
+      transform: `matrix(${ux / across}, ${uy / across}, ${vx / down}, ${vy / down}, 0, 0)`,
+    } as CSSProperties,
+  };
+});
+const INKS = ["#1b1a2b", "#14306e", "#7a1712", "#1b1a2b", "#23402a"];
+/** The largest writing that fits a name on a label, as a part of the picture's width. */
+function writingSize(name: string, across: number, down: number) {
+  const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
+  let best = 0;
+  for (let lines = 1; lines <= 6; lines++) {
+    const size = Math.min((down * 0.94) / (lines * 1.04), (across * lines) / (name.length * (lines > 1 ? 0.8 : 0.68)), across / (Math.min(longest, 18) * 0.68));
+    best = Math.max(best, size);
+  }
+  return Math.min(best, down * 0.86);
+}
+const PER_PAGE = SPOTS.length;
 const MAX_NAME = 60;
 // Dust drifting through the light.
 const MOTES = Array.from({ length: 22 }, (_, i): CSSProperties => ({ left: `${(i * 37) % 97}%`, top: `${20 + ((i * 53) % 78)}%`, animationDelay: `${-((i * 7) % 23)}s`, scale: String(0.6 + ((i * 3) % 5) / 5) }));
@@ -123,8 +155,6 @@ function TapeDesk({ videos, upload, onUpload, onCancel, onChanged, onRemoved, on
     </dialog>
   );
 }
-
-const nameSize = (name: string) => (name.length <= 10 ? "large" : name.length <= 15 ? "line" : name.length <= 28 ? "medium" : "small");
 
 export default function VideoRoom({ onQuit }: { onEnter?: () => void; onQuit?: () => void }) {
   const roomRef = useRef<HTMLElement>(null);
@@ -262,6 +292,7 @@ export default function VideoRoom({ onQuit }: { onEnter?: () => void; onQuit?: (
   const pages = Math.max(1, Math.ceil(videos.length / PER_PAGE));
   const shown = Math.min(page, pages - 1);
   const onPage = videos.slice(shown * PER_PAGE, (shown + 1) * PER_PAGE);
+  const spotOut = onPage.findIndex((video) => video.id === tape?.id);
   const showControls = phase === "on" && (paused || awake);
 
   return (
@@ -287,6 +318,7 @@ export default function VideoRoom({ onQuit }: { onEnter?: () => void; onQuit?: (
             )}
             {phase === "blank" && <div className="vr-blue"><span>VIDEO 1</span><p>THIS TAPE WON'T PLAY</p><button type="button" onClick={() => eject()}>Eject</button></div>}
             {phase === "on" && waiting && !paused && <p className="vr-osd">TRACKING...</p>}
+            <TubePicture video={videoRef} on={phase === "on"} paused={paused} />
             <div className="vr-glass" aria-hidden="true" />
             {phase === "on" && (
               <div className="vr-controls">
@@ -301,6 +333,7 @@ export default function VideoRoom({ onQuit }: { onEnter?: () => void; onQuit?: (
             )}
           </div>
           <div className={`vr-clock ${tape ? "" : "vr-blink"}`} style={at(places.clock)} aria-hidden="true">{tape ? clock(time) : "12:00"}</div>
+          <button type="button" className="vr-eject" style={at(places.eject)} aria-label="Eject the tape" disabled={!tape} onClick={() => eject()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d={ICONS.eject} /></svg>EJECT</button>
         </div>
       </div>
 
@@ -308,21 +341,21 @@ export default function VideoRoom({ onQuit }: { onEnter?: () => void; onQuit?: (
         <div className="vr-stage">
           <img src={lamplight} alt="" draggable={false} />
           <img className="vr-lit" src={tvlight} alt="" draggable={false} />
-          {places.shelves.map((place, row) => {
-            const tapes = onPage.slice(row * PER_SHELF, (row + 1) * PER_SHELF);
-            return tapes.length > 0 && (
-              <ul key={row} className="vr-shelf" style={at(place)} aria-label={`Shelf ${row + 1}`}>
-                {tapes.map((video, i) => (
-                  <li key={video.id} className={i > 1 && i === tapes.length - 1 && tapes.length < PER_SHELF ? "vr-lean" : undefined}>
-                    <button type="button" className={`vr-tape vr-tape-${video.id % 5} ${tape?.id === video.id ? "vr-out" : ""}`} title={video.name} aria-label={`Play ${video.name}`} disabled={tape?.id === video.id}
-                      onClick={() => insert(video)} onPointerEnter={() => setPointed(video.name)} onPointerLeave={() => setPointed(null)} onFocus={() => setPointed(video.name)} onBlur={() => setPointed(null)}>
-                      <span className={`vr-label vr-${nameSize(video.name)}`}><b>{video.name}</b></span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            );
-          })}
+          <ul className="vr-shelf" aria-label="Tapes" style={{ "--drop": places.drop } as CSSProperties}>
+            {onPage.map((video, i) => {
+              const spot = SPOTS[i], out = tape?.id === video.id;
+              const dropped = spotOut >= 0 && SPOTS[spotOut].above.includes(i); // the tape under it is in the recorder
+              return (
+                <li key={video.id} className={out ? "vr-out" : dropped ? "vr-dropped" : undefined} style={spot.box}>
+                  <i style={spot.lamp} /><i className="vr-lit" style={spot.tv} />
+                  <span className="vr-writing" style={spot.writing} aria-hidden="true"><b style={{ fontSize: `calc(var(--s) * ${writingSize(video.name, spot.across, spot.down)})`, color: INKS[video.id % INKS.length] }}>{video.name}</b></span>
+                  <button type="button" className="vr-tape" style={{ clipPath: spot.clip }} title={video.name} aria-label={`Play ${video.name}`} disabled={out}
+                    onClick={() => insert(video)} onPointerEnter={() => setPointed(video.name)} onPointerLeave={() => setPointed(null)} onFocus={() => setPointed(video.name)} onBlur={() => setPointed(null)} />
+                  <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"><polygon points={spot.outline} vectorEffect="non-scaling-stroke" /></svg>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
 
@@ -331,7 +364,7 @@ export default function VideoRoom({ onQuit }: { onEnter?: () => void; onQuit?: (
       <div className="vr-bar">
         <p className="vr-now" role="status">{tape && phase !== "blank" ? (videos.find((video) => video.id === tape.id) ?? tape).name : ""}</p>
         {pages > 1 && <button type="button" onClick={() => setPage((shown + 1) % pages)}>More tapes ({shown + 1}/{pages})</button>}
-        {shelf?.canManage && <button type="button" onClick={() => setDesk(true)}>{upload ? `Uploading ${Math.floor(upload.part * 100)}%` : "Add a tape"}</button>}
+        {shelf?.canManage && <button type="button" onClick={() => setDesk(true)}>{upload ? `Uploading ${Math.floor(upload.part * 100)}%` : "Manage tapes"}</button>}
         <button type="button" onClick={leave}>Leave</button>
       </div>
       {desk && <TapeDesk videos={videos} upload={upload} onUpload={send} onCancel={() => uploading.current?.abort()} onChanged={() => void refresh()}
