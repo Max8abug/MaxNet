@@ -264,7 +264,7 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
           <div className="border-t border-gray-400 pt-2">
             <div className="font-bold mb-1">Username</div>
             <div className="text-[11px] text-gray-700 mb-1">
-              Changing your username also updates your personal page address. Your current password is required.
+              Your page, website, messages and posts all move to the new name, and nobody else can take your old one. Your current password is required.
             </div>
             <div className="flex flex-col gap-1">
               <input

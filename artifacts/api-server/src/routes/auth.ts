@@ -5,6 +5,7 @@ import { hashPassword, verifyPassword, isValidPasswordLength, PASSWORD_LENGTH_ER
 import { getClientIp, isIpBanned, recordUserIp } from "../lib/ip-tracking";
 import { flagDevicesForUsername, getDeviceReview, getDeviceStatus, recordDeviceAssociation, getDeviceIdForRequest } from "../lib/device-tracking";
 import { beginPasswordAttempt, TOO_MANY_ATTEMPTS } from "../lib/login-limit";
+import { claimNewUsername, renameUser, UsernameUnavailableError } from "../lib/rename-user";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
 
 const router: IRouter = Router();
@@ -90,17 +91,12 @@ router.post("/auth/signup", async (req, res, next) => {
       });
       return;
     }
-    const existing = await findUserByUsername(u);
-    if (existing) {
-      res.status(409).json({ error: "Username taken" });
-      return;
-    }
     const passwordHash = await hashPassword(password);
     const isAdmin = isAdminUsername(u);
-    const [created] = await db
-      .insert(usersTable)
-      .values({ username: u, passwordHash, isAdmin })
-      .returning();
+    const [created] = await db.transaction(async (tx) => {
+      await claimNewUsername(tx, u);
+      return tx.insert(usersTable).values({ username: u, passwordHash, isAdmin }).returning();
+    });
     req.session.userId = created.id;
     req.session.username = created.username;
     req.session.isAdmin = created.isAdmin;
@@ -108,6 +104,7 @@ router.post("/auth/signup", async (req, res, next) => {
     await recordDeviceAssociation(req, created.id, created.username);
     res.json({ user: { id: created.id, username: created.username, isAdmin: created.isAdmin } });
   } catch (err) {
+    if (err instanceof UsernameUnavailableError) { res.status(409).json({ error: err.message }); return; }
     // Forward to the central error handler so the underlying cause (DB
     // outage, missing column, session-store failure, etc.) is logged with a
     // full stack trace instead of disappearing into a generic HTTP 500.
@@ -399,22 +396,9 @@ router.patch("/auth/username", async (req, res, next) => {
       res.status(400).json({ error: "Choose a different username" });
       return;
     }
-    const existing = await findUserByUsername(nextUsername);
-    if (existing) {
-      res.status(409).json({ error: "Username taken" });
-      return;
-    }
-    const [page] = await db.select({ username: userPagesTable.username })
-      .from(userPagesTable).where(eq(userPagesTable.username, nextUsername)).limit(1);
-    if (page) {
-      res.status(409).json({ error: "That username already has a personal page." });
-      return;
-    }
 
     await db.transaction(async (tx) => {
-      await tx.update(usersTable).set({ username: nextUsername }).where(eq(usersTable.id, user.id));
-      await tx.update(userPagesTable).set({ username: nextUsername })
-        .where(eq(userPagesTable.username, user.username));
+      await renameUser(tx, user, nextUsername);
       await tx.insert(chatAuditTable).values({
         area: "user",
         action: "username",
@@ -426,6 +410,7 @@ router.patch("/auth/username", async (req, res, next) => {
     req.session.username = nextUsername;
     res.json({ ok: true, username: nextUsername });
   } catch (err) {
+    if (err instanceof UsernameUnavailableError) { res.status(409).json({ error: err.message }); return; }
     next(err);
   }
 });
@@ -532,21 +517,6 @@ router.patch("/users/:username/credentials", requireAdmin, async (req, res) => {
       res.status(400).json({ error: "That username is reserved." });
       return;
     }
-    const collision = await findUserByUsername(nextUsername);
-    if (collision && collision.id !== target.id) {
-      res.status(409).json({ error: "Username taken" });
-      return;
-    }
-    if (nextUsername !== target.username) {
-      const [page] = await db.select({ username: userPagesTable.username })
-        .from(userPagesTable)
-        .where(eq(userPagesTable.username, nextUsername))
-        .limit(1);
-      if (page) {
-        res.status(409).json({ error: "That username already has a personal page." });
-        return;
-      }
-    }
   }
 
   let nextPasswordHash: string | undefined;
@@ -565,30 +535,28 @@ router.patch("/users/:username/credentials", requireAdmin, async (req, res) => {
   const actor = req.session.username || "admin";
   const usernameChanged = nextUsername !== target.username;
   const passwordChanged = nextPasswordHash !== undefined;
-  const update: { username?: string; passwordHash?: string } = {};
-  if (usernameChanged) update.username = nextUsername;
-  if (nextPasswordHash) update.passwordHash = nextPasswordHash;
 
-  await db.transaction(async (tx) => {
-    if (Object.keys(update).length > 0) {
-      await tx.update(usersTable).set(update).where(eq(usersTable.id, target.id));
-    }
-    if (usernameChanged) {
-      await tx.update(userPagesTable)
-        .set({ username: nextUsername })
-        .where(eq(userPagesTable.username, target.username));
-    }
-    await tx.insert(chatAuditTable).values({
-      area: "user",
-      action: "credentials",
-      actor,
-      target: target.username,
-      body: [
-        usernameChanged ? `username changed to ${nextUsername}` : "",
-        passwordChanged ? "password changed" : "",
-      ].filter(Boolean).join("; "),
+  try {
+    await db.transaction(async (tx) => {
+      if (usernameChanged) await renameUser(tx, target, nextUsername);
+      if (nextPasswordHash) {
+        await tx.update(usersTable).set({ passwordHash: nextPasswordHash }).where(eq(usersTable.id, target.id));
+      }
+      await tx.insert(chatAuditTable).values({
+        area: "user",
+        action: "credentials",
+        actor,
+        target: target.username,
+        body: [
+          usernameChanged ? `username changed to ${nextUsername}` : "",
+          passwordChanged ? "password changed" : "",
+        ].filter(Boolean).join("; "),
+      });
     });
-  });
+  } catch (err) {
+    if (err instanceof UsernameUnavailableError) { res.status(409).json({ error: err.message }); return; }
+    throw err;
+  }
 
   if (req.session.userId === target.id) {
     req.session.username = nextUsername;
