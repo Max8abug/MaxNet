@@ -1,0 +1,109 @@
+@font-face { font-family: "Permanent Marker"; src: url("@/assets/permanent-marker.woff2") format("woff2"); font-display: swap; }
+.vr-room { --lit: .45; position: fixed; inset: 0; z-index: 100000; overflow: hidden; background: #070403; color: #f1dfc4; color-scheme: dark; font: 700 14px/1.35 "Courier New", "Liberation Mono", monospace; animation: vr-in .9s ease-out; user-select: none;
+  /* Cover the window with the 16:10 picture, but never crop into the shelves: very wide windows get dark sides. */
+  --s: min(max(100vw, 160vh), 180vh); --s: min(max(100vw, 160dvh), 180dvh); }
+@keyframes vr-in { from { opacity: 0; } }
+/* Two layers of the same picture, the television and the shelves. Side by side they simply overlap. */
+.vr-pane { position: absolute; inset: 0; pointer-events: none; }
+.vr-stage { position: absolute; width: var(--s); aspect-ratio: 1.6; left: 50%; top: 50%; translate: -50% -50%; font-size: calc(var(--s) * .0118); }
+.vr-stage > * { position: absolute; }
+.vr-stage > img { inset: 0; width: 100%; height: 100%; }
+.vr-lit { opacity: var(--lit); transition: opacity .25s linear; }
+.vr-shelves img { display: none; }
+.vr-vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse, transparent 62%, rgb(0 0 0 / .5)), linear-gradient(90deg, #070403 calc(50% - var(--s) / 2), transparent calc(50% - var(--s) / 2 + 60px), transparent calc(50% + var(--s) / 2 - 60px), #070403 calc(50% + var(--s) / 2)); }
+.vr-dust { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 60% 45%, rgb(150 160 140 / .075), rgb(120 130 115 / .03)); }
+.vr-dust i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #d8d2bd; filter: blur(1px); opacity: 0; animation: vr-drift 23s linear infinite; }
+@keyframes vr-drift { 20%, 75% { opacity: calc(.18 + .3 * var(--lit)); } to { transform: translate(70px, -80px); opacity: 0; } }
+.vr-room button { font: inherit; color: inherit; cursor: pointer; border-radius: 0; -webkit-tap-highlight-color: transparent; }
+.vr-room :is(button, input):focus-visible { outline: 3px solid #ffc46b; outline-offset: 2px; }
+
+/* Television */
+.vr-screen { container-type: size; pointer-events: auto; overflow: hidden; background: #000; border-radius: 11.5% / 15.5%; outline: 0; font-size: 1.25em; }
+.vr-screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vr-screen video[hidden] { display: none; }
+.vr-snow { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.vr-glass { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 3.5em rgb(0 0 0 / .6); background: linear-gradient(118deg, rgb(255 255 255 / .07) 12%, transparent 34%), repeating-linear-gradient(rgb(0 0 0 / .13) 0 1px, transparent 1px 3px); }
+.vr-blue { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; padding: 12% 9%; background: radial-gradient(#1f45bb, #0b1f74); color: #e6edff; text-shadow: 0 0 .5em rgb(200 215 255 / .7); }
+.vr-blue span { position: absolute; left: 9%; top: 10%; }
+.vr-blue p { margin: 0; font-size: 2em; line-height: 1.2; text-align: center; text-transform: uppercase; overflow-wrap: anywhere; }
+.vr-room .vr-blue button { padding: .4em 1.2em; min-height: 36px; background: none; border: 2px solid; }
+.vr-osd { position: absolute; left: 9%; top: 10%; margin: 0; text-shadow: 0 0 4px #000, 1px 1px #000; }
+.vr-controls { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 6px; padding: 26px max(5.5%, 12px) max(4.5%, 8px); font-size: 13px; background: linear-gradient(transparent, rgb(0 0 0 / .85) 45%); transition: opacity .25s; }
+.vr-controls span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vr-controls input { flex: 1; min-width: 30px; height: 34px; margin: 0; accent-color: #ffc46b; cursor: pointer; }
+.vr-room .vr-controls button { flex: none; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; background: none; border: 0; }
+.vr-room .vr-controls button:hover { color: #ffc46b; }
+.vr-controls svg { width: 17px; height: 17px; fill: currentColor; }
+/* On phones there is no room for the time; the recorder shows it. */
+@container (max-width: 420px) { .vr-controls span { display: none; } }
+.vr-asleep { cursor: none; }
+.vr-asleep .vr-controls:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+.vr-screen:fullscreen { border-radius: 0; font-size: 22px; }
+.vr-screen:fullscreen .vr-glass { display: none; }
+.vr-clock { display: grid; place-items: center; color: #58ffb0; font-size: 1.5em; line-height: 1; letter-spacing: .06em; text-shadow: 0 0 .5em rgb(60 255 160 / .8); }
+.vr-blink { animation: vr-blink 1.4s steps(1) infinite; }
+@keyframes vr-blink { 60% { opacity: .12; } }
+
+/* Tapes, standing on the shelves with their spines out */
+.vr-shelf { display: flex; align-items: flex-end; margin: 0; padding: 0; list-style: none; }
+.vr-shelf li { flex: none; width: calc(100% / 11); height: 90%; padding-right: 1px; }
+.vr-lean { translate: 45% 0; rotate: -4.5deg; transform-origin: 0 100%; }
+.vr-room .vr-tape { pointer-events: auto; position: relative; display: block; width: 100%; height: 100%; padding: 9% 9% 9%; border: 0; border-radius: 2px;
+  background: linear-gradient(90deg, #3a3634, #1b1918 14%, #141211 80%, #060505); box-shadow: .5em 0 .8em rgb(0 0 0 / .65), inset 0 1px rgb(255 230 200 / .22), inset 0 -2px #000; transition: translate .16s ease-out, filter .16s; filter: brightness(calc(.5 + .3 * var(--lit))) saturate(.8); }
+.vr-shelf li:last-child .vr-tape { box-shadow: .3em 0 #0b0908, .9em 0 .9em rgb(0 0 0 / .7), inset 0 1px rgb(255 230 200 / .22), inset 0 -2px #000; }
+.vr-room .vr-tape:is(:hover, :focus-visible) { translate: 0 -4%; filter: brightness(1); z-index: 1; }
+.vr-room .vr-out { visibility: hidden; transition: visibility 0s .25s, translate .25s, opacity .25s; translate: 0 -14%; opacity: 0; }
+.vr-tape::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgb(175 168 145 / .42), rgb(150 142 120 / .12) 9%, transparent 30%, rgb(150 142 120 / .14)); }
+.vr-label { --ink: #1b1a2b; --stripe: #b5301f; display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 100%; overflow: hidden; writing-mode: vertical-rl; padding: 2.1em 0 .5em; color: var(--ink); border-radius: 1px;
+  background: linear-gradient(var(--stripe) 0 .55em, transparent .55em .85em, var(--stripe) .85em 1.1em, transparent 1.1em), linear-gradient(90deg, rgb(70 35 0 / .3), transparent 25% 75%, rgb(40 20 0 / .34)), #dccba6; }
+.vr-label b { max-height: 100%; max-width: 100%; overflow: hidden; font: 400 1em/1.03 "Permanent Marker", "Segoe Print", "Bradley Hand", cursive; overflow-wrap: anywhere; text-align: left; }
+.vr-large b { font-size: 1.5em; } .vr-line b { font-size: 1.15em; } .vr-medium b { font-size: .95em; } .vr-small b { font-size: .66em; }
+.vr-tape-1 .vr-label { --stripe: #1f5c97; } .vr-tape-2 .vr-label { --stripe: #d08a18; --ink: #7a1712; } .vr-tape-3 .vr-label { --stripe: #2f7a45; } .vr-tape-4 .vr-label { --stripe: #5d3a86; --ink: #14306e; }
+
+/* Top bar */
+.vr-bar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; pointer-events: none; }
+.vr-now { margin: 0 auto 0 0; padding: 0 .3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 19px/1.4 "Permanent Marker", cursive; text-shadow: 0 1px 4px #000; }
+.vr-room .vr-bar button { pointer-events: auto; flex: none; min-height: 34px; padding: 0 .8em; background: rgb(18 9 4 / .88); border: 1px solid #7d5a34; }
+.vr-room .vr-bar button:hover { background: #4a2c12; }
+
+/* Tape desk (administrators) */
+.vr-desk { margin: auto; width: min(560px, 100vw - 24px); max-height: calc(100dvh - 24px); padding: 0 18px 18px; overflow-y: auto; overscroll-behavior: contain; color: #f1dfc4; background: #1c100a; border: 2px solid #7d5a34; font: inherit; }
+.vr-desk::backdrop { background: rgb(0 0 0 / .65); }
+.vr-desk header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 0; background: #1c100a; }
+.vr-desk h2 { margin: 0; font: 400 24px/1.2 "Permanent Marker", cursive; }
+.vr-desk h3 { margin: 18px 0 8px; font-size: 15px; }
+.vr-desk > form { display: grid; gap: 6px; }
+.vr-desk ul { margin: 0; padding: 0; list-style: none; }
+.vr-desk li form { display: flex; gap: 6px; margin-top: 6px; }
+.vr-desk input { min-width: 0; min-height: 38px; padding: 0 8px; font: inherit; color: #fff3df; background: #0f0805; border: 1px solid #7d5a34; border-radius: 0; user-select: text; }
+.vr-desk input[type="file"] { width: 100%; padding: 6px 8px; }
+.vr-desk li input { flex: 1; }
+.vr-desk button { min-height: 38px; padding: 0 12px; background: #3b2210; border: 1px solid #7d5a34; }
+.vr-desk button:hover:not(:disabled) { background: #5a3518; }
+.vr-desk button:disabled { opacity: .5; cursor: default; }
+.vr-desk > form > button { margin-top: 6px; background: #ffc46b; color: #1c100a; }
+.vr-desk > form > button:hover:not(:disabled) { background: #ffd899; }
+.vr-desk .vr-bin { color: #ffab95; }
+.vr-desk p { margin: 2px 0 0; min-height: 1.35em; }
+.vr-progress { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.vr-progress progress { flex: 1; min-width: 0; height: 16px; accent-color: #ffc46b; }
+
+/* Tall windows: the television stays on top and the shelves scroll underneath. */
+@media (max-aspect-ratio: 1) {
+  .vr-room { overflow: hidden auto; overscroll-behavior: contain; padding-top: calc(max(8px, env(safe-area-inset-top)) + 52px); }
+  .vr-pane { --s: calc(100vw / var(--w)); position: relative; inset: auto; height: calc(var(--s) * .625 * var(--h)); overflow: hidden; }
+  .vr-stage { left: calc(var(--s) * var(--l) * -1); top: calc(var(--s) * -.625 * var(--t)); translate: none; }
+  .vr-tv { position: sticky; top: 0; z-index: 1; box-shadow: 0 6px 18px #000; }
+  .vr-tv .vr-stage { font-size: calc(var(--s) * .017); }
+  .vr-shelves img { display: block; }
+  .vr-vignette { display: none; }
+  .vr-dust { z-index: 1; }
+  .vr-bar { z-index: 2; top: 0; left: 0; right: 0; padding: max(8px, env(safe-area-inset-top)) 12px 0; height: calc(max(8px, env(safe-area-inset-top)) + 52px); align-items: flex-start; background: #0d0704; }
+  .vr-tv { top: 0; }
+}
+@media (pointer: coarse) {
+  .vr-room .vr-bar button, .vr-desk button, .vr-desk input { min-height: 44px; font-size: 16px; }
+  .vr-room .vr-controls button { width: 40px; height: 44px; }
+  .vr-controls { gap: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .vr-dust i { display: none; } .vr-room, .vr-blink { animation: none; } .vr-lit, .vr-room .vr-tape { transition: none; } }

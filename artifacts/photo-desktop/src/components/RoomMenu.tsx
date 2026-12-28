@@ -20,12 +20,11 @@ const CORNERS = Object.fromEntries(
   Object.entries(places).map(([id, points]) => [id, points.map(([x, y]) => [x * W, y * H])]),
 ) as Record<ScreenId, Point[]>;
 
-// `start` is what the start-up screen says it is loading; without it the
-// monitor is not connected to anything yet.
-const SCREENS: { id: ScreenId; label: string; color: string; start?: string }[] = [
+// `start` is what the start-up screen says it is loading.
+const SCREENS: { id: ScreenId; label: string; color: string; start: string }[] = [
   { id: "green", label: "Social monitor: open MaxNet Social", color: "#5dff94", start: "MaxNet Social" },
   { id: "amber", label: "Account monitor: sign in or manage your account", color: "#ffad3b", start: "MaxNet Accounts" },
-  { id: "blue", label: "Blue monitor: not connected yet", color: "#8fb0ff" },
+  { id: "blue", label: "Videos monitor: open the tape shelf", color: "#8fb0ff", start: "MaxNet Videos" },
   { id: "desktop", label: "Main monitor: enter the MaxNet desktop", color: "#4ff0e4", start: "MaxNet OS" },
 ];
 
@@ -156,12 +155,12 @@ function Static() {
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function RoomMenu({ onEnter, onGone, onAccount, onHidden }: { onEnter: () => void; onGone: () => void; onAccount: () => void; onHidden: () => void }) {
+export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideos }: { onEnter: () => void; onGone: () => void; onAccount: () => void; onHidden: () => void; onVideos: () => void }) {
   const roomRef = useRef<HTMLElement>(null);
   const soundRef = useRef<PcSound | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
-  const [phase, setPhase] = useState<"room" | "zoom" | "back" | "fade" | "crawl">("room");
+  const [phase, setPhase] = useState<"room" | "zoom" | "fade" | "crawl">("room");
   const [zoom, setZoom] = useState<CSSProperties>();
   const [machine, setMachine] = useState<ScreenId | null>(null);
   const [booting, setBooting] = useState(false);
@@ -257,18 +256,8 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden }: { onE
       later(() => window.location.assign(SOCIAL_URL), 420);
       return;
     }
-    // Nothing to boot: switch off and step back into the room.
-    soundRef.current?.stop(1.4);
-    const quick = reducedMotion();
-    setBooting(false);
-    setPhase("back");
-    setZoom((current) => current && { ...current, transform: "none" });
-    later(() => {
-      setZoom(undefined);
-      setPhase("room");
-      roomRef.current?.querySelector<SVGGElement>(`.rm-choice-${machine}`)?.focus({ preventScroll: true });
-      setMachine(null);
-    }, quick ? 0 : 800);
+    soundRef.current?.stop(1.2);
+    onVideos();
   };
 
   return (
@@ -300,7 +289,7 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden }: { onE
       </div>
       <div className="rm-vignette" />
       <div className="rm-dust" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
-      {booting && <RoomBios start={SCREENS.find((screen) => screen.id === machine)?.start ?? null} sound={soundRef.current} onDone={booted} />}
+      {booting && <RoomBios start={SCREENS.find((screen) => screen.id === machine)!.start} sound={soundRef.current} onDone={booted} />}
     </main>
   );
 }

@@ -1,4 +1,5 @@
 // Starts a private PostgreSQL cluster. Never connects to DATABASE_URL.
+// Runs rename.integration.ts, or <name>.integration.ts when given a name.
 import { build } from "esbuild";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +26,7 @@ try {
   started = true;
   const outfile = path.join(bundleDir, "test.mjs");
   await build({
-    entryPoints: [fileURLToPath(new URL("./rename.integration.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(`./${process.argv[2] ?? "rename"}.integration.ts`, import.meta.url))],
     outfile, bundle: true, platform: "node", format: "esm",
     external: ["@replit/object-storage", "pg-native", "pino", "pino-http", "bcryptjs", "connect-pg-simple", "express-session", "web-push"],
     banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },

@@ -296,6 +296,18 @@ def monitor(name, x, base, w, h, tone, style=0, yaw=0, y=0, depth=.40, lit=None,
     cable([(.05, depth - .01, zc), (.07, depth + .05, zc - .1), (.02 + rng.uniform(-.2, .2), depth + .07, -.02), (rng.uniform(-.3, .3), depth + .09, -.32), (rng.uniform(-.3, .3), depth + .1, -.6)], .0042, RUBBER["black"]).parent = root
     return root
 
+def web(corner, a, b, spokes=8, rings=9):
+    c, a, b = Vector(corner), Vector(a), Vector(b); ends = []
+    for i in range(spokes):
+        t = i / (spokes - 1); e = c + (a * (1 - t) + b * t) * (1.0 + .22 * math.sin(t * math.pi)) * rng.uniform(.86, 1.05); ends.append(e)
+        cable([c, (c + e) / 2 + Vector((0, .006, -.004)), e], .00042, silk)
+    for k in range(2, rings + 1):
+        f = k / rings * .93
+        for p, q in zip(ends, ends[1:]):
+            if rng.random() < .14: continue
+            p1, q1 = c + (p - c) * f, c + (q - c) * f
+            cable([p1, c + ((p1 + q1) / 2 - c) * .93 + Vector((0, 0, -.003)), q1], .00034, silk)
+
 ROWS = [0.0, .575, 1.15]
 layout = [
     # x, row, w, h, tone, style, yaw
@@ -394,17 +406,6 @@ sheet(.42, -.066, ROWS[1] - .004, 0, .05, .15, .2, True); sheet(-1.02, .0, ROWS[
 
 # cobwebs strung across shelf corners and between cases
 silk = Nodes("silk").set(Base_Color=(.55, .55, .5, 1), Roughness=.7, Alpha=.5).mat
-def web(corner, a, b, spokes=8, rings=9):
-    c, a, b = Vector(corner), Vector(a), Vector(b); ends = []
-    for i in range(spokes):
-        t = i / (spokes - 1); e = c + (a * (1 - t) + b * t) * (1.0 + .22 * math.sin(t * math.pi)) * rng.uniform(.86, 1.05); ends.append(e)
-        cable([c, (c + e) / 2 + Vector((0, .006, -.004)), e], .00042, silk)
-    for k in range(2, rings + 1):
-        f = k / rings * .93
-        for p, q in zip(ends, ends[1:]):
-            if rng.random() < .14: continue
-            p1, q1 = c + (p - c) * f, c + (q - c) * f
-            cable([p1, c + ((p1 + q1) / 2 - c) * .93 + Vector((0, 0, -.003)), q1], .00034, silk)
 for x, z, sx in ((-.465, ROWS[1] + .528, 1), (.465, ROWS[1] + .528, -1), (-1.44, ROWS[1] + .528, 1), (-.515, ROWS[2] + .528, -1), (.515, ROWS[0] + .528, 1), (-.465, ROWS[0] + .528, 1), (1.44, ROWS[2] + .528, -1)):
     s_ = rng.uniform(.13, .21); web((x, -.05, z), (sx * s_, .02, -.004), (0, .01, -s_ * rng.uniform(.8, 1.2)))
 for x1, z1, x2, z2 in ((-.98, 1.52, -.90, 1.60), (-.05, 1.50, .06, 1.54), (.93, .92, 1.05, .90), (-.27, .97, -.40, .77), (.27, .95, .42, 1.09)):

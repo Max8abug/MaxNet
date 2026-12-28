@@ -105,6 +105,13 @@ need a matching file backup. Older version 1 exports are database-only and
 cannot recover uploads. A raw PostgreSQL dump also needs a matching copy of the
 upload directory.
 
+Videos added to the tape shelf (`/videos`) are kept in the `videos` folder of the
+upload directory. Each can be up to 8 GB, and an upload is refused if it would
+leave less than 1 GB free. They are sent in 4 MB pieces, so they need no special
+Apache setting; for nginx, `client_max_body_size` must be at least `5m`. **Site
+Backup saves the tape names but not the video files**, so copy the upload
+directory too.
+
 Replit previews use their App Storage bucket instead. Creating a bucket in
 Replit does not provision storage on your own server or transfer files there.
 Development and self-hosted production uploads remain separate.
@@ -172,7 +179,8 @@ hosted_sites, hosted_site_files, pixel_board_pixels, chat_mutes, dm_groups,
 dm_group_members, dm_reports, music_playlists, network_news, social_posts,
 social_follows, social_post_likes, social_post_comments, social_comment_likes,
 social_comment_reposts, social_post_reposts, social_notifications,
-planner_entries, personal_youtube_playlists
+planner_entries, personal_youtube_playlists, retired_usernames, hidden_posts,
+videos
 ```
 
 Where the companion is hosted, also: `companion_profiles`, `companion_rooms`,
@@ -196,7 +204,7 @@ backup method for such installations.
 
 Not included: login sessions, unreferenced/orphaned objects, the storage cleanup
 queue, server configuration/secrets, external URL contents, attachment files for
-chat, DMs, social posts and the companion (back up the upload directory), push
+chat, DMs, social posts and the companion, tape shelf videos (back up the upload directory), push
 subscriptions and Expo push tokens, pixel cooldowns, sync codes, or live voice
 state. This is a site-content backup, not a complete server/PostgreSQL dump.
 `site_settings` may itself contain private service settings. Keep backups

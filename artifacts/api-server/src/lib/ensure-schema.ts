@@ -446,6 +446,15 @@ export async function ensureSchema(): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS hidden_posts_kind_idx ON hidden_posts (kind, id);
 
+    CREATE TABLE IF NOT EXISTS videos (
+      id serial PRIMARY KEY,
+      name text NOT NULL,
+      object_key text NOT NULL UNIQUE,
+      content_type text NOT NULL,
+      size_bytes bigint NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+
     CREATE TABLE IF NOT EXISTS photos (
       id serial PRIMARY KEY,
       caption text NOT NULL DEFAULT '',
