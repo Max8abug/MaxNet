@@ -20,6 +20,7 @@ import {
   Newspaper,
   CalendarDays,
   Pencil,
+  Power,
   Paintbrush,
   Send,
   StickyNote,
@@ -28,6 +29,7 @@ import {
   Vote,
   Youtube,
 } from 'lucide-react';
+import { useLocation } from 'wouter';
 import { Window } from './Window';
 import { useDesktopStore, type WindowData } from '../store';
 import { isArchivableFeatureId, isFeatureHiddenFromLaunchers } from '@workspace/feature-registry';
@@ -118,6 +120,7 @@ export function MobileShell({ page }: { page: string }) {
   const [openWindowId, setOpenWindowId] = useState<string | null>(null);
   const [plannerDue, setPlannerDue] = useState(0);
   const user = useAuth((state) => state.user);
+  const [, setLocation] = useLocation();
   const siteSettings = useAuth((state) => state.siteSettings);
   const refreshSiteSettings = useAuth((state) => state.refreshSiteSettings);
   const refreshFeatureArchives = useAuth((state) => state.refreshFeatureArchives);
@@ -368,7 +371,7 @@ export function MobileShell({ page }: { page: string }) {
         )}
       </main>
 
-      <footer className="mobile-all-apps-footer shrink-0 px-3 pb-2 pt-1">
+      <footer className="mobile-all-apps-footer flex shrink-0 items-center justify-between px-3 pb-2 pt-1">
         <button
           type="button"
           className="mobile-all-apps-button flex items-center gap-2 text-white"
@@ -376,6 +379,16 @@ export function MobileShell({ page }: { page: string }) {
         >
           <span>All apps</span>
           <ArrowRight className="h-5 w-5" strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          className="flex h-12 items-center gap-2 border-2 border-white bg-black/45 px-6 text-xl font-bold text-white active:bg-white/30"
+          onClick={() => setLocation('/room')}
+          aria-label="Quit to the monitor room"
+          data-testid="button-mobile-quit"
+        >
+          <Power className="h-6 w-6" strokeWidth={2.5} aria-hidden="true" />
+          Quit
         </button>
       </footer>
     </div>

@@ -15,7 +15,7 @@ import {
   showBrowserNotification,
   notificationPermission,
 } from '../lib/notifications';
-import { ChevronRight, MonitorUp } from 'lucide-react';
+import { ChevronRight, MonitorUp, Power } from 'lucide-react';
 import { formatLocalTime } from '../lib/dates';
 import { useServerNow } from '../lib/server-clock';
 import { fetchDueReminders } from '../lib/planner-api';
@@ -588,6 +588,17 @@ export function Taskbar({ page }: { page: string }) {
               <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation('/'); setStartOpen(false); }}>Go to Home</button>
               <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation('/street'); setStartOpen(false); }}>Go to Street</button>
               <button className="text-left px-3 py-1 hover:bg-[#000080] hover:text-white text-sm" onClick={() => { setLocation('/about'); setStartOpen(false); }}>Go to About</button>
+              <div className="h-[2px] w-full border-t border-t-[#808080] border-b border-b-white my-1" />
+              <button
+                type="button"
+                className="win98-button w-full h-12 shrink-0 flex items-center justify-center gap-3 text-xl font-bold"
+                onClick={() => { setStartOpen(false); setLocation('/room'); }}
+                title="Leave the desktop and return to the monitor room"
+                data-testid="button-start-quit"
+              >
+                <Power className="h-6 w-6 text-red-700 dark:text-red-400" strokeWidth={3} aria-hidden="true" />
+                Quit
+              </button>
             </div>
           </div>
         )}
