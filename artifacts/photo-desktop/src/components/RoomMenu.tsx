@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import photo from "@/assets/monitor-room.webp";
 import depth from "@/assets/monitor-room-depth.webp";
 import glass from "@/assets/monitor-room-glass.webp";
 import mist from "@/assets/monitor-room-mist.webp";
 import places from "@/assets/monitor-room.json";
+import RoomBios from "./RoomBios";
+import { startPc, type PcSound } from "./room-sound";
 import "./RoomMenu.css";
 
 // The picture and the screen corners in monitor-room.json are both produced by
@@ -44,8 +46,8 @@ const centre = (points: Point[]): Point => [
   points.reduce((sum, p) => sum + p[1], 0) / 4,
 ];
 
-function Choice({ id, label, color, onChoose, children }: {
-  id: ScreenId; label: string; color: string; onChoose: () => void; children?: ReactNode;
+function Choice({ id, label, color, onChoose }: {
+  id: ScreenId; label: string; color: string; onChoose: () => void;
 }) {
   const [x, y] = centre(CORNERS[id]);
   const onKeyDown = (event: KeyboardEvent) => {
@@ -57,18 +59,15 @@ function Choice({ id, label, color, onChoose, children }: {
     <g role="button" tabIndex={0} aria-label={label} className={`rm-choice rm-choice-${id}`} onClick={onChoose} onKeyDown={onKeyDown}>
       <ellipse className="rm-glow" cx={x} cy={y} rx="230" ry="190" fill={`url(#rm-glow-${id})`} />
       <path className="rm-hit" d={tube(CORNERS[id], 22)} />
-      {children}
+      <path className="rm-tube" d={tube(CORNERS[id])} />
       <path className="rm-focus" d={tube(CORNERS[id], 7)} stroke={color} />
     </g>
   );
 }
 
 /** Moving TV static on the lit glass. The mask keeps it behind cables that hang in front. */
-function Static({ lost }: { lost: ScreenId | null }) {
+function Static() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const lostRef = useRef(lost);
-  const redraw = useRef<(() => void) | null>(null);
-  useEffect(() => { lostRef.current = lost; redraw.current?.(); }, [lost]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -97,15 +96,13 @@ function Static({ lost }: { lost: ScreenId | null }) {
     const draw = (time: number) => {
       ctx.clearRect(0, 0, W, H);
       for (const { id, index, x, y, w, h } of screens) {
-        const gone = lostRef.current === id;
         // Reception drifts, with a short burst of heavy snow every few seconds.
         const burst = (time / 1000 + index * 1.9) % 6.5 < 0.35;
-        const level = gone ? 1 : burst ? 0.62 : (id === "desktop" ? 0.3 : 0.36) + 0.07 * Math.sin(time / 700 + index * 2);
+        const level = burst ? 0.62 : (id === "desktop" ? 0.3 : 0.36) + 0.07 * Math.sin(time / 700 + index * 2);
         ctx.save();
         ctx.beginPath();
         ctx.rect(x, y, w, h);
         ctx.clip();
-        if (gone) { ctx.fillStyle = "#0b0d0f"; ctx.fillRect(x, y, w, h); }
         ctx.globalAlpha = level;
         pattern.setTransform(new DOMMatrix([2.1, 0, 0, 1.5, Math.random() * 512, Math.random() * 512]));
         ctx.fillStyle = pattern;
@@ -139,9 +136,9 @@ function Static({ lost }: { lost: ScreenId | null }) {
       if (still) return; // one frozen frame
       frame = requestAnimationFrame(tick);
     };
-    mask.onload = () => { if (still) redraw.current = () => draw(1000); frame = requestAnimationFrame(tick); };
+    mask.onload = () => { frame = requestAnimationFrame(tick); };
     mask.src = glass;
-    return () => { mask.onload = null; redraw.current = null; cancelAnimationFrame(frame); };
+    return () => { mask.onload = null; cancelAnimationFrame(frame); };
   }, []);
 
   return <canvas ref={canvasRef} className="rm-static" width={W} height={H} aria-hidden="true" />;
@@ -151,14 +148,18 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 
 export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onGone: () => void }) {
   const roomRef = useRef<HTMLElement>(null);
-  const desktopRef = useRef<SVGPathElement>(null);
+  const soundRef = useRef<PcSound | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
-  const [phase, setPhase] = useState<"room" | "zoom" | "fade">("room");
+  const [phase, setPhase] = useState<"room" | "zoom" | "back" | "fade">("room");
   const [zoom, setZoom] = useState<CSSProperties>();
-  const [noSignal, setNoSignal] = useState<ScreenId | null>(null);
+  const [machine, setMachine] = useState<ScreenId | null>(null);
+  const [booting, setBooting] = useState(false);
 
-  useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
+  useEffect(() => () => {
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    soundRef.current?.stop(0.3); // does nothing if the fans are already winding down
+  }, []);
   const later = (run: () => void, ms: number) => { timers.current.push(window.setTimeout(run, ms)); };
 
   // On tall screens the room is wider than the window: start in the middle, swipe to look around.
@@ -169,12 +170,15 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
     return () => window.removeEventListener("resize", middle);
   }, []);
 
-  const enter = () => {
-    if (phase !== "room" || !desktopRef.current || !stageRef.current) return;
+  const powerOn = (id: ScreenId) => {
+    const glassPath = roomRef.current?.querySelector(`.rm-choice-${id} .rm-tube`);
+    if (phase !== "room" || !glassPath || !stageRef.current) return;
+    soundRef.current = startPc();
+    setMachine(id);
     const quick = reducedMotion();
     if (!quick) {
       // Move the monitor's screen to the middle and grow it past the viewport edges.
-      const box = desktopRef.current.getBoundingClientRect();
+      const box = glassPath.getBoundingClientRect();
       const stage = stageRef.current.getBoundingClientRect();
       const scale = Math.max(window.innerWidth / box.width, window.innerHeight / box.height) * 1.12;
       const cx = box.left + box.width / 2;
@@ -185,22 +189,44 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
       });
     }
     setPhase("zoom");
-    later(() => { onEnter(); setPhase("fade"); later(onGone, 450); }, quick ? 0 : 1000);
+    later(() => setBooting(true), quick ? 0 : 950);
   };
 
-  const choose = (id: ScreenId) => {
-    if (phase !== "room") return;
-    setNoSignal(id);
-    later(() => setNoSignal((current) => (current === id ? null : current)), 2200);
+  const booted = () => {
+    if (machine === "desktop") {
+      soundRef.current?.stop(2.5);
+      onEnter();
+      setPhase("fade");
+      later(() => {
+        onGone();
+        // Still here only if the visitor already pressed Back: start fresh.
+        setBooting(false);
+        setMachine(null);
+        setZoom(undefined);
+        setPhase("room");
+      }, 450);
+      return;
+    }
+    // Nothing to boot: switch off and step back into the room.
+    soundRef.current?.stop(1.4);
+    const quick = reducedMotion();
+    setBooting(false);
+    setPhase("back");
+    setZoom((current) => current && { ...current, transform: "none" });
+    later(() => {
+      setZoom(undefined);
+      setPhase("room");
+      roomRef.current?.querySelector<SVGGElement>(`.rm-choice-${machine}`)?.focus({ preventScroll: true });
+      setMachine(null);
+    }, quick ? 0 : 800);
   };
 
   return (
     <main ref={roomRef} className={`rm-room rm-${phase}`}>
       <h1 className="sr-only">MaxNet: choose a glowing screen</h1>
-      <p className="sr-only" role="status">{noSignal ? "No signal. This screen is not connected yet." : ""}</p>
       <div ref={stageRef} className="rm-stage" style={zoom}>
         <img className="rm-photo" src={photo} alt="" draggable={false} />
-        <Static lost={noSignal} />
+        <Static />
         <div className="rm-fog" aria-hidden="true" style={{ "--rm-depth": `url(${depth})`, "--rm-mist": `url(${mist})` } as CSSProperties}>
           <div className="rm-haze" />
           <div className="rm-far"><i /></div>
@@ -215,26 +241,15 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
               </radialGradient>
             ))}
           </defs>
-          {UNCONNECTED.map(({ id, label, color }) => {
-            const [x, y] = centre(CORNERS[id]);
-            return (
-              <Choice key={id} id={id} label={`${label}: not connected yet`} color={color} onChoose={() => choose(id)}>
-                {noSignal === id && (
-                  <g className="rm-lost">
-                    <rect x={x - 66} y={y - 19} width="132" height="38" fill="#0b0d0f" />
-                    <text x={x} y={y + 7} textAnchor="middle" fill={color}>NO SIGNAL</text>
-                  </g>
-                )}
-              </Choice>
-            );
-          })}
-          <Choice id="desktop" label="Main monitor: enter the MaxNet desktop" color="#fff" onChoose={enter}>
-            <path ref={desktopRef} d={tube(CORNERS.desktop)} fill="transparent" />
-          </Choice>
+          {UNCONNECTED.map(({ id, label, color }) => (
+            <Choice key={id} id={id} label={`${label}: not connected yet`} color={color} onChoose={() => powerOn(id)} />
+          ))}
+          <Choice id="desktop" label="Main monitor: enter the MaxNet desktop" color="#fff" onChoose={() => powerOn("desktop")} />
         </svg>
       </div>
       <div className="rm-vignette" />
       <div className="rm-dust" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
+      {booting && <RoomBios bootable={machine === "desktop"} sound={soundRef.current} onDone={booted} />}
     </main>
   );
 }
