@@ -1,0 +1,59 @@
+.rm-room { position: fixed; inset: 0; z-index: 100000; overflow: auto hidden; scrollbar-width: none; background: #060807; user-select: none; }
+.rm-room::-webkit-scrollbar { display: none; }
+/* Cover the window with the 16:10 picture; taller windows scroll sideways. */
+.rm-stage { position: relative; --rm-w: max(100vw, 160vh); --rm-w: max(100vw, 160dvh); width: var(--rm-w); aspect-ratio: 1.6; top: 50%; translate: 0 -50%; }
+.rm-photo, .rm-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Darkens the room but not the lit glass; raise or lower the opacity to taste. */
+.rm-dark { position: absolute; inset: 0; pointer-events: none; background: #020403; opacity: .56; mask: var(--rm-glass) 0 0 / 100% 100% no-repeat, linear-gradient(#000, #000); mask-composite: exclude; }
+.rm-vignette, .rm-dust { position: fixed; inset: 0; pointer-events: none; }
+.rm-vignette { background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgb(0 0 0 / .62) 100%); }
+
+.rm-choice { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+.rm-hit { fill: transparent; }
+.rm-glow { pointer-events: none; mix-blend-mode: screen; opacity: .5; transition: opacity .2s; animation: rm-hum 5s ease-in-out infinite; }
+.rm-choice-amber .rm-glow { animation: rm-flicker 6.3s infinite; }
+.rm-choice:hover .rm-glow, .rm-choice:focus-visible .rm-glow { opacity: 1; animation: none; }
+.rm-focus { fill: none; stroke-width: 4; opacity: 0; pointer-events: none; }
+.rm-choice:focus-visible .rm-focus { opacity: 1; }
+.rm-lost text { font: 700 21px "Courier New", monospace; letter-spacing: 1px; }
+.rm-static { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* Fog: still haze that thickens with distance, mist drifting behind the front row, and a thin veil in front. */
+.rm-fog, .rm-fog div { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.rm-haze { background: linear-gradient(#3f4c47, #56665f 55%, #61736a); opacity: .42; }
+.rm-haze, .rm-far { mask: var(--rm-depth) 0 0 / 100% 100% no-repeat; }
+.rm-far { opacity: .62; }
+.rm-near { opacity: .36; }
+.rm-fog i { position: absolute; top: 0; left: 0; height: 100%; width: 200%; background: var(--rm-mist) 0 0 / 50% 100%; will-change: transform; animation: rm-mist 70s linear infinite; }
+.rm-near i { width: 320%; animation-duration: 95s; animation-direction: reverse; }
+
+.rm-dust i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #d8d2bd; filter: blur(1px); opacity: 0; animation: rm-drift 19s linear infinite; }
+.rm-dust i:nth-child(1) { left: 83%; top: 47%; animation-delay: -11s; }
+.rm-dust i:nth-child(2) { left: 92%; top: 82%; animation-delay: -0s; }
+.rm-dust i:nth-child(3) { left: 63%; top: 46%; animation-delay: -1s; }
+.rm-dust i:nth-child(4) { left: 24%; top: 29%; animation-delay: -11s; }
+.rm-dust i:nth-child(5) { left: 64%; top: 46%; animation-delay: -12s; }
+.rm-dust i:nth-child(6) { left: 73%; top: 28%; animation-delay: -18s; }
+.rm-dust i:nth-child(7) { left: 35%; top: 16%; animation-delay: -6s; }
+.rm-dust i:nth-child(8) { left: 56%; top: 50%; animation-delay: -5s; }
+.rm-dust i:nth-child(9) { left: 53%; top: 35%; animation-delay: -2s; }
+.rm-dust i:nth-child(10) { left: 21%; top: 71%; animation-delay: -4s; }
+.rm-dust i:nth-child(11) { left: 20%; top: 15%; animation-delay: -0s; }
+.rm-dust i:nth-child(12) { left: 30%; top: 42%; animation-delay: -5s; }
+.rm-dust i:nth-child(13) { left: 25%; top: 52%; animation-delay: -10s; }
+.rm-dust i:nth-child(14) { left: 29%; top: 84%; animation-delay: -6s; }
+
+.rm-zoom, .rm-fade { pointer-events: none; overflow: hidden; }
+.rm-zoom .rm-stage, .rm-fade .rm-stage { transition: transform 1s cubic-bezier(.6, 0, .3, 1); }
+.rm-zoom :is(.rm-vignette, .rm-dust, .rm-glow, .rm-focus), .rm-fade :is(.rm-vignette, .rm-dust, .rm-glow, .rm-focus) { opacity: 0; transition: opacity .4s; }
+.rm-room.rm-fade { opacity: 0; transition: opacity .4s; }
+
+@keyframes rm-hum { 50% { opacity: .66; } }
+@keyframes rm-flicker { 0%, 91%, 94%, 100% { opacity: .4; } 92.5% { opacity: 0; } 95.5% { opacity: .12; } }
+@keyframes rm-mist { to { transform: translateX(-50%); } }
+@keyframes rm-drift { 20%, 75% { opacity: .3; } to { transform: translate(60px, -90px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-glow, .rm-choice-amber .rm-glow, .rm-fog i { animation: none; }
+  .rm-dust { display: none; }
+}

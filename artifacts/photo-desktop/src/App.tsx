@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Router as WouterRouter, useLocation } from "wouter";
 import { Desktop } from "@/components/Desktop";
 import { Taskbar } from "@/components/Taskbar";
@@ -16,6 +16,9 @@ import { ProfileDialog } from "@/components/ProfileDialog";
 import { useProfileDialogStore } from "@/lib/profile-dialog-store";
 import { MaxOsSetupSync } from "@/components/MaxOsSetupSync";
 import { NEW_GAME_PORTS } from "@/lib/game-ports";
+
+// Test front page at /room; the normal homepage is unchanged.
+const RoomMenu = lazy(() => import("@/components/RoomMenu"));
 
 const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
     game: { type: "portedgame", title: "Game", width: 960, height: 640 },
@@ -212,11 +215,31 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
   );
 }
 
+function SiteEntry() {
+  const [location, navigate] = useLocation();
+  const inRoom = location === "/room";
+  // The room stays on top while it fades out over the freshly opened desktop.
+  const [leavingRoom, setLeavingRoom] = useState(false);
+  return (
+    <>
+      {!inRoom && <AppLayout />}
+      {(inRoom || leavingRoom) && (
+        <Suspense key="room" fallback={<div className="fixed inset-0 bg-black" />}>
+          <RoomMenu
+            onEnter={() => { setLeavingRoom(true); navigate("/"); }}
+            onGone={() => setLeavingRoom(false)}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
 function App() {
   return (
     <ThemeProvider>
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-        <AppLayout />
+        <SiteEntry />
       </WouterRouter>
     </ThemeProvider>
   );

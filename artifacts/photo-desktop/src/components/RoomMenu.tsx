@@ -1,0 +1,240 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import photo from "@/assets/monitor-room.webp";
+import depth from "@/assets/monitor-room-depth.webp";
+import glass from "@/assets/monitor-room-glass.webp";
+import mist from "@/assets/monitor-room-mist.webp";
+import places from "@/assets/monitor-room.json";
+import "./RoomMenu.css";
+
+// The picture and the screen corners in monitor-room.json are both produced by
+// scripts/monitor-room/render.py; re-render there rather than editing them.
+const W = 1600;
+const H = 1000;
+
+type ScreenId = keyof typeof places;
+type Point = [number, number];
+
+const CORNERS = Object.fromEntries(
+  Object.entries(places).map(([id, points]) => [id, points.map(([x, y]) => [x * W, y * H])]),
+) as Record<ScreenId, Point[]>;
+
+const UNCONNECTED: { id: ScreenId; label: string; color: string }[] = [
+  { id: "green", label: "Green monitor", color: "#5dff94" },
+  { id: "amber", label: "Amber monitor", color: "#ffad3b" },
+  { id: "blue", label: "Blue monitor", color: "#8fb0ff" },
+];
+
+/** Screen outline with the slightly bowed sides of a picture tube. */
+function tube(points: Point[], grow = 0) {
+  const cx = points.reduce((sum, p) => sum + p[0], 0) / 4;
+  const cy = points.reduce((sum, p) => sum + p[1], 0) / 4;
+  const p = points.map(([x, y]) => [x + Math.sign(x - cx) * grow, y + Math.sign(y - cy) * grow]);
+  const along = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  return p.map((corner, i) => {
+    const next = p[(i + 1) % 4];
+    const start = along(corner, next, 0.06);
+    const end = along(corner, next, 0.94);
+    const after = along(next, p[(i + 2) % 4], 0.06);
+    return `${i ? "" : `M${start}`} L${end} Q${next} ${after}`;
+  }).join(" ") + " Z";
+}
+
+const centre = (points: Point[]): Point => [
+  points.reduce((sum, p) => sum + p[0], 0) / 4,
+  points.reduce((sum, p) => sum + p[1], 0) / 4,
+];
+
+function Choice({ id, label, color, onChoose, children }: {
+  id: ScreenId; label: string; color: string; onChoose: () => void; children?: ReactNode;
+}) {
+  const [x, y] = centre(CORNERS[id]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    onChoose();
+  };
+  return (
+    <g role="button" tabIndex={0} aria-label={label} className={`rm-choice rm-choice-${id}`} onClick={onChoose} onKeyDown={onKeyDown}>
+      <ellipse className="rm-glow" cx={x} cy={y} rx="230" ry="190" fill={`url(#rm-glow-${id})`} />
+      <path className="rm-hit" d={tube(CORNERS[id], 22)} />
+      {children}
+      <path className="rm-focus" d={tube(CORNERS[id], 7)} stroke={color} />
+    </g>
+  );
+}
+
+/** Moving TV static on the lit glass. The mask keeps it behind cables that hang in front. */
+function Static({ lost }: { lost: ScreenId | null }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lostRef = useRef(lost);
+  const redraw = useRef<(() => void) | null>(null);
+  useEffect(() => { lostRef.current = lost; redraw.current?.(); }, [lost]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 256;
+    const tileCtx = tile.getContext("2d")!;
+    const grain = tileCtx.createImageData(256, 256);
+    for (let i = 0; i < grain.data.length; i += 4) {
+      const value = Math.random();
+      grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = value * 255;
+      grain.data[i + 3] = 90 + Math.random() * 165;
+    }
+    tileCtx.putImageData(grain, 0, 0);
+    const pattern = ctx.createPattern(tile, "repeat")!;
+    const screens = Object.entries(CORNERS).map(([id, points], index) => {
+      const xs = points.map((p) => p[0]);
+      const ys = points.map((p) => p[1]);
+      const x = Math.min(...xs) - 6;
+      const y = Math.min(...ys) - 6;
+      return { id, index, x, y, w: Math.max(...xs) + 6 - x, h: Math.max(...ys) + 6 - y };
+    });
+    const mask = new Image();
+
+    const draw = (time: number) => {
+      ctx.clearRect(0, 0, W, H);
+      for (const { id, index, x, y, w, h } of screens) {
+        const gone = lostRef.current === id;
+        // Reception drifts, with a short burst of heavy snow every few seconds.
+        const burst = (time / 1000 + index * 1.9) % 6.5 < 0.35;
+        const level = gone ? 1 : burst ? 0.62 : (id === "desktop" ? 0.3 : 0.36) + 0.07 * Math.sin(time / 700 + index * 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        if (gone) { ctx.fillStyle = "#0b0d0f"; ctx.fillRect(x, y, w, h); }
+        ctx.globalAlpha = level;
+        pattern.setTransform(new DOMMatrix([2.1, 0, 0, 1.5, Math.random() * 512, Math.random() * 512]));
+        ctx.fillStyle = pattern;
+        ctx.fillRect(x, y, w, h);
+        // A pale bar rolls down the tube and a few torn lines jump about.
+        const bar = y - 50 + ((time / 26 + index * 90) % (h + 100));
+        const fade = ctx.createLinearGradient(0, bar - 34, 0, bar + 34);
+        fade.addColorStop(0, "rgb(255 255 255 / 0)");
+        fade.addColorStop(0.5, "rgb(255 255 255 / .4)");
+        fade.addColorStop(1, "rgb(255 255 255 / 0)");
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = fade;
+        ctx.fillRect(x, bar - 34, w, 68);
+        ctx.fillStyle = "#fff";
+        for (let i = burst ? 7 : 2; i > 0; i--) {
+          ctx.globalAlpha = 0.1 + Math.random() * 0.3;
+          ctx.fillRect(x + Math.random() * w * 0.5, y + Math.random() * h, w * (0.2 + Math.random() * 0.6), 1.5);
+        }
+        ctx.restore();
+      }
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(mask, 0, 0, W, H);
+      ctx.globalCompositeOperation = "source-over";
+    };
+
+    let frame = 0;
+    let last = -Infinity;
+    const still = reducedMotion();
+    const tick = (time: number) => {
+      if (time - last >= 50) { last = time; draw(still ? 1000 : time); }
+      if (still) return; // one frozen frame
+      frame = requestAnimationFrame(tick);
+    };
+    mask.onload = () => { if (still) redraw.current = () => draw(1000); frame = requestAnimationFrame(tick); };
+    mask.src = glass;
+    return () => { mask.onload = null; redraw.current = null; cancelAnimationFrame(frame); };
+  }, []);
+
+  return <canvas ref={canvasRef} className="rm-static" width={W} height={H} aria-hidden="true" />;
+}
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onGone: () => void }) {
+  const roomRef = useRef<HTMLElement>(null);
+  const desktopRef = useRef<SVGPathElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const timers = useRef<number[]>([]);
+  const [phase, setPhase] = useState<"room" | "zoom" | "fade">("room");
+  const [zoom, setZoom] = useState<CSSProperties>();
+  const [noSignal, setNoSignal] = useState<ScreenId | null>(null);
+
+  useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
+  const later = (run: () => void, ms: number) => { timers.current.push(window.setTimeout(run, ms)); };
+
+  // On tall screens the room is wider than the window: start in the middle, swipe to look around.
+  useLayoutEffect(() => {
+    const middle = () => { const room = roomRef.current; if (room) room.scrollLeft = (room.scrollWidth - room.clientWidth) / 2; };
+    middle();
+    window.addEventListener("resize", middle);
+    return () => window.removeEventListener("resize", middle);
+  }, []);
+
+  const enter = () => {
+    if (phase !== "room" || !desktopRef.current || !stageRef.current) return;
+    const quick = reducedMotion();
+    if (!quick) {
+      // Move the monitor's screen to the middle and grow it past the viewport edges.
+      const box = desktopRef.current.getBoundingClientRect();
+      const stage = stageRef.current.getBoundingClientRect();
+      const scale = Math.max(window.innerWidth / box.width, window.innerHeight / box.height) * 1.12;
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height / 2;
+      setZoom({
+        transformOrigin: `${cx - stage.left}px ${cy - stage.top}px`,
+        transform: `translate(${window.innerWidth / 2 - cx}px, ${window.innerHeight / 2 - cy}px) scale(${scale})`,
+      });
+    }
+    setPhase("zoom");
+    later(() => { onEnter(); setPhase("fade"); later(onGone, 450); }, quick ? 0 : 1000);
+  };
+
+  const choose = (id: ScreenId) => {
+    if (phase !== "room") return;
+    setNoSignal(id);
+    later(() => setNoSignal((current) => (current === id ? null : current)), 2200);
+  };
+
+  return (
+    <main ref={roomRef} className={`rm-room rm-${phase}`}>
+      <h1 className="sr-only">MaxNet: choose a glowing screen</h1>
+      <p className="sr-only" role="status">{noSignal ? "No signal. This screen is not connected yet." : ""}</p>
+      <div ref={stageRef} className="rm-stage" style={zoom}>
+        <img className="rm-photo" src={photo} alt="" draggable={false} />
+        <Static lost={noSignal} />
+        <div className="rm-fog" aria-hidden="true" style={{ "--rm-depth": `url(${depth})`, "--rm-mist": `url(${mist})` } as CSSProperties}>
+          <div className="rm-haze" />
+          <div className="rm-far"><i /></div>
+          <div className="rm-near"><i /></div>
+        </div>
+        <div className="rm-dark" aria-hidden="true" style={{ "--rm-glass": `url(${glass})` } as CSSProperties} />
+        <svg className="rm-scene" viewBox={`0 0 ${W} ${H}`}>
+          <defs>
+            {[...UNCONNECTED, { id: "desktop" as const, color: "#4ff0e4" }].map(({ id, color }) => (
+              <radialGradient key={id} id={`rm-glow-${id}`}>
+                <stop offset="0" stopColor={color} stopOpacity=".42" /><stop offset=".5" stopColor={color} stopOpacity=".14" /><stop offset="1" stopColor={color} stopOpacity="0" />
+              </radialGradient>
+            ))}
+          </defs>
+          {UNCONNECTED.map(({ id, label, color }) => {
+            const [x, y] = centre(CORNERS[id]);
+            return (
+              <Choice key={id} id={id} label={`${label}: not connected yet`} color={color} onChoose={() => choose(id)}>
+                {noSignal === id && (
+                  <g className="rm-lost">
+                    <rect x={x - 66} y={y - 19} width="132" height="38" fill="#0b0d0f" />
+                    <text x={x} y={y + 7} textAnchor="middle" fill={color}>NO SIGNAL</text>
+                  </g>
+                )}
+              </Choice>
+            );
+          })}
+          <Choice id="desktop" label="Main monitor: enter the MaxNet desktop" color="#fff" onChoose={enter}>
+            <path ref={desktopRef} d={tube(CORNERS.desktop)} fill="transparent" />
+          </Choice>
+        </svg>
+      </div>
+      <div className="rm-vignette" />
+      <div className="rm-dust" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
+    </main>
+  );
+}
