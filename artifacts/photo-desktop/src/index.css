@@ -431,7 +431,7 @@
 :is(html, body)[data-app-theme="xp-dark"] .mobile-dock { background: linear-gradient(#203b5b, #10223a); border-top-color: #517caf; }
 :is(html, body)[data-app-theme="vista"] .mobile-dock { background: linear-gradient(#92cae9, #3471a0 48%, #1b456f); border-top-color: #e6f7ff; }
 /* Give the room to the keyboard while typing in an app. */
-.mobile-window-stage:has(:is(textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])):focus) ~ .mobile-dock { display: none; }
+.mobile-window-stage[data-typing] ~ .mobile-dock { display: none; }
 
 .mobile-shell .mobile-window-stage > .win98-window {
   position: absolute;

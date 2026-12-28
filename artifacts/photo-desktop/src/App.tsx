@@ -53,14 +53,14 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
     "network-people": { type: "browser", browserView: "people", title: "Network People", width: 900, height: 640 },
     "network-wiki": { type: "browser", browserView: "wiki", title: "Network Wiki", width: 900, height: 640 },
     gallery: { type: "sharedphotos", title: "Photo Gallery", width: 460, height: 460 },
-    users: { type: "userlist", title: "MaxNet Users", width: 300, height: 460 },
+    users: { type: "userlist", title: "MaxNet Users", width: 480, height: 460 },
     visits: { type: "visits", title: "Visitor Counter", width: 300, height: 200 },
     guestbook: { type: "guestbook", title: "Guestbook", width: 360, height: 440 },
     planner: { type: "planner", title: "Planner", width: 760, height: 640 },
     news: { type: "news", title: "Site News", width: 520, height: 480 },
     games: { type: "gamesmanager", title: "Games Manager", width: 760, height: 560 },
     eaglercraft: { type: "eaglercraft", title: "Eaglercraft", width: 960, height: 640 },
-    mypage: { type: "mypage", title: "My Page", width: 520, height: 440 },
+    mypage: { type: "mypage", title: "My Page", width: 760, height: 560 },
     youtube: { type: "youtube", title: "Synced YouTube", width: 480, height: 320 },
     polls: { type: "polls", title: "Polls", width: 420, height: 480 },
     music: { type: "music", title: "Music Player", width: 420, height: 460 },
@@ -203,7 +203,8 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
     if (isMobile || isStandaloneApp) return;
     if (localStorage.getItem("pd-news-opened")) return;
     localStorage.setItem("pd-news-opened", "1");
-    addWindow(page, { type: "news", title: "Site News", width: 520, height: 480 });
+    // To the right, clear of the starting readme and Street shortcut.
+    addWindow(page, { type: "news", title: "Site News", width: 520, height: 480, x: Math.max(370, window.innerWidth - 540), y: 120 });
   }, [addWindow, isMobile, isStandaloneApp, page]);
 
   // Keep live timers anchored to the server clock instead of a device clock

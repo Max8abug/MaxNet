@@ -105,10 +105,10 @@ export function UserList({ page }: { page: string }) {
         return (
           <div
             key={u.username}
-            className="flex items-center gap-1 w-full px-1 py-0.5 hover:bg-blue-50 group border-b border-gray-100"
+            className="flex flex-wrap items-center gap-1 w-full px-1 py-0.5 hover:bg-blue-50 group border-b border-gray-100"
           >
             <button
-              className="flex items-center gap-1 flex-1 text-left min-w-0"
+              className="flex items-center gap-1 flex-[1_1_8rem] text-left min-w-0"
               onClick={() => openPage(u.username)}
               title={`Open personal page — ${pres.tooltip}`}
             >
@@ -129,7 +129,7 @@ export function UserList({ page }: { page: string }) {
               </span>
             </button>
             {isAdmin && !isOwner && me?.username !== u.username && (
-              <span className="flex gap-0.5 shrink-0 opacity-60 group-hover:opacity-100">
+              <span className="ml-auto flex gap-0.5 shrink-0 opacity-60 group-hover:opacity-100">
                 <button
                   className="win98-button px-1 text-[10px]"
                   disabled={isBusy}

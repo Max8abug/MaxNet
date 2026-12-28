@@ -91,15 +91,15 @@ export default function Home() {
       </section>
 
       {/* feature icons */}
-      <nav className="sticker flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-card p-2 lg:justify-between lg:px-3" data-testid="nav-features">
+      <nav className="sticker flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-card p-2 lg:flex-wrap lg:items-start lg:justify-between min-[1400px]:items-center lg:px-3" data-testid="nav-features">
         {navItems.map((t) => {
           const active = view.kind === "pane" && view.pane === t.id; const Icon = t.icon;
           return (
             <button key={t.id} onClick={() => setView({ kind: "pane", pane: t.id })} data-testid={"button-pane-" + t.id}
-              className={cn("group flex min-w-[98px] flex-1 lg:min-w-max lg:flex-auto flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 transition-all duration-150",
+              className={cn("group flex min-w-[98px] flex-1 lg:min-w-[70px] min-[1400px]:min-w-max min-[1400px]:flex-auto flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 transition-all duration-150",
                 active ? "border-foreground bg-accent text-accent-foreground" : "border-transparent hover:border-foreground/30")}>
               <span className={cn("grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground", active ? "bg-primary text-primary-foreground" : "bg-background text-primary")}><Icon className="h-5 w-5" /></span>
-              <span className="whitespace-nowrap text-[11px] font-bold leading-none tracking-tight">{t.label}</span>
+              <span className="whitespace-nowrap text-center lg:whitespace-normal min-[1400px]:whitespace-nowrap text-[11px] font-bold leading-none tracking-tight">{t.label}</span>
             </button>
           );
         })}

@@ -48,9 +48,13 @@
   font-family: inherit;
 }
 
+/* Colour swatches carry their own background. */
+[data-maxnet-app] .win98-inset:not([style*="background-color"]) {
+  background-color: var(--maxnet-app-panel) !important;
+}
+
 [data-maxnet-app] .win98-inset {
   color: var(--maxnet-app-ink) !important;
-  background-color: var(--maxnet-app-panel) !important;
   border: 1px solid hsl(var(--border)) !important;
   border-radius: 10px !important;
   box-shadow: none !important;

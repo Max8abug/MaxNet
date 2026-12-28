@@ -7,9 +7,11 @@ import { getUserPermissions } from "./ranks";
 const router: IRouter = Router();
 
 const TURN_TIMEOUT_MS = 20_000;
+/** After this long without a move a player is taken to have left. */
+const ABANDONED_MS = 60_000;
 
 type Card = { r: string; s: string };
-interface Player { username: string; hand: Card[]; bet: number; status: "playing" | "stood" | "bust" | "win" | "lose" | "push" | "blackjack"; joinedAt: number; }
+interface Player { username: string; hand: Card[]; bet: number; status: "playing" | "stood" | "bust" | "win" | "lose" | "push" | "blackjack"; joinedAt: number; away?: boolean; }
 interface BJState {
   phase: "waiting" | "playing" | "dealer" | "done";
   deck: Card[];
@@ -47,14 +49,35 @@ function emptyState(): BJState {
   return { phase: "waiting", deck: freshDeck(), dealerHand: [], dealerHidden: true, players: [], currentTurn: 0, log: ["Table opened. Players can join."] };
 }
 
-async function getState(id: number): Promise<{ row: any; state: BJState }> {
+async function getState(id: number): Promise<{ row: any; state: BJState; changed: boolean }> {
   const [row] = await db.select().from(blackjackTablesTable).where(eq(blackjackTablesTable.id, id)).limit(1);
   if (!row) throw new Error("table not found");
   const state = (row.state && typeof row.state === "object" && Object.keys(row.state).length > 0 ? row.state : emptyState()) as BJState;
   if (!Array.isArray(state.deck) || state.deck.length === 0) state.deck = freshDeck();
   if (!Array.isArray(state.players)) state.players = [];
   if (!Array.isArray(state.log)) state.log = [];
-  return { row, state };
+  const changed = await standForAbandoned(state);
+  return { row, state, changed };
+}
+
+/** Stands for a player who stopped playing, so the round can finish without them. */
+async function standForAbandoned(state: BJState): Promise<boolean> {
+  if (state.phase !== "playing" || Date.now() - (state.turnStartedAt || 0) < ABANDONED_MS) return false;
+  const player = state.players[state.currentTurn];
+  if (player) {
+    player.status = "stood";
+    player.away = true;
+    state.log.push(`${player.username} left without finishing and stands at ${value(player.hand)}`);
+  }
+  advanceTurn(state);
+  if (state.currentTurn >= state.players.length) await dealerPlay(state);
+  return true;
+}
+
+/** Gives up the seats of players who left mid-round. Call only between rounds. */
+function clearAwaySeats(state: BJState, except?: string) {
+  for (const p of state.players) if (p.username === except) p.away = false;
+  state.players = state.players.filter((p) => !p.away);
 }
 
 async function saveState(id: number, state: BJState) {
@@ -84,7 +107,8 @@ async function ensureTable(): Promise<number> {
 
 router.get("/blackjack", async (_req, res) => {
   const id = await ensureTable();
-  const { state } = await getState(id);
+  const { state, changed } = await getState(id);
+  if (changed) await saveState(id, state);
   res.json({ tableId: id, ...publicState(state) });
 });
 
@@ -96,7 +120,9 @@ router.post("/blackjack/join", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Game in progress, wait for next round" });
     return;
   }
+  clearAwaySeats(state, username);
   if (state.players.find((p) => p.username === username)) {
+    await saveState(id, state);
     res.json(publicState(state));
     return;
   }
@@ -118,9 +144,10 @@ router.post("/blackjack/leave", requireAuth, async (req, res) => {
   res.json(publicState(state));
 });
 
-router.post("/blackjack/deal", requireAuth, async (_req, res) => {
+router.post("/blackjack/deal", requireAuth, async (req, res) => {
   const id = await ensureTable();
   const { state } = await getState(id);
+  if (state.phase !== "playing" && state.phase !== "dealer") clearAwaySeats(state, req.session.username!);
   if (state.players.length === 0) { res.status(400).json({ error: "No players" }); return; }
   if (state.phase === "playing" || state.phase === "dealer") { res.status(400).json({ error: "Round in progress" }); return; }
   if (state.deck.length < 20) state.deck = freshDeck();

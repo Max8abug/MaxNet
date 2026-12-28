@@ -1,6 +1,6 @@
 .hr-room { --violet: #c7a2ff; --line: #5b3a8c; position: fixed; inset: 0; z-index: 100000; overflow: auto hidden; scrollbar-width: none; background: #050304; color: var(--violet); color-scheme: dark; font: 600 var(--hr-text)/1.4 "Courier New", "Liberation Mono", monospace; animation: hr-in 1.4s ease-out;
-  /* Cover the window with the 16:10 picture; narrower windows scroll sideways. */
-  --hr-w: max(100vw, 160vh); --hr-w: max(100vw, 160dvh); --hr-text: clamp(12px, calc(var(--hr-w) * .0089), 21px); }
+  /* The 16:10 picture spans the window, so chat, board and fire are always all in view. */
+  --hr-w: 100vw; --hr-text: clamp(12px, calc(var(--hr-w) * .0089), 21px); }
 .hr-room::-webkit-scrollbar { display: none; }
 @keyframes hr-in { from { opacity: 0; filter: brightness(.2); } }
 .hr-stage { position: relative; width: var(--hr-w); aspect-ratio: 1.6; top: 50%; translate: 0 -50%; }
@@ -68,7 +68,10 @@
 .hr-room :is(.hr-bar, .hr-look) button:hover { background: #3a2057; }
 .hr-look { display: none; bottom: max(12px, env(safe-area-inset-bottom)); left: 0; right: 0; justify-content: center; }
 
+/* Squarer windows leave dark strips above and below; fade the picture into them. */
+@media (max-aspect-ratio: 1.6) { .hr-stage > img { mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent); } }
 @media (max-aspect-ratio: 1.15) {
+  .hr-stage > img { mask-image: none; }
   .hr-room { scroll-snap-type: x mandatory; --hr-w: max(100vw, 185vh); --hr-w: max(100vw, 185svh); --hr-text: clamp(13px, calc(var(--hr-w) * .0098), 21px); }
   .hr-stop { scroll-snap-align: center; top: 0; height: 100%; }
   .hr-chat { width: calc(100vw - 24px); max-width: calc(var(--hr-w) * .34); top: calc(var(--hr-crop) + 66px); bottom: calc(var(--hr-crop) + 68px); }
