@@ -4,6 +4,7 @@ import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { WEBFISHING_BOOTSTRAP } from "./webfishing/page";
 import { GAME_PORT_DATA_CATALOG, GAME_PORT_DATA_ROOT, safeGameDataPath } from "./game-port-data";
 
 const GAME_CONTENT_SECURITY_POLICY = [
@@ -439,6 +440,9 @@ function gameContentSecurityPolicy(relativePath: string): string {
 
 const GAME_DIAGNOSTIC_BOOTSTRAP = `<script>
 (() => {
+  // A sandboxed page may not use service workers, and even looking at them
+  // throws, which stops Godot games. Without the property they carry on.
+  try { delete Navigator.prototype.serviceWorker; } catch (_) {}
   const report = (type, detail) => {
     try {
       parent.postMessage({
@@ -510,8 +514,8 @@ const GAME_DIAGNOSTIC_BOOTSTRAP = `<script>
     } catch (_) {}
   }
   let originalCacheOpen;
-  try { originalCacheOpen = window.caches?.open; }
-  catch (error) { report("permission-error", "CacheStorage: " + (error?.message || error)); }
+  // Sandboxed pages may not look at this. A game that needs it reports its own error.
+  try { originalCacheOpen = window.caches?.open; } catch (_) {}
   if (typeof originalCacheOpen === "function") {
     try {
       window.caches.open = function(...args) {
@@ -652,6 +656,9 @@ if (tickWorkerScript) {
     else instrumented = `${source}${instrumented}`;
   };
   if (!instrumented.includes('source: "ported-game-diagnostics"')) inject(GAME_DIAGNOSTIC_BOOTSTRAP);
+  if (html.includes('"executable":"webfishing"')) {
+    instrumented = instrumented.replace(/<\/head>/i, () => `${WEBFISHING_BOOTSTRAP}</head>`);
+  }
   if (!instrumented.includes("ported-game-save-bridge")) {
     if (/<\/head>/i.test(instrumented)) {
       instrumented = instrumented.replace(/<\/head>/i, `${GAME_SAVE_BOOTSTRAP}</head>`);

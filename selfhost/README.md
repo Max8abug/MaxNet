@@ -545,6 +545,24 @@ it does not create login sessions. The updater also rewrites each port's CDN
 base URL to its local asset folder, so the game does not depend on a moving
 third-party CDN.
 
+#### Web Fishing multiplayer
+
+**Multiplayer** in Web Fishing's menu joins one shared world on this site. The
+API server starts the game's own server (Godot 3.5's official Linux server
+program, about 150 MB of memory) when someone joins, and it closes after five
+minutes with nobody in it. It only listens on this machine, so no port needs
+forwarding. Its output is not kept; `logs/api.log` says when it starts and stops.
+
+The installer puts the program in `selfhost/data/tools/`. It exists only for
+64-bit Intel/AMD Linux; elsewhere the game still plays offline. The installed
+game files are never changed: a patched copy is made in
+`selfhost/data/webfishing-server/`, which is safe to delete.
+
+Players connect by WebSocket. If the proxy in front of the site does not pass
+WebSockets on, the game falls back to ordinary requests by itself, which works
+but is less smooth. To pass them on with Apache 2.4.47 or later, add
+`upgrade=websocket` to the end of the site's `ProxyPass` line.
+
 Use the exact pnpm version in the root `package.json` `packageManager` field.
 Setup installs that version even if a different pnpm is already installed; the
 updater checks it and validates the frozen lockfile **before stopping services**.

@@ -12,12 +12,12 @@ const directory = await mkdtemp(
 try {
   const outfile = path.join(directory, "test.mjs");
   await build({
-    entryPoints: [fileURLToPath(new URL("./ported-game-assets.test.ts", import.meta.url))],
+    entryPoints: [fileURLToPath(new URL(`./${process.argv[2] ?? "ported-game-assets"}.test.ts`, import.meta.url))],
     outfile,
     bundle: true,
     platform: "node",
     format: "esm",
-    external: ["express"],
+    external: ["express", "pino", "pino-pretty"],
   });
   const result = spawnSync(process.execPath, [outfile], { stdio: "inherit" });
   process.exitCode = result.status ?? 1;
