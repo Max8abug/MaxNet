@@ -5,7 +5,7 @@ import { hashPassword, verifyPassword, isValidPasswordLength, PASSWORD_LENGTH_ER
 import { getClientIp, isIpBanned, recordUserIp } from "../lib/ip-tracking";
 import { flagDevicesForUsername, getDeviceReview, getDeviceStatus, recordDeviceAssociation, getDeviceIdForRequest } from "../lib/device-tracking";
 import { beginPasswordAttempt, TOO_MANY_ATTEMPTS } from "../lib/login-limit";
-import { claimNewUsername, renameUser, UsernameUnavailableError } from "../lib/rename-user";
+import { claimNewUsername, deleteUser, renameUser, UsernameUnavailableError } from "../lib/rename-user";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
 
 const router: IRouter = Router();
@@ -581,7 +581,8 @@ router.patch("/users/:username/avatar", requireAdmin, async (req, res) => {
   res.json({ ok: true, username: target.username });
 });
 
-// Admin: permanently delete a user (also bans them so they can't immediately re-register).
+// Admin: permanently delete a user. Also bans them, and reserves the name for
+// good: lifting the ban does not let anyone register it and read the old messages.
 router.delete("/users/:username", requireAdmin, async (req, res) => {
   const username = String(req.params.username || "").trim();
   if (!username) { res.status(400).json({ error: "username required" }); return; }
@@ -590,22 +591,20 @@ router.delete("/users/:username", requireAdmin, async (req, res) => {
   const target = await findUserByUsername(username);
   if (!target) { res.status(404).json({ error: "User not found" }); return; }
 
-  // Ban first so the seat is locked even if a stray session existed.
   const actor = req.session.username || "admin";
   const reason = String((req.body && (req.body as any).reason) || "Account deleted by admin");
   const flaggedDevices = await flagDevicesForUsername(username, actor, reason);
-  try {
-    await db.insert(bannedUsersTable).values({ username, bannedBy: actor, reason });
-  } catch {
-    // Already banned — fine.
-  }
-
   // Remove the account itself and their personal page; chat/forum/etc. content
   // is left intact so threads stay readable, but the admin can delete those
   // individually from each surface.
-  await db.delete(userPagesTable).where(eq(userPagesTable.username, username));
-  await db.delete(usersTable).where(eq(usersTable.id, target.id));
-  await db.insert(chatAuditTable).values({ area: "user", action: "delete", actor, target: username, body: `${reason}${flaggedDevices ? `; flagged ${flaggedDevices} device(s)` : ""}` });
+  const deleted = await db.transaction(async (tx) => {
+    if (!await deleteUser(tx, target)) return false;
+    await tx.insert(bannedUsersTable).values({ username, bannedBy: actor, reason }).onConflictDoNothing();
+    await tx.delete(userPagesTable).where(eq(userPagesTable.username, username));
+    await tx.insert(chatAuditTable).values({ area: "user", action: "delete", actor, target: username, body: `${reason}${flaggedDevices ? `; flagged ${flaggedDevices} device(s)` : ""}` });
+    return true;
+  });
+  if (!deleted) { res.status(409).json({ error: "This account was just renamed or deleted. Refresh and try again." }); return; }
   res.json({ ok: true, flaggedDevices });
 });
 

@@ -74,7 +74,7 @@ export function UserList({ page }: { page: string }) {
   }
 
   async function onDelete(username: string) {
-    if (!confirm(`Permanently delete the account "${username}"?\n\nThis bans them and removes their account and personal page. Their old chat/forum posts stay visible but you can delete those individually.`)) return;
+    if (!confirm(`Permanently delete the account "${username}"?\n\nThis bans them and removes their account and personal page. Nobody can use the name again, even if you lift the ban. Their old chat/forum posts stay visible but you can delete those individually.`)) return;
     setBusy(username);
     try {
       await adminDeleteUser(username, "Account deleted by admin");

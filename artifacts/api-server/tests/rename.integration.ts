@@ -268,17 +268,33 @@ test("shared placeholder names keep their anonymous posts", async () => {
   assert.deepEqual(await rows("SELECT author FROM guestbook_entries WHERE body = 'from a visitor'"), [{ author: "anon" }]);
 });
 
+test("a deleted account's name stays reserved after its ban is lifted", async () => {
+  const olga = await signUp("olga");
+  const pete = await signUp("pete");
+  await olga.ok("POST", "/dms/pete", { body: "private to pete" });
+  const owner = await logIn("Max8abug");
+  await owner.ok("DELETE", "/users/olga", {});
+  assert.equal(await signUpStatus("olga"), 403, "still banned");
+  await owner.ok("DELETE", "/bans/olga");
+  assert.equal(await signUpStatus("olga"), 409);
+  assert.equal((await pete.rename("olga")).status, 409);
+  assert.equal((await owner.send("PATCH", "/users/pete/credentials", { username: "olga" })).status, 409);
+  assert.deepEqual(bodies(await pete.ok("GET", "/dms/olga")), ["private to pete"], "the other person keeps the conversation");
+});
+
 test("names freed before this protection existed are reserved at start-up", async () => {
   await pool.query(`INSERT INTO chat_audit_log (area, action, actor, target, body) VALUES
     ('user', 'username', 'legacy-self', 'somebody', 'username changed by account owner'),
     ('user', 'credentials', 'Max8abug', 'legacy-admin', 'username changed to somebody; password changed'),
     ('user', 'credentials', 'Max8abug', 'only-password', 'password changed'),
+    ('user', 'delete', 'Max8abug', 'legacy-deleted', 'Account deleted by admin'),
     ('user', 'username', 'in-use', 'somebody', 'username changed by account owner')`);
   await signUp("in-use");
   await ensureSchema();
   await ensureSchema();
   assert.equal(await signUpStatus("legacy-self"), 409);
   assert.equal(await signUpStatus("legacy-admin"), 409);
+  assert.equal(await signUpStatus("legacy-deleted"), 409);
   assert.equal(await signUpStatus("only-password"), 200);
   await logIn("in-use");
 });

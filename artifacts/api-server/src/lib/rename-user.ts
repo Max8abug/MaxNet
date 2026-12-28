@@ -6,8 +6,10 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 // Most of the site identifies people by username text, so a name somebody gave
 // up must never go to a different account: anything still filed under it would
-// be theirs. Only the account that gave it up may take it back. Names freed
-// before this table existed are recovered from the audit log, without an owner.
+// be theirs. Only the account that gave it up may take it back; a deleted
+// account's name has no owner (user_id is null) and is never used again. Names
+// freed before this table existed are recovered from the audit log, also
+// without an owner.
 export const retiredUsernamesSchema = `
   CREATE TABLE IF NOT EXISTS retired_usernames (
     username text PRIMARY KEY,
@@ -17,6 +19,8 @@ export const retiredUsernamesSchema = `
   INSERT INTO retired_usernames (username, retired_at)
   SELECT past.username, max(past.created_at) FROM (
     SELECT actor AS username, created_at FROM chat_audit_log WHERE area = 'user' AND action = 'username'
+    UNION ALL
+    SELECT target, created_at FROM chat_audit_log WHERE area = 'user' AND action = 'delete'
     UNION ALL
     SELECT target, created_at FROM chat_audit_log
       WHERE area = 'user' AND action = 'credentials' AND body LIKE 'username changed to %'
@@ -62,6 +66,20 @@ async function assertUsernameFree(tx: Transaction, name: string, userId: number 
 export async function claimNewUsername(tx: Transaction, name: string) {
   await lockUsernames(tx, [name]);
   await assertUsernameFree(tx, name, null);
+}
+
+/**
+ * Deletes an account and keeps its name out of use for good, because its
+ * messages and posts stay filed under it. False if it was renamed or deleted meanwhile.
+ */
+export async function deleteUser(tx: Transaction, user: { id: number; username: string }): Promise<boolean> {
+  await lockUsernames(tx, [user.username]);
+  if (!await exists(tx, sql`DELETE FROM users WHERE id = ${user.id} AND username = ${user.username} RETURNING id`)) return false;
+  await tx.execute(sql`
+    INSERT INTO retired_usernames (username) VALUES (${user.username})
+    ON CONFLICT (username) DO UPDATE SET user_id = NULL, retired_at = excluded.retired_at
+  `);
+  return true;
 }
 
 // Every column that holds a username, apart from:

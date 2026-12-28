@@ -73,7 +73,8 @@ export const usersTable = pgTable("users", {
   lastSeen: timestamp("last_seen").defaultNow().notNull(),
 });
 
-// Names given up in a rename. Only the account that gave one up may use it again.
+// Names given up in a rename or left by a deleted account. Only the account that
+// gave one up may use it again; without a userId, nobody may.
 export const retiredUsernamesTable = pgTable("retired_usernames", {
   username: text("username").primaryKey(),
   userId: integer("user_id"),
