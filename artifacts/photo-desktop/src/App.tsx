@@ -17,8 +17,30 @@ import { useProfileDialogStore } from "@/lib/profile-dialog-store";
 import { MaxOsSetupSync } from "@/components/MaxOsSetupSync";
 import { NEW_GAME_PORTS } from "@/lib/game-ports";
 
-// Test front page at /room; the normal homepage is unchanged.
-const RoomMenu = lazy(() => import("@/components/RoomMenu"));
+/** Stands in when the room cannot be downloaded, so visitors still get the desktop. */
+function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone: () => void }) {
+  useEffect(() => { onEnter(); onGone(); }, []);
+  return <></>;
+}
+const RoomMenu = lazy(() => import("@/components/RoomMenu").catch(() => ({ default: RoomUnavailable })));
+
+const ROOM_PASSED_KEY = "pd-room-passed";
+
+/**
+ * A plain visit to the homepage starts in the monitor room, once per browser
+ * tab. Links that open something specific, MaxOS and app windows skip it.
+ */
+function startsInRoom() {
+  const { pathname, search, hash } = window.location;
+  if (pathname !== import.meta.env.BASE_URL || search || hash) return false;
+  try {
+    return !sessionStorage.getItem(ROOM_PASSED_KEY)
+      && !sessionStorage.getItem("maxnet-os-app-window")
+      && localStorage.getItem("maxnet-os-mode") !== "1";
+  } catch {
+    return false; // storage blocked: we could not remember, so never get in the way
+  }
+}
 
 const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
     game: { type: "portedgame", title: "Game", width: 960, height: 640 },
@@ -173,12 +195,6 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
   }, [user?.id, setProfileOpen]);
 
   useEffect(() => {
-    if (sessionStorage.getItem("pd-visited")) return;
-    sessionStorage.setItem("pd-visited", "1");
-    void pingVisit().catch(() => {});
-  }, []);
-
-  useEffect(() => {
     if (isMobile || isStandaloneApp) return;
     if (localStorage.getItem("pd-news-opened")) return;
     localStorage.setItem("pd-news-opened", "1");
@@ -217,16 +233,33 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
 
 function SiteEntry() {
   const [location, navigate] = useLocation();
-  const inRoom = location === "/room";
+  const [frontDoor, setFrontDoor] = useState(startsInRoom);
+  // /room always shows the room, for anyone who wants to see it again.
+  const inRoom = location === "/room" || (frontDoor && location === "/");
   // The room stays on top while it fades out over the freshly opened desktop.
   const [leavingRoom, setLeavingRoom] = useState(false);
+
+  // Counted here so visitors who only see the room are included.
+  useEffect(() => {
+    if (sessionStorage.getItem("pd-visited")) return;
+    sessionStorage.setItem("pd-visited", "1");
+    void pingVisit().catch(() => {});
+  }, []);
+
+  const enterDesktop = () => {
+    try { sessionStorage.setItem(ROOM_PASSED_KEY, "1"); } catch {}
+    setLeavingRoom(true);
+    setFrontDoor(false);
+    if (location !== "/") navigate("/");
+  };
+
   return (
     <>
       {!inRoom && <AppLayout />}
       {(inRoom || leavingRoom) && (
         <Suspense key="room" fallback={<div className="fixed inset-0 bg-black" />}>
           <RoomMenu
-            onEnter={() => { setLeavingRoom(true); navigate("/"); }}
+            onEnter={enterDesktop}
             onGone={() => setLeavingRoom(false)}
           />
         </Suspense>
