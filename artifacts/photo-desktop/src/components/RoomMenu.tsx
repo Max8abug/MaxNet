@@ -20,11 +20,17 @@ const CORNERS = Object.fromEntries(
   Object.entries(places).map(([id, points]) => [id, points.map(([x, y]) => [x * W, y * H])]),
 ) as Record<ScreenId, Point[]>;
 
-const UNCONNECTED: { id: ScreenId; label: string; color: string }[] = [
-  { id: "green", label: "Green monitor", color: "#5dff94" },
-  { id: "amber", label: "Amber monitor", color: "#ffad3b" },
-  { id: "blue", label: "Blue monitor", color: "#8fb0ff" },
+// `start` is what the start-up screen says it is loading; without it the
+// monitor is not connected to anything yet.
+const SCREENS: { id: ScreenId; label: string; color: string; start?: string }[] = [
+  { id: "green", label: "Social monitor: open MaxNet Social", color: "#5dff94", start: "MaxNet Social" },
+  { id: "amber", label: "Amber monitor: not connected yet", color: "#ffad3b" },
+  { id: "blue", label: "Blue monitor: not connected yet", color: "#8fb0ff" },
+  { id: "desktop", label: "Main monitor: enter the MaxNet desktop", color: "#4ff0e4", start: "MaxNet OS" },
 ];
+
+// The desktop app's interface (artifacts/maxnet-desktop), served by the API server.
+const SOCIAL_URL = `${import.meta.env.BASE_URL}companion/`;
 
 /** Screen outline with the slightly bowed sides of a picture tube. */
 function tube(points: Point[], grow = 0) {
@@ -162,6 +168,20 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
   }, []);
   const later = (run: () => void, ms: number) => { timers.current.push(window.setTimeout(run, ms)); };
 
+  // Browsers can bring this page back exactly as it was left when someone
+  // presses Back from another page; start again instead of showing a dead screen.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setBooting(false);
+      setMachine(null);
+      setZoom(undefined);
+      setPhase("room");
+    };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
+
   // On tall screens the room is wider than the window: start in the middle, swipe to look around.
   useLayoutEffect(() => {
     const middle = () => { const room = roomRef.current; if (room) room.scrollLeft = (room.scrollWidth - room.clientWidth) / 2; };
@@ -207,6 +227,12 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
       }, 450);
       return;
     }
+    if (machine === "green") {
+      // A separate app: the start-up screen stays up until it has loaded.
+      soundRef.current?.stop(0.4);
+      later(() => window.location.assign(SOCIAL_URL), 420);
+      return;
+    }
     // Nothing to boot: switch off and step back into the room.
     soundRef.current?.stop(1.4);
     const quick = reducedMotion();
@@ -235,21 +261,20 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
         <div className="rm-dark" aria-hidden="true" style={{ "--rm-glass": `url(${glass})` } as CSSProperties} />
         <svg className="rm-scene" viewBox={`0 0 ${W} ${H}`}>
           <defs>
-            {[...UNCONNECTED, { id: "desktop" as const, color: "#4ff0e4" }].map(({ id, color }) => (
+            {SCREENS.map(({ id, color }) => (
               <radialGradient key={id} id={`rm-glow-${id}`}>
                 <stop offset="0" stopColor={color} stopOpacity=".42" /><stop offset=".5" stopColor={color} stopOpacity=".14" /><stop offset="1" stopColor={color} stopOpacity="0" />
               </radialGradient>
             ))}
           </defs>
-          {UNCONNECTED.map(({ id, label, color }) => (
-            <Choice key={id} id={id} label={`${label}: not connected yet`} color={color} onChoose={() => powerOn(id)} />
+          {SCREENS.map(({ id, label, color }) => (
+            <Choice key={id} id={id} label={label} color={id === "desktop" ? "#fff" : color} onChoose={() => powerOn(id)} />
           ))}
-          <Choice id="desktop" label="Main monitor: enter the MaxNet desktop" color="#fff" onChoose={() => powerOn("desktop")} />
         </svg>
       </div>
       <div className="rm-vignette" />
       <div className="rm-dust" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
-      {booting && <RoomBios bootable={machine === "desktop"} sound={soundRef.current} onDone={booted} />}
+      {booting && <RoomBios start={SCREENS.find((screen) => screen.id === machine)?.start ?? null} sound={soundRef.current} onDone={booted} />}
     </main>
   );
 }

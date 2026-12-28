@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useGetDesktopState, getGetDesktopStateQueryKey, useGetSiteContent, getGetSiteContentQueryKey, useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
-import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Settings2, LogIn, AlertTriangle, RotateCw, ShieldCheck } from "lucide-react";
+import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Settings2, LogIn, Power, AlertTriangle, RotateCw, ShieldCheck } from "lucide-react";
 import { useVoice } from "@/lib/use-voice";
 import { AnalogClock } from "@/components/clock";
 import { ConversationPicker } from "@/components/conversation-picker";
@@ -30,6 +30,9 @@ const TOP: { id: PaneId; label: string; icon: typeof Newspaper; tint: string }[]
   { id: "users", label: "Users", icon: Users, tint: "bg-[hsl(202_56%_37%)] text-[#eaf7ff]" },
   { id: "settings", label: "Profile Settings", icon: Settings2, tint: "bg-[hsl(258_24%_39%)] text-[#f5efff]" },
 ];
+
+// The installed app has no monitor room to go back to.
+const IN_BROWSER = !/\bElectron\//.test(navigator.userAgent);
 
 export default function Home() {
   const [view, setView] = useState<View>({ kind: "chat", source: "global" });
@@ -113,6 +116,9 @@ export default function Home() {
           </button>
         ) : (
           <button onClick={login} className="flex items-center gap-1.5 rounded-xl border-2 border-foreground bg-card px-3 py-2 text-sm font-bold text-foreground shadow-[2px_2px_0_hsl(var(--foreground))] transition hover:-translate-y-0.5" data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
+        )}
+        {IN_BROWSER && (
+          <a href="/room" title="Quit to the monitor room" className="flex flex-col items-center gap-0.5 rounded-xl border-2 border-foreground bg-card px-2.5 py-1.5 text-xs font-bold text-foreground shadow-[2px_2px_0_hsl(var(--foreground))] transition hover:-translate-y-0.5" data-testid="link-quit"><Power className="h-5 w-5 text-red-700" strokeWidth={3} aria-hidden="true" />Quit</a>
         )}
       </section>
 
