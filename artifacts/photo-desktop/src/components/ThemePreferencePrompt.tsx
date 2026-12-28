@@ -40,8 +40,8 @@ export function ThemePreferencePrompt() {
               const description = isXp
                 ? isDark ? "XP blue with dark surfaces" : "Classic XP blue and green"
                 : isVista ? isDark ? "Dark Aero glass and midnight surfaces" : "Translucent glass and Aero blue"
-                  : isGold ? "Slim gilt frames on a warm gallery wall"
-                    : isSilver ? "Slim silver frames with cool blue accents"
+                  : isGold ? "Notched brass frames on burgundy"
+                    : isSilver ? "Brushed steel frames on slate blue"
                     : isDark ? "Classic desktop in low-light colors" : "Classic bright desktop";
               const iconSurface = isXp
                 ? "rounded-md bg-gradient-to-b from-[#3d8cf5] to-[#0640b0]"
