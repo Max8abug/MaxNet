@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -44,6 +45,16 @@ RUFFLE_FILES = {
     "878d548199cddef07035.wasm": 14_227_884,
 }
 RUFFLE_BYTES = sum(RUFFLE_FILES.values())
+
+# Runs Web Fishing's multiplayer server. It must match the game's engine version.
+GODOT_SERVER_PATH = REPO_ROOT / "selfhost" / "data" / "tools" / "godot-server-3.5"
+GODOT_SERVER_URL = (
+    "https://github.com/godotengine/godot/releases/download/3.5-stable/"
+    "Godot_v3.5-stable_linux_server.64.zip"
+)
+GODOT_SERVER_MEMBER = "Godot_v3.5-stable_linux_server.64"
+GODOT_SERVER_ARCHIVE_SHA256 = "dfa8e55eba3c3340a896a859aafe04c27b33486e4582f1f530a3a6126c843604"
+GODOT_SERVER_BYTES = 36_648_904
 
 # Only the requested game subfolders are fetched. Commits are pinned so a normal
 # site update cannot silently change the game files or expand the download.
@@ -1193,6 +1204,38 @@ def download_file(
     raise RuntimeError(f"Could not download {url}: {last_error}")
 
 
+def install_godot_server() -> None:
+    """Every game still works without this, so a failure is only reported."""
+    if GODOT_SERVER_PATH.is_file() and GODOT_SERVER_PATH.stat().st_size == GODOT_SERVER_BYTES:
+        print("Web Fishing multiplayer server: already installed; skipping")
+        return
+    if platform.system() != "Linux" or platform.machine().lower() not in ("x86_64", "amd64"):
+        print("Web Fishing multiplayer server: only available for 64-bit Intel/AMD Linux; skipping")
+        return
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(GODOT_SERVER_URL, headers={"User-Agent": USER_AGENT}),
+            timeout=120,
+        ) as response:
+            archive = response.read(GODOT_SERVER_BYTES)
+        if hashlib.sha256(archive).hexdigest() != GODOT_SERVER_ARCHIVE_SHA256:
+            raise RuntimeError("the download did not match its checksum")
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            program = bundle.read(GODOT_SERVER_MEMBER)
+        GODOT_SERVER_PATH.parent.mkdir(parents=True, exist_ok=True)
+        partial = GODOT_SERVER_PATH.with_name(GODOT_SERVER_PATH.name + ".part")
+        partial.write_bytes(program)
+        partial.chmod(0o755)
+        os.replace(partial, GODOT_SERVER_PATH)
+        print("Web Fishing multiplayer server: installed")
+    except Exception as error:
+        print(
+            f"Web Fishing multiplayer server: could not be installed ({error}). "
+            "The game still plays offline; run this again to retry.",
+            file=sys.stderr,
+        )
+
+
 def read_previous_manifest() -> dict:
     try:
         return json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
@@ -1494,6 +1537,7 @@ def main() -> int:
             install_game(game, files)
 
         write_manifest(prepared)
+        install_godot_server()
         print("All selected game assets are installed.")
         return 0
     except Exception as error:

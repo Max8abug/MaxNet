@@ -13,6 +13,7 @@ import {
   createPortedGameAssetsRouter,
   shouldServePortedGameRequest,
 } from "./lib/ported-game-assets";
+import { createWebfishing } from "./lib/webfishing/server";
 import { GAME_PORT_DATA_ROOT } from "./lib/game-port-data";
 import { createCompanionApp } from "./companion/app";
 import { loopbackSiteOrigin } from "./companion/lib/site-connection";
@@ -23,6 +24,8 @@ app.set("trust proxy", 1);
 app.use(
   pinoHttp({
     logger,
+    // Players on the fallback connection send many times a second.
+    autoLogging: { ignore: (req) => req.method === "POST" && !!req.url?.startsWith("/ported-games/web-fishing/multiplayer/") },
     serializers: {
       req(req) {
         return {
@@ -40,9 +43,10 @@ app.use(
   }),
 );
 
-const isSelfHostedStatic = process.env["SERVE_STATIC"] === "1";
 const appModuleDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(appModuleDirectory, "../../..");
+const isSelfHostedStatic = process.env["SERVE_STATIC"] === "1";
+export const webfishing = isSelfHostedStatic ? createWebfishing(path.join(repoRoot, "selfhost", "data")) : null;
 const staticDir = path.resolve(repoRoot, "artifacts/photo-desktop/dist/public");
 
 if (isSelfHostedStatic) {
@@ -55,7 +59,8 @@ if (isSelfHostedStatic) {
   ));
 }
 
-if (isSelfHostedStatic) {
+if (webfishing) {
+  app.use(webfishing.router);
   const gameAssetsOnly = createPortedGameAssetsRouter(
     path.join(repoRoot, "selfhost", "data", "ported-games"),
     {

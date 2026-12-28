@@ -5,7 +5,7 @@ process.env.TZ = "UTC";
 
 export {};
 
-const { default: app } = await import("./app");
+const { default: app, webfishing } = await import("./app");
 const { logger } = await import("./lib/logger");
 const { ensureSchema } = await import("./lib/ensure-schema");
 const { startStorageCleanup } = await import("./lib/storage-mutations");
@@ -47,13 +47,18 @@ async function start() {
 
   // The copy that runs on a laptop (local/) only answers that laptop.
   const host = process.env["BIND_HOST"] || "0.0.0.0";
-  app.listen(port, host, (err) => {
+  const server = app.listen(port, host, (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
       process.exit(1);
     }
     logger.info({ port, host }, "Server listening");
   });
+  if (webfishing) {
+    server.on("upgrade", (request, socket, head) => {
+      if (!webfishing.upgrade(request, socket, head)) socket.destroy();
+    });
+  }
 }
 
 void start();

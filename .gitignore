@@ -57,6 +57,8 @@ Thumbs.db
 /selfhost/logs/
 /selfhost/run/
 /selfhost/data/ported-games/
+/selfhost/data/tools/
+/selfhost/data/webfishing-server/
 /selfhost/data/game-user-files/
 /selfhost/data/game-saves/
 /selfhost/data/game-saves-dev/
