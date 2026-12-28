@@ -4,6 +4,7 @@ import depth from "@/assets/monitor-room-depth.webp";
 import glass from "@/assets/monitor-room-glass.webp";
 import mist from "@/assets/monitor-room-mist.webp";
 import places from "@/assets/monitor-room.json";
+import { useVisitCount } from "@/lib/visits";
 import RoomBios from "./RoomBios";
 import { startPc, type PcSound } from "./room-sound";
 import "./RoomMenu.css";
@@ -153,6 +154,22 @@ function Static() {
   return <canvas ref={canvasRef} className="rm-static" width={W} height={H} aria-hidden="true" />;
 }
 
+/** The live number on the visitor monitor, in the gap its picture leaves (screens.cjs), left of the cable. Not a button. */
+function Visitors() {
+  const count = useVisitCount();
+  const [tl, tr, br, bl] = CORNERS.visitors;
+  // Lays a 1024 x 768 sheet, the size of the screen pictures, over the slanted glass.
+  const slope = (a: Point, b: Point, c: Point, d: Point, axis: 0 | 1, size: number) => (b[axis] - a[axis] + d[axis] - c[axis]) / 2 / size;
+  const [cx, cy] = centre(CORNERS.visitors);
+  const matrix = [slope(tl, tr, bl, br, 0, 1024), slope(tl, tr, bl, br, 1, 1024), slope(tl, bl, tr, br, 0, 768), slope(tl, bl, tr, br, 1, 768), cx, cy];
+  return (
+    <svg className="rm-visitors" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={count === null ? "Visitor counter" : `Visitors: ${Number(count)}`}
+      style={{ "--rm-glass": `url(${glass})` } as CSSProperties}>
+      <text transform={`matrix(${matrix.join(" ")}) translate(-172 166)`} textAnchor="middle">{count ?? "-------"}</text>
+    </svg>
+  );
+}
+
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideos }: { onEnter: () => void; onGone: () => void; onAccount: () => void; onHidden: () => void; onVideos: () => void }) {
@@ -265,6 +282,7 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideo
       <h1 className="sr-only">MaxNet: choose a glowing screen</h1>
       <div ref={stageRef} className="rm-stage" style={zoom}>
         <img className="rm-photo" src={photo} alt="" draggable={false} />
+        <Visitors />
         <Static />
         <div className="rm-fog" aria-hidden="true" style={{ "--rm-depth": `url(${depth})`, "--rm-mist": `url(${mist})` } as CSSProperties}>
           <div className="rm-haze" />
