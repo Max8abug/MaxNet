@@ -17,10 +17,9 @@ function EnergyBadge() {
 }
 
 /**
- * Power-on self test. Machines with something to `start` finish on their own; the
- * others stop at a disk error and wait. Any key, click or tap skips ahead or goes back.
+ * Power-on self test, ending with `start` being loaded. Any key, click or tap skips ahead.
  */
-export default function RoomBios({ start, sound, onDone }: { start: string | null; sound: PcSound | null; onDone: () => void }) {
+export default function RoomBios({ start, sound, onDone }: { start: string; sound: PcSound | null; onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [memory, setMemory] = useState(0);
   const doneRef = useRef(onDone);
@@ -43,7 +42,7 @@ export default function RoomBios({ start, sound, onDone }: { start: string | nul
     at(2900, () => { setStep(3); sound?.seek(); });
     at(3500, () => { setStep(4); sound?.seek(); });
     at(4100, () => setStep(5));
-    if (start) at(5100, finish);
+    at(5100, finish);
 
     // Ignore the very key press or click that opened this screen.
     const skip = (event: Event) => {
@@ -59,12 +58,12 @@ export default function RoomBios({ start, sound, onDone }: { start: string | nul
       window.removeEventListener("keydown", skip);
       window.removeEventListener("click", skip);
     };
-  }, [start, sound]);
+  }, [sound]);
 
   return (
     <div className="rm-bios">
       <p className="sr-only" role="status">
-        {step < 5 ? "Computer starting up. Press any key to skip." : start ? `Starting ${start}.` : "No system disk. This computer is not connected yet. Press any key to go back."}
+        {step < 5 ? "Computer starting up. Press any key to skip." : `Starting ${start}.`}
       </p>
       <div className="rm-post" aria-hidden="true">
         {step >= 1 && (
@@ -77,12 +76,10 @@ export default function RoomBios({ start, sound, onDone }: { start: string | nul
           {step >= 2 && `MAX-586 PCI/ISA SYSTEM (2A59IM29)\n\nPENTAMAX CPU at 133MHz\nMemory Test : ${String(memory).padStart(6)}K${memory === MEMORY ? " OK" : ""}\n`}
           {step >= 3 && `\nDetecting IDE Primary Master  ... MAXDISK 1.2GB`}
           {step >= 4 && `\nDetecting IDE Primary Slave   ... None\nDetecting IDE Secondary Master... CD-ROM 8X`}
-          {step >= 5 && (start
-            ? `\n\nStarting ${start}...\n`
-            : `\n\nDISK BOOT FAILURE, INSERT SYSTEM DISK\nPress any key or tap to go back\n`)}
+          {step >= 5 && `\n\nStarting ${start}...\n`}
           <span className="rm-caret">_</span>
         </pre>
-        <footer>{step >= 5 && !start ? "" : "Press any key or tap to skip"}{"\n"}12/28/97-MAX586-2A59IM29C-00</footer>
+        <footer>Press any key or tap to skip{"\n"}12/28/97-MAX586-2A59IM29C-00</footer>
       </div>
     </div>
   );

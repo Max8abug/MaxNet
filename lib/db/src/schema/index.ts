@@ -23,3 +23,4 @@ export * from "./planner";
 export * from "./personal-playlists";
 export * from "./storage-cleanup";
 export * from "./hidden-room";
+export * from "./videos";

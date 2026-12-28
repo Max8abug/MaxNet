@@ -5,6 +5,8 @@ export const ROOM_PATH = "/";
 export const DESKTOP_PATH = "/desktop";
 /** The hidden room behind the smashed monitor. Nothing else links to it. */
 export const HIDDEN_PATH = "/hearth";
+/** The television and tape shelf. */
+export const VIDEOS_PATH = "/videos";
 
 const isDesktopPath = (path: string) => path === DESKTOP_PATH || path.startsWith(DESKTOP_PATH + "/");
 

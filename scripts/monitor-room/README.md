@@ -25,3 +25,14 @@ and fire are.
 ```bash
 venv/bin/python cellar.py out 2000 32 ../../artifacts/photo-desktop/src/assets
 ```
+
+## TV room picture
+
+`den.py` makes the room behind the VIDEOS monitor (`/videos`) in the same way:
+the room by lamplight, the same view lit by the television, and where the
+screen, the recorder's clock and the shelves are. The shelves are empty in the
+picture; the page puts the tapes on them.
+
+```bash
+venv/bin/python den.py out 2000 40 ../../artifacts/photo-desktop/src/assets
+```
