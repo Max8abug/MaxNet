@@ -11,18 +11,31 @@ interface QItem { id: string; videoId: string; addedBy: string; addedAt: string 
 interface Sync { videoId: string; startedAt: string | null; setBy: string; serverNow: string; queue: QItem[]; skipCount: number; totalVotes: number; myVote: string | null; canManage: boolean }
 const P = "/youtube/sync";
 
-type YTPlayer = { seekTo(s: number, a: boolean): void; getCurrentTime(): number; loadVideoById(o: { videoId: string; startSeconds: number }): void; getVideoData?(): { video_id: string }; playVideo(): void; destroy(): void };
+type YTPlayer = { seekTo(s: number, a: boolean): void; getCurrentTime(): number; getDuration(): number; getPlayerState(): number; getVideoData?(): { isLive?: boolean }; playVideo(): void; destroy(): void };
 declare global { interface Window { YT?: { Player: new (el: HTMLElement, o: unknown) => YTPlayer }; onYouTubeIframeAPIReady?: () => void } }
 
 let ytPromise: Promise<void> | null = null;
 function loadYT() {
   if (window.YT?.Player) return Promise.resolve();
-  if (!ytPromise) ytPromise = new Promise((res) => {
+  if (!ytPromise) ytPromise = new Promise((res, reject) => {
     const prev = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => { prev?.(); res(); };
-    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s);
+    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; s.onerror = () => { ytPromise = null; s.remove(); reject(new Error("blocked")); }; document.head.appendChild(s);
   });
   return ytPromise;
+}
+
+const ENDED = 0, PLAYING = 1;
+/** Seconds the player is ahead of everyone else, or null when it should be left alone. */
+function driftOf(p: YTPlayer, elapsed: number): { drift: number; want: number } | null {
+  const state = p.getPlayerState(), length = p.getDuration();
+  // Not while it is paused, loading or showing an ad, and never on a live stream.
+  if ((state !== PLAYING && state !== ENDED) || !(length > 0) || p.getVideoData?.().isLive) return null;
+  // A video that has finished goes round again, still together. Without this the
+  // time to seek to is past the end, and it never plays.
+  const want = elapsed % length;
+  const drift = p.getCurrentTime() - want;
+  return { want, drift: drift - Math.round(drift / length) * length };
 }
 
 function parseId(input: string) {
@@ -45,6 +58,7 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
   const [ready, setReady] = useState(false);
   const [drift, setDrift] = useState<number | null>(null);
   const [ytErr, setYtErr] = useState<string | null>(null);
+  const [plain, setPlain] = useState(false);
   const vid = sync?.videoId || "";
   const expRef = useRef(expected); expRef.current = expected;
 
@@ -57,19 +71,26 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
       player.current = new window.YT.Player(el, {
         videoId: vid, width: "100%", height: "100%",
         playerVars: { autoplay: 1, start: Math.floor(expRef.current()), playsinline: 1, rel: 0 },
-        events: { onReady: (e: { target: YTPlayer }) => { e.target.seekTo(expRef.current(), true); e.target.playVideo(); setReady(true); }, onError: () => setYtErr("YouTube refused to play this video here.") },
+        events: { onReady: (e: { target: YTPlayer }) => { e.target.playVideo(); setReady(true); }, onError: () => setYtErr("YouTube refused to play this video here.") },
       });
-    }).catch(() => setYtErr("Couldn't load the YouTube player."));
-    return () => { cancelled = true; setReady(false); setYtErr(null); try { player.current?.destroy(); } catch { /* noop */ } player.current = null; };
+    }).catch(() => { // Plays without staying in step, like the desktop's player.
+      if (cancelled) return;
+      const frame = document.createElement("iframe");
+      frame.src = `https://www.youtube.com/embed/${vid}?autoplay=1&playsinline=1&rel=0&start=${Math.floor(expRef.current())}`;
+      frame.allow = "autoplay; encrypted-media; fullscreen"; frame.title = "Synced YouTube player";
+      el.replaceWith(frame);
+      setPlain(true);
+    });
+    return () => { cancelled = true; setReady(false); setDrift(null); setPlain(false); setYtErr(null); try { player.current?.destroy(); } catch { /* noop */ } player.current = null; };
   }, [vid]);
 
   useEffect(() => {
     if (!ready) return;
     const t = setInterval(() => {
       const p = player.current; if (!p) return;
-      const want = expRef.current(); const have = p.getCurrentTime();
-      const d = have - want; setDrift(d);
-      if (Math.abs(d) > 3) p.seekTo(want, true);
+      const now = driftOf(p, expRef.current());
+      setDrift(now && now.drift);
+      if (now && (Math.abs(now.drift) > 3 || p.getPlayerState() === ENDED)) p.seekTo(now.want, true);
     }, 2000);
     return () => clearInterval(t);
   }, [ready]);
@@ -82,7 +103,7 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
   return (
     <PaneFrame title="Synced YouTube" kicker="everyone, same second" icon={<Tv className="h-5 w-5" />}
       actions={sync && vid ? <span className={cn("hidden items-center gap-1.5 rounded-full border-2 border-foreground px-2.5 py-0.5 font-mono text-[11px] font-bold sm:flex", ready && drift !== null && Math.abs(drift) <= 3 ? "bg-secondary text-secondary-foreground" : "bg-card")} data-testid="status-sync">
-        <span className={cn("h-2 w-2 rounded-full", ready ? "bg-accent pulse-dot" : "bg-muted-foreground")} />{!ready ? "loading player" : drift === null ? "syncing" : Math.abs(drift) <= 3 ? "in sync" : "catching up"}</span> : null}>
+        <span className={cn("h-2 w-2 rounded-full", ready ? "bg-accent pulse-dot" : "bg-muted-foreground")} />{plain ? "playing" : !ready ? "loading player" : drift === null ? "waiting" : Math.abs(drift) <= 3 ? "in sync" : "catching up"}</span> : null}>
       <div className="mx-auto max-w-3xl space-y-4">
         {q.isLoading ? <Skeleton className="aspect-video w-full rounded-2xl" /> : q.isError ? <PaneError error={q.error} retry={() => q.refetch()} /> : !vid ? (
           <div className="grid aspect-video place-items-center rounded-2xl border-2 border-dashed border-foreground/50 bg-card text-center"><div><Tv className="mx-auto h-10 w-10 text-muted-foreground" /><p className="font-display mt-2 text-2xl">The TV is off.</p><p className="text-sm text-muted-foreground">Queue a video and it starts for everyone.</p></div></div>
