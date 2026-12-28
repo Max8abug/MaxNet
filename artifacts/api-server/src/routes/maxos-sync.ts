@@ -9,15 +9,12 @@ import {
   RedeemMaxOsSetupCodeBody,
   RedeemMaxOsSetupCodeResponse,
 } from "@workspace/api-zod";
+import { baseDisplayTheme } from "../lib/display-themes";
 import { getDeviceReview } from "../lib/device-tracking";
 import { getUserPermissions } from "./ranks";
 
 const router: IRouter = Router();
 const CODE_TTL_MS = 3 * 60 * 1000;
-const DISPLAY_THEMES = new Set([
-  "classic-light", "classic-dark", "xp-light", "xp-dark",
-  "vista", "vista-dark", "gold", "silver",
-]);
 
 // MaxOS launchers follow the MaxNet site's published launcher availability.
 // Site permissions remain MaxNet-only and never grant Linux administrator rights.
@@ -101,9 +98,7 @@ router.post("/os/setup/request", async (req, res, next): Promise<void> => {
       .filter(([, archiveIds]) => archiveIds.length === 0 || archiveIds.some((id) => !archived.has(id)))
       .map(([id]) => id);
 
-    const theme = typeof user.displayTheme === "string" && DISPLAY_THEMES.has(user.displayTheme)
-      ? user.displayTheme
-      : null;
+    const theme = baseDisplayTheme(user.displayTheme);
     const payload = {
       version: 1,
       username: user.username,

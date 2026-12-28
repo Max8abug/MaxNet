@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useAuth } from "../lib/auth-store";
 import { changePassword, changeUsername, type MaxNetServicePreference } from "../lib/api";
-import { THEME_OPTIONS, useThemeMode } from "../lib/theme";
+import { ThemeChoices, useThemeMode } from "../lib/theme";
 import { TIME_ZONE_OPTIONS } from "../lib/time-settings";
 import { fileToDataUrl } from "../lib/image-upload";
 import { announceAccountChange } from "../lib/account-sync";
@@ -343,9 +343,7 @@ export function ProfileDialog({ onClose, mobile = false }: Props) {
                 onChange={(e) => setTheme(e.target.value as Parameters<typeof setTheme>[0])}
                 data-testid="select-profile-display-theme"
               >
-                {THEME_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}</option>
-                ))}
+                <ThemeChoices />
               </select>
               <p className="mt-1 text-[10px]" role="status">
                 {themeSaving ? "Saving theme…" : themeError ? "Your previous theme has been restored." : "Saved to your account; applies across the desktop and your signed-in devices."}

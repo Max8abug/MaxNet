@@ -43,6 +43,7 @@ export function Desktop({ page, appOnly = false }: { page: string; appOnly?: boo
   return (
     <div
       ref={boundsRef}
+      data-own-background={backgroundUrl || user?.backgroundColor ? "" : undefined}
       className={`desktop-surface absolute inset-0 overflow-hidden ${darkMode && !backgroundUrl ? "dark-solid-background" : ""}`}
       style={{ minWidth: '100vw', minHeight: '100vh', ...bgStyle }}
     >

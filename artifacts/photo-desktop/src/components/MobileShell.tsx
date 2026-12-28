@@ -1,3 +1,4 @@
+import { PixelIcon, windowIcon } from '../lib/pixel-icons';
 import type { ComponentType, CSSProperties, RefObject } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -178,7 +179,7 @@ export function MobileShell({ page }: { page: string }) {
     window.addEventListener("focus", onFocus);
     return () => { clearInterval(timer); window.removeEventListener("focus", onFocus); };
   }, [refreshFeatureArchives]);
-  const { darkMode } = useThemeMode();
+  const { darkMode, legacy } = useThemeMode();
   const serverNow = useServerNow();
   const savedWindows = useDesktopStore(
     (state) => state.windows[page] ?? EMPTY_WINDOWS,
@@ -362,7 +363,7 @@ export function MobileShell({ page }: { page: string }) {
         aria-label={`Open ${app.label}${count ? `, ${count} new` : ''}`}
       >
         <span className="mobile-tile" style={{ color: GROUPS[app.group].color }}>
-          <Icon strokeWidth={1.8} aria-hidden="true" />
+          {legacy ? <Icon strokeWidth={1.8} aria-hidden="true" /> : <PixelIcon name={windowIcon(app.type)} size={32} />}
           {badge(app.type)}
         </span>
         <span className="mobile-icon-label">{app.label}</span>
@@ -397,7 +398,7 @@ export function MobileShell({ page }: { page: string }) {
 
   if (openWindow) {
     return (
-      <div className="mobile-shell relative flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-testid="mobile-app-view">
+      <div className="mobile-shell relative flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-own-background={backgroundUrl ? "" : undefined} data-testid="mobile-app-view">
         {reminderBanner}
         <div ref={boundsRef} className="mobile-window-stage relative min-h-0 flex-1 overflow-hidden" data-testid="mobile-window-stage"
           data-typing={typing || undefined}
@@ -419,7 +420,7 @@ export function MobileShell({ page }: { page: string }) {
   }
 
   return (
-    <div className="mobile-shell flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-testid="mobile-home-screen">
+    <div className="mobile-shell flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-own-background={backgroundUrl ? "" : undefined} data-testid="mobile-home-screen">
       <header className="mobile-phone-status flex shrink-0 items-center justify-between gap-3 px-3" data-testid="mobile-status-bar">
         <h1 className="truncate">{siteSettings.siteName || 'MaxNet'}</h1>
         <span className="mobile-phone-time shrink-0">{formatLocalTime(serverNow)}</span>
