@@ -18,12 +18,12 @@
 .vr-room :is(button, input):focus-visible { outline: 3px solid #ffc46b; outline-offset: 2px; }
 
 /* Television */
-.vr-screen { container-type: size; pointer-events: auto; overflow: hidden; background: #000; border-radius: 11.2% / 14.9%; outline: 0; font-size: 1.25em; }
+.vr-screen { container-type: size; pointer-events: auto; overflow: hidden; background: #000; border-radius: 6.25% / 8.33%; outline: 0; font-size: 1.25em; }
 .vr-screen video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .vr-screen video[hidden] { display: none; }
 .vr-snow { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .vr-tube { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.vr-glass { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 3em rgb(0 0 0 / .55); background: linear-gradient(118deg, rgb(255 255 255 / .07) 12%, transparent 34%); }
+.vr-glass { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 1.6em rgb(0 0 0 / .45); background: linear-gradient(118deg, rgb(255 255 255 / .07) 12%, transparent 34%); }
 .vr-screen > :not(.vr-tube) + .vr-glass { background: linear-gradient(118deg, rgb(255 255 255 / .07) 12%, transparent 34%), repeating-linear-gradient(rgb(0 0 0 / .16) 0 1px, transparent 1px 3px); } /* no WebGL */
 .vr-blue { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; padding: 12% 9%; background: radial-gradient(#1f45bb, #0b1f74); color: #e6edff; text-shadow: 0 0 .5em rgb(200 215 255 / .7); }
 .vr-blue span { position: absolute; left: 9%; top: 10%; }
@@ -54,7 +54,7 @@
 /* Tapes, piled on the shelves. Each is its own picture, with the shadow it casts. */
 .vr-shelf { inset: 0; margin: 0; padding: 0; list-style: none; }
 .vr-shelf li, .vr-shelf li > * { position: absolute; }
-.vr-shelf li { transition: translate .18s ease-out, opacity .2s, filter .18s; }
+.vr-shelf li { translate: var(--x, 0) var(--y, 0); transition: translate .18s ease-out, opacity .2s, filter .18s; }
 .vr-shelf i, .vr-shelf svg { inset: 0; width: 100%; height: 100%; }
 .vr-shelf i { background-repeat: no-repeat; }
 .vr-writing { display: flex; align-items: center; justify-content: center; overflow: hidden; transform-origin: 0 0; opacity: .9; }
@@ -63,9 +63,9 @@
 .vr-shelf svg { pointer-events: none; overflow: visible; }
 .vr-shelf polygon { fill: none; stroke: none; }
 .vr-shelf li:has(:focus-visible) polygon { stroke: #ffc46b; stroke-width: 3px; }
-.vr-shelf li:has(.vr-tape:is(:hover, :focus-visible):enabled) { translate: calc(var(--s) * -.005) calc(var(--s) * .001); filter: brightness(1.5); }
-.vr-shelf .vr-dropped { translate: 0 calc(var(--s) * var(--drop)); transition-delay: .15s; }
-.vr-shelf .vr-out { opacity: 0; translate: calc(var(--s) * -.02) 0; pointer-events: none; }
+.vr-shelf li:has(.vr-tape:is(:hover, :focus-visible):enabled) { --x: calc(var(--s) * -.005); filter: brightness(1.5); }
+.vr-shelf .vr-dropped { --y: calc(var(--s) * var(--drop)); transition-delay: .15s; }
+.vr-shelf .vr-out { --x: calc(var(--s) * -.02); opacity: 0; pointer-events: none; }
 
 /* Top bar */
 .vr-bar { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; pointer-events: none; }

@@ -18,9 +18,9 @@ vec3 at(vec2 p) {
 }
 float luma(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 void main() {
-  // The tube bulges towards the viewer.
+  // The tube bulges towards the viewer. The picture runs slightly past the edges, so it fills the glass.
   vec2 c = v * 2. - 1.;
-  c *= 1. + .035 * dot(c.yx * c.yx, vec2(1.)) - .012;
+  c *= 1. + .035 * dot(c.yx * c.yx, vec2(1.)) - .055;
   vec2 uv = c * .5 + .5;
   float line = floor(uv.y * 240.), tick = floor(time * 24.);
 
@@ -37,7 +37,7 @@ void main() {
   float drop = step(.9985, rnd(vec2(line, tick * 3.))) * step(rnd(vec2(tick, line)), uv.x) * step(uv.x, rnd(vec2(tick, line)) + .09);
   float lines = clamp(size.y / 3., 100., 240.);
   float scan = .5 + .5 * cos(v.y * lines * 6.28318);
-  float edge = smoothstep(1.45, .55, length(c * vec2(.92, 1.)));
+  float edge = smoothstep(1.65, .75, length(c * vec2(.92, 1.)));
 
   if (playing < .5) {                                                        // only the glass and some fuzz, over whatever is below
     float light = max(0., grain * .16 + streak * .25), dark = .2 * (1. - scan) + max(0., -grain * .16) + .25 * (1. - edge);

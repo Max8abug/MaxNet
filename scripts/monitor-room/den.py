@@ -55,8 +55,8 @@ bevel(box((0, -.012, .045), (4, .03, .10), VENEER), .006)
 box((0, -1.4, -.01), (5, 3, .02), CARPET)
 
 # ---------------------------------------------------------------- television on a low cabinet, with a recorder between
-TX, TW, TH, TZ = .437, 1.00, .80, .708             # middle and size of the television's face, 4:3
-SW, SH, SZ, FY = .76, .57, TZ + .030, -.46         # its glass, also 4:3; FY is the front
+TX, TW, TH, TZ = .437, 1.00, .83, .723             # middle and size of the television's face, 4:3
+SW, SH, SZ, FY = .80, .60, TZ + .045, -.46         # its glass, also 4:3; FY is the front
 before = set(scene.objects)
 box((0, -.24, .10), (1.02, .44, .20), VENEER, round_=.006)
 for s in (-1, 1):
@@ -81,8 +81,8 @@ for s in (-1, 1):
     bevel(box((0, FY + .05, TZ + s * (TH / 2 - .015)), (TW, .13, .030), VENEER), .007)
     bevel(box((s * (TW / 2 - RAIL / 2), FY + .05, TZ), (RAIL, .128, TH - .06), VENEER_UP), .007)
 STRIP = .09; APH, AZ = INH - STRIP, TZ + STRIP / 2      # height of the dials' strip, then of the wood around the tube and its middle
-loft([ring(INW, APH, .003, FY + .022, AZ), ring(SW + .034, SH + .026, .10, FY + .020, SZ), ring(SW + .022, SH + .016, .095, FY + .010, SZ)], BROWN, None, cap=False)
-loft([ring(SW + .022, SH + .016, .095, FY + .010, SZ), ring(SW + .010, SH + .008, .090, FY + .010, SZ), ring(SW, SH, .085, FY + .034, SZ)], BRASS, None, cap=False)
+loft([ring(INW, APH, .003, FY + .022, AZ), ring(SW + .034, SH + .034, .062, FY + .020, SZ), ring(SW + .022, SH + .022, .058, FY + .010, SZ)], BROWN, None, cap=False)
+loft([ring(SW + .022, SH + .022, .058, FY + .010, SZ), ring(SW + .010, SH + .010, .054, FY + .010, SZ), ring(SW, SH, .050, FY + .034, SZ)], BRASS, None, cap=False)
 N = 28; v = []; f = []                              # bulging glass
 for j in range(N + 1):
     for i in range(N + 1):
