@@ -85,6 +85,25 @@ export function isAdminUsername(username: string): boolean {
   return username === ADMIN_USERNAME || username === "sladenator";
 }
 
+// A session remembers the username it signed in with, but routes use that name
+// to decide whose messages and posts to show. Take the current one from the
+// account on every request, so a rename made elsewhere applies at once and a
+// deleted account's session cannot go on using its name.
+export const refreshSessionUser: RequestHandler = async (req, _res, next) => {
+  if (req.session.userId) {
+    const [user] = await db.select({ username: usersTable.username }).from(usersTable)
+      .where(eq(usersTable.id, req.session.userId)).limit(1);
+    if (!user) {
+      delete req.session.userId;
+      delete req.session.username;
+      delete req.session.isAdmin;
+    } else if (req.session.username !== user.username) {
+      req.session.username = user.username;
+    }
+  }
+  next();
+};
+
 // Throttled "last seen" bump: every authenticated request runs through this
 // middleware, but we only actually hit the database at most once per user per
 // PRESENCE_BUMP_MS. Anything more frequent would flood the DB on a busy site

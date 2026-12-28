@@ -39,6 +39,8 @@ const ADDED = [
   ["social_notifications", "socialNotificationsTable"], ["planner_entries", "plannerEntriesTable"],
   ["personal_youtube_playlists", "personalYouTubePlaylistsTable"],
 ] as const;
+// Newer than both lists above, which must stay as they are to recognize older backups.
+const RECENT = [["retired_usernames", "retiredUsernamesTable"]] as const;
 // Created only where the companion is hosted (SERVE_STATIC=1).
 const COMPANION = [
   ["companion_profiles", "appProfiles"], ["companion_rooms", "appRooms"],
@@ -60,7 +62,14 @@ const resolve = (list: readonly (readonly [string, keyof typeof schema])[]): Bac
 export const CORE_TABLES = resolve(CORE);
 const ADDED_TABLES = resolve(ADDED);
 export const COMPANION_TABLES = resolve(COMPANION);
-export const TABLES = [...CORE_TABLES, ...ADDED_TABLES, ...COMPANION_TABLES];
+const RECENT_TABLES = resolve(RECENT);
+const SITE_TABLES = [...CORE_TABLES, ...ADDED_TABLES, ...RECENT_TABLES];
+export const TABLES = [...SITE_TABLES, ...COMPANION_TABLES];
+// What a complete version 2 backup may contain, by the age and kind of installation.
+export const GENERATIONS = [
+  CORE_TABLES, [...CORE_TABLES, ...ADDED_TABLES], [...CORE_TABLES, ...ADDED_TABLES, ...COMPANION_TABLES],
+  SITE_TABLES, TABLES,
+];
 
 type Executor = Pick<typeof db, "execute">;
 
@@ -69,7 +78,7 @@ export async function activeTables(executor: Executor): Promise<BackupTable[]> {
   const result = await executor.execute<{ present: boolean }>(
     sql`SELECT to_regclass('public.companion_rooms') IS NOT NULL AS present`,
   );
-  return result.rows[0]?.present ? TABLES : [...CORE_TABLES, ...ADDED_TABLES];
+  return result.rows[0]?.present ? TABLES : SITE_TABLES;
 }
 
 // Match a version 2 manifest to a known coverage generation. Anything else is
@@ -78,7 +87,7 @@ export function tablesForManifest(counts: unknown): BackupTable[] | null {
   if (!counts || typeof counts !== "object" || Array.isArray(counts)) return null;
   const manifest = counts as Record<string, unknown>;
   const names = Object.keys(manifest);
-  const covered = [CORE_TABLES, [...CORE_TABLES, ...ADDED_TABLES], TABLES].find(list =>
+  const covered = GENERATIONS.find(list =>
     list.length === names.length && list.every(t => Object.hasOwn(manifest, t.name)));
   if (!covered || covered.some(t => !Number.isSafeInteger(manifest[t.name]) || (manifest[t.name] as number) < 0)) return null;
   return covered;

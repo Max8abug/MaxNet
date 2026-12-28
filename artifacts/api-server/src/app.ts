@@ -6,7 +6,7 @@ import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { db, siteSettingsTable } from "@workspace/db";
-import { sessionMiddleware, trackPresence } from "./lib/auth";
+import { refreshSessionUser, sessionMiddleware, trackPresence } from "./lib/auth";
 import { ensureDeviceCookie } from "./lib/device-tracking";
 import { recordError, describeError } from "./lib/error-buffer";
 import {
@@ -100,6 +100,7 @@ app.use((req, res, next) => {
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 app.use(ensureDeviceCookie);
 app.use(sessionMiddleware);
+app.use(refreshSessionUser);
 app.use(trackPresence);
 
 app.use("/api", router);

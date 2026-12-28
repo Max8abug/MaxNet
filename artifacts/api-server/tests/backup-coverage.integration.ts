@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as schema from "@workspace/db";
 import { pool } from "@workspace/db";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
-import { CORE_TABLES, COMPANION_TABLES, EXCLUDED_TABLES, TABLES } from "../src/lib/site-backup";
+import { CORE_TABLES, COMPANION_TABLES, EXCLUDED_TABLES, GENERATIONS, TABLES } from "../src/lib/site-backup";
 
 const FILE_TABLES = ["wiki_pages", "wiki_assets", "hosted_sites", "hosted_site_files"];
 const rowCount = async (table: string) =>
@@ -85,6 +85,16 @@ export async function checkOlderBackups(admin: string, payload: any, request: (r
   await upload(siteOnly.sessionId, site);
   await request("/admin/import/commit", { sessionId: siteOnly.sessionId });
   await check("version 2 without companion");
+
+  // From before retired usernames were recorded, with and without the companion.
+  for (const generation of GENERATIONS.slice(1, 3)) {
+    const older = pick(generation.map(t => t.name));
+    assert(!older.retired_usernames);
+    const begun = await request("/admin/import/begin", { confirm: true, version: 2, fileSessionId: await prepare(payload), tableCounts: counts(older) });
+    await upload(begun.sessionId, older);
+    await request("/admin/import/commit", { sessionId: begun.sessionId });
+    await check("version 2 without retired usernames");
+  }
 
   const { users: _users, ...truncated } = counts(core);
   await request("/admin/import/begin", { confirm: true, version: 2, fileSessionId: await prepare(payload), tableCounts: truncated }, 400);
