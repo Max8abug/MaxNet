@@ -3,7 +3,7 @@ import { Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { DESKTOP_PATH, HIDDEN_PATH, ROOM_PATH, VIDEOS_PATH, desktopPage, shortcutPath } from "@/lib/desktop-path";
 import { Desktop } from "@/components/Desktop";
 import { Taskbar } from "@/components/Taskbar";
-import { pingVisit } from "@/lib/api";
+import { countVisit } from "@/lib/visits";
 import { useDesktopStore, type WindowData } from "@/store";
 import { THEME_OPTIONS, ThemeProvider, useThemeMode, type AppTheme } from "@/lib/theme";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
@@ -247,11 +247,7 @@ function SiteEntry() {
   const [leavingRoom, setLeavingRoom] = useState(false);
 
   // Counted here so visitors who only see the room are included.
-  useEffect(() => {
-    if (sessionStorage.getItem("pd-visited")) return;
-    sessionStorage.setItem("pd-visited", "1");
-    void pingVisit().catch(() => {});
-  }, []);
+  useEffect(() => { void countVisit(); }, []);
 
   const enterDesktop = () => {
     setLeavingRoom(inRoom);
