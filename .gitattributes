@@ -1,0 +1,4 @@
+# Windows only reads this one correctly with its own line endings; the others must not have them.
+/local/start-windows.cmd -text
+/local/start.sh text eol=lf
+/local/start-mac.command text eol=lf

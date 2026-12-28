@@ -48,6 +48,7 @@ export async function ensureSchema(): Promise<void> {
       created_at timestamp NOT NULL DEFAULT now()
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS cafe_avatar jsonb NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS show_on_globe boolean NOT NULL DEFAULT true;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS rank text;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS time_zone text;
     ALTER TABLE users ADD COLUMN IF NOT EXISTS service_preference text;
@@ -453,6 +454,19 @@ export async function ensureSchema(): Promise<void> {
       content_type text NOT NULL,
       size_bytes bigint NOT NULL,
       created_at timestamp NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS globe_notes (
+      id serial PRIMARY KEY,
+      user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      place text NOT NULL,
+      lat double precision NOT NULL,
+      lon double precision NOT NULL,
+      city text NOT NULL,
+      country text NOT NULL,
+      body text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now(),
+      CONSTRAINT globe_notes_user_place_key UNIQUE (user_id, place)
     );
 
     CREATE TABLE IF NOT EXISTS photos (

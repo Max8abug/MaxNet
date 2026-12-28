@@ -63,3 +63,8 @@ Thumbs.db
 
 /generated-artifacts/
 /desktop/node_modules/
+
+# The laptop copy: its database, uploads and downloaded tools
+/local/data/
+/local/node_modules/
+/local/tools/

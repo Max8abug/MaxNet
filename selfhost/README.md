@@ -6,6 +6,9 @@ The desktop companion is included at `/companion/`; see
 PostgreSQL stores records and file metadata. Wiki and mini-site uploads live
 on the server's disk.
 
+To run a private copy on a laptop for working on the site, see
+[local/README.md](../local/README.md) instead.
+
 ---
 
 ## Quick Start
@@ -180,7 +183,7 @@ dm_group_members, dm_reports, music_playlists, network_news, social_posts,
 social_follows, social_post_likes, social_post_comments, social_comment_likes,
 social_comment_reposts, social_post_reposts, social_notifications,
 planner_entries, personal_youtube_playlists, retired_usernames, hidden_posts,
-videos
+videos, globe_notes
 ```
 
 Where the companion is hosted, also: `companion_profiles`, `companion_rooms`,

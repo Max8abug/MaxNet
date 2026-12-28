@@ -53,6 +53,7 @@ const COMPANION = [
 // before it still restore.
 const HIDDEN_ROOM = [["hidden_posts", "hiddenPostsTable"]] as const;
 const VIDEOS = [["videos", "videosTable"]] as const;
+const GLOBE = [["globe_notes", "globeNotesTable"]] as const;
 // Short-lived or per-device state. A coverage test requires every schema table
 // to be backed up or listed here, so a new table cannot be forgotten silently.
 export const EXCLUDED_TABLES = [
@@ -69,13 +70,15 @@ export const COMPANION_TABLES = resolve(COMPANION);
 const RECENT_TABLES = resolve(RECENT);
 const BEFORE_HIDDEN_ROOM = [...CORE_TABLES, ...ADDED_TABLES, ...RECENT_TABLES];
 const BEFORE_VIDEOS = [...BEFORE_HIDDEN_ROOM, ...resolve(HIDDEN_ROOM)];
-const SITE_TABLES = [...BEFORE_VIDEOS, ...resolve(VIDEOS)];
+const BEFORE_GLOBE = [...BEFORE_VIDEOS, ...resolve(VIDEOS)];
+const SITE_TABLES = [...BEFORE_GLOBE, ...resolve(GLOBE)];
 export const TABLES = [...SITE_TABLES, ...COMPANION_TABLES];
 // What a complete version 2 backup may contain, by the age and kind of installation.
 export const GENERATIONS = [
   CORE_TABLES, [...CORE_TABLES, ...ADDED_TABLES], [...CORE_TABLES, ...ADDED_TABLES, ...COMPANION_TABLES],
   BEFORE_HIDDEN_ROOM, [...BEFORE_HIDDEN_ROOM, ...COMPANION_TABLES],
   BEFORE_VIDEOS, [...BEFORE_VIDEOS, ...COMPANION_TABLES],
+  BEFORE_GLOBE, [...BEFORE_GLOBE, ...COMPANION_TABLES],
   SITE_TABLES, TABLES,
 ];
 
