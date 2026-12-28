@@ -148,7 +148,12 @@ const GAME_INDEXEDDB_BOOTSTRAP = `<script>
 (() => {
   const boot = window.__pdGameSaveBootstrap;
   if (!boot) return;
-  const dbFile = name => /^[A-Za-z0-9_-]{1,64}$/.test(name) ? "idb-"+name+".json" : null;
+  // Godot and Unity name theirs after a folder, such as "/userfs". File names
+  // may only hold letters, digits, _ and -, so anything else is written as a code.
+  const dbFile = name => {
+    const safe = String(name).replace(/[^A-Za-z0-9_-]/g, c => "_x" + c.codePointAt(0).toString(16) + "_");
+    return safe && safe.length <= 64 ? "idb-" + safe + ".json" : null;
+  };
   const dbs = new Map(), pending = new Map();
   const b64 = bytes => { let s = ""; const a = new Uint8Array(bytes); for (let i=0;i<a.length;i+=0x8000) s += String.fromCharCode(...a.subarray(i,i+0x8000)); return btoa(s); };
   const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
