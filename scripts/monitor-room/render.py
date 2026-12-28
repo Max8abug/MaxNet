@@ -311,7 +311,7 @@ def web(corner, a, b, spokes=8, rings=9):
 ROWS = [0.0, .575, 1.15]
 layout = [
     # x, row, w, h, tone, style, yaw
-    ("a1", -1.19, 2, .43, .405, 1, 0, 15, {"lit": "visitors", "strength": 1.9}), ("a3", -.24, 2, .39, .37, 3, 1, -23, {}),
+    ("a1", -1.19, 2, .43, .405, 1, 0, 15, {"lit": "visitors", "strength": 2.2}), ("a3", -.24, 2, .39, .37, 3, 1, -23, {}),
     ("a4", .235, 2, .43, .415, 0, 0, 9, {"note": "dead?"}),
     ("a5", .76, 2, .42, .40, 4, 1, -11, {"lit": "amber", "strength": 2.6}), ("a6", 1.22, 2, .42, .40, 1, 2, 157, {"y": .42}),
     ("b1", -1.17, 1, .44, .425, 0, 1, 12, {"lit": "green", "strength": 2.4}),
@@ -470,7 +470,7 @@ area((-1.9, -2.6, 2.35), (0, .1, .8), (1.1, .7), 21, (.70, .83, 1.0))      # hig
 area((1.7, -3.6, 1.2), (0, 0, .8), (.5, 1.7), 5, (1.0, .72, .42))        # doorway behind the viewer
 area((0, .35, 2.4), (0, .9, .8), (2.6, .2), 7, (.75, .85, .8))           # spill down the wall
 area((.1, -1.5, 2.45), (0, .1, .7), (.5, .5), 2.6, (1.0, .80, .56))          # tired ceiling bulb
-for name, color, energy in (("visitors", (.9, 1, .88), .7), ("desktop", (.35, 1, .95), 1.5), ("green", (.2, 1, .42), 1.0), ("amber", (1, .52, .12), 1.0), ("blue", (.25, .45, 1), 1.3)):
+for name, color, energy in (("visitors", (.72, .3, 1), .9), ("desktop", (.35, 1, .95), 1.5), ("green", (.2, 1, .42), 1.0), ("amber", (1, .52, .12), 1.0), ("blue", (.25, .45, 1), 1.3)):
     # Coloured spill on the bezel, shelf and neighbours; never seen directly.
     root, sw, sh, sz = LIT[name]
     data = bpy.data.lights.new(name, "POINT"); data.energy = energy; data.color = color; data.shadow_soft_size = .14
