@@ -101,9 +101,9 @@ export default function Home() {
       </nav>
 
       {/* brand + status, top right */}
-      <section className="sticker titlebar flex items-center gap-3 px-4 py-3">
+      <section className="sticker titlebar flex items-center gap-2 px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="font-display text-3xl cursor font-extrabold leading-none" data-testid="text-app-title">MaxNet</p>
+          <p className={cn("font-display font-extrabold leading-none", user ? "cursor text-3xl" : "text-2xl")} data-testid="text-app-title">MaxNet</p>
           <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.22em] opacity-85">social</p>
           <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] font-bold" data-testid="status-connection">
             <span className={cn("h-2.5 w-2.5 rounded-full border border-foreground", status === "online" ? "bg-[#3cff6e] pulse-dot" : status === "connecting" ? "bg-foreground/50 pulse-dot" : "bg-destructive")} />{status}
@@ -115,7 +115,7 @@ export default function Home() {
             <span className="max-w-[80px] truncate text-[11px] font-bold">{user.username}</span>
           </button>
         ) : (
-          <button onClick={login} className="flex items-center gap-1.5 rounded-xl border-2 border-foreground bg-card px-3 py-2 text-sm font-bold text-foreground transition " data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
+          <button onClick={login} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-foreground bg-card px-2 py-2 text-xs font-bold text-foreground transition " data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
         )}
         {IN_BROWSER && (
           <a href="/" title="Quit to the monitor room" className="flex flex-col items-center gap-0.5 rounded-xl border-2 border-foreground bg-card px-2.5 py-1.5 text-xs font-bold text-foreground transition " data-testid="link-quit"><Power className="h-5 w-5 text-destructive" strokeWidth={3} aria-hidden="true" />Quit</a>

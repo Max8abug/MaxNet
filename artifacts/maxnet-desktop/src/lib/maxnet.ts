@@ -111,11 +111,14 @@ export function useSite() {
   return { run, pending: m.isPending };
 }
 
-export type LocalPreferences = { h24: boolean; compact: boolean; green: boolean };
+export const SCREENS = ["green", "grey", "dark"] as const;
+export type Screen = (typeof SCREENS)[number];
+export type LocalPreferences = { h24: boolean; compact: boolean; screen: Screen };
 
-export function applyTheme(green: boolean) {
+export function applyTheme(screen: Screen) {
   if (typeof document !== "undefined") {
-    document.documentElement.classList.toggle("dark", green);
+    document.documentElement.dataset.screen = screen;
+    document.documentElement.classList.toggle("dark", screen !== "grey");
   }
 }
 
@@ -125,14 +128,14 @@ export function getPrefs(): LocalPreferences {
     return {
       h24: typeof stored.h24 === "boolean" ? stored.h24 : false,
       compact: typeof stored.compact === "boolean" ? stored.compact : false,
-      green: typeof stored.green === "boolean" ? stored.green : true,
+      screen: SCREENS.find((screen) => screen === stored.screen) ?? "green",
     };
   } catch {
-    return { h24: false, compact: false, green: true };
+    return { h24: false, compact: false, screen: "green" };
   }
 }
 export function setPrefs(p: LocalPreferences) {
   localStorage.setItem("maxnet-prefs", JSON.stringify(p));
-  applyTheme(p.green);
+  applyTheme(p.screen);
   window.dispatchEvent(new Event("maxnet-prefs"));
 }

@@ -223,7 +223,7 @@
 }
 
 /* GREEN SCREEN (default): the monitor in the room that opens this page. */
-.dark {
+[data-screen="green"] {
   color-scheme: dark;
   --button-outline: rgba(110, 255, 150, 0.18);
   --badge-outline: rgba(110, 255, 150, 0.1);
@@ -295,6 +295,100 @@
   --chart-3: 120 80% 75%;
   --chart-4: 150 60% 45%;
   --chart-5: 160 60% 40%;
+
+  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-sm:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-md:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-lg:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xl:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+}
+
+/* DARK SCREEN: the main desktop's "Classic dark" theme. */
+[data-screen="dark"] {
+  color-scheme: dark;
+  --button-outline: rgba(210, 222, 235, 0.16);
+  --badge-outline: rgba(210, 222, 235, 0.1);
+
+  --opaque-button-border-intensity: 9; /* In terms of percentages */
+
+  /* Backgrounds applied on top of other backgrounds when hovered/active */
+  --elevate-1: rgba(210, 222, 235, 0.06);
+  --elevate-2: rgba(210, 222, 235, 0.13);
+
+  --background: 212 25% 10%;
+
+  --foreground: 210 25% 92%;
+
+  --border: 215 15% 42%;
+
+  --card: 215 18% 23%;
+
+  --card-foreground: 210 25% 92%;
+
+  --card-border: 215 15% 42%;
+
+  --sidebar: 215 18% 23%;
+
+  --sidebar-foreground: 210 25% 92%;
+
+  --sidebar-border: 215 15% 42%;
+
+  --sidebar-primary: 326 62% 44%;
+
+  --sidebar-primary-foreground: 0 0% 100%;
+
+  --sidebar-accent: 215 18% 28%;
+
+  --sidebar-accent-foreground: 210 25% 92%;
+
+  --sidebar-ring: 326 80% 78%;
+
+  --popover: 215 18% 23%;
+
+  --popover-foreground: 210 25% 92%;
+
+  --popover-border: 215 15% 42%;
+
+  --primary: 326 80% 78%;
+
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 178 45% 44%;
+
+  --secondary-foreground: 212 40% 8%;
+
+  --muted: 215 18% 28%;
+
+  --muted-foreground: 210 20% 78%;
+
+  --accent: 291 50% 24%;
+
+  --accent-foreground: 320 60% 92%;
+
+  --destructive: 2 85% 72%;
+
+  --destructive-foreground: 0 60% 8%;
+
+  --input: 215 15% 42%;
+  --ring: 326 80% 78%;
+  --chart-1: 326 62% 55%;
+  --chart-2: 178 45% 44%;
+  --chart-3: 48 80% 65%;
+  --chart-4: 291 50% 60%;
+  --chart-5: 207 70% 62%;
 
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
   --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
@@ -440,27 +534,39 @@
 
 /* ---- Shared retro pieces ------------------------------------------------ */
 body{font-weight:600;background-color:#008080;}
-.dark body{background:radial-gradient(ellipse at 50% 40%,#06200e 0,#020a04 70%,#010402 100%) fixed;text-shadow:0 0 6px hsl(135 100% 55% / .38);}
+[data-screen="green"] body{background:radial-gradient(ellipse at 50% 40%,#06200e 0,#020a04 70%,#010402 100%) fixed;text-shadow:0 0 6px hsl(135 100% 55% / .38);}
 ::selection{background:hsl(var(--primary));color:hsl(var(--primary-foreground));}
 
-/* Glass: scanlines on both screens, plus dark tube edges on the green one. */
+/* Glass: scanlines on every screen, plus dark tube edges on the green one. */
 body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;
 background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .035) 2px 4px);}
-.dark body::after{background:radial-gradient(ellipse at center,transparent 62%,rgb(0 0 0 / .42) 100%),repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .2) 2px 4px);}
+[data-screen="green"] body::after{background:radial-gradient(ellipse at center,transparent 62%,rgb(0 0 0 / .42) 100%),repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .2) 2px 4px);}
 
 /* Panels and buttons: Win98 bevels, or a lit outline on the green screen. */
 .sticker{border:2px solid;border-color:#fff #000 #000 #fff;box-shadow:inset -1px -1px #808080,inset 1px 1px #dfdfdf;}
 .sticker-hover:active{border-color:#000 #fff #fff #000;box-shadow:inset 1px 1px #808080;}
-.dark .sticker{border-color:hsl(135 60% 42%);box-shadow:0 0 9px hsl(135 100% 45% / .22),inset 0 0 22px hsl(135 100% 40% / .06);}
-.dark .sticker-hover:hover{border-color:hsl(135 90% 72%);box-shadow:0 0 14px hsl(135 100% 50% / .5);}
-.dark .sticker-hover:active{filter:brightness(.8);}
-.dark .bg-primary,.dark .bg-destructive{text-shadow:none;}
+[data-screen="green"] .sticker{border-color:hsl(135 60% 42%);box-shadow:0 0 9px hsl(135 100% 45% / .22),inset 0 0 22px hsl(135 100% 40% / .06);}
+[data-screen="green"] .sticker-hover:hover{border-color:hsl(135 90% 72%);box-shadow:0 0 14px hsl(135 100% 50% / .5);}
+[data-screen="green"] .sticker-hover:active{filter:brightness(.8);}
+[data-screen="green"] .bg-primary,[data-screen="green"] .bg-destructive{text-shadow:none;}
 
 /* Window title bars; colours are re-pointed so everything inside follows. */
 .titlebar{--foreground:0 0% 100%;--muted-foreground:210 70% 88%;--primary:52 100% 75%;--primary-foreground:0 0% 0%;color:#fff;background:linear-gradient(90deg,#000080,#1084d0);}
 .titlebar .bg-card,.titlebar .bg-background{--foreground:0 0% 0%;--muted-foreground:0 0% 24%;color:#000;}
-.dark .titlebar{--foreground:135 85% 68%;--primary:135 90% 60%;--primary-foreground:138 60% 4%;--muted-foreground:136 42% 54%;color:hsl(var(--foreground));background:hsl(138 60% 10%);}
-.dark .titlebar :is(.bg-card,.bg-background){--foreground:135 85% 68%;--muted-foreground:136 42% 54%;color:hsl(var(--foreground));}
+[data-screen="green"] .titlebar{--foreground:135 85% 68%;--primary:135 90% 60%;--primary-foreground:138 60% 4%;--muted-foreground:136 42% 54%;color:hsl(var(--foreground));background:hsl(138 60% 10%);}
+[data-screen="green"] .titlebar :is(.bg-card,.bg-background){--foreground:135 85% 68%;--muted-foreground:136 42% 54%;color:hsl(var(--foreground));}
+
+/* Dark screen: the slate bevels and plum title bars of Classic dark. */
+[data-screen="dark"] body{background-color:#024e52;}
+[data-screen="dark"] body::after{background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .1) 2px 4px);}
+[data-screen="dark"] .sticker{border-color:#6d7885 #080b0f #080b0f #6d7885;box-shadow:inset 1px 1px #8b96a3,inset -1px -1px #10151b;}
+[data-screen="dark"] .sticker-hover:active{border-color:#080b0f #8b96a3 #8b96a3 #080b0f;box-shadow:inset 1px 1px #05070a;}
+[data-screen="dark"] :is(.border-foreground,.border-dashed){border-color:#8b96a3;}
+/* --primary is a light pink so names and links stay readable; fills are the title bar's plum. */
+[data-screen="dark"] .bg-primary,[data-screen="dark"] [role=switch][data-state=checked]{background-color:#b52a78;}
+[data-screen="dark"] .titlebar{--foreground:0 0% 100%;--muted-foreground:320 45% 88%;color:#fff;background:linear-gradient(90deg,#351044 0%,#6d185f 52%,#b52a78 100%);}
+[data-screen="dark"] .titlebar :is(.bg-card,.bg-background){--foreground:210 25% 92%;--muted-foreground:210 20% 78%;color:hsl(var(--foreground));}
+[data-screen="dark"] .titlebar .bg-primary{background-color:#ffd9ec;color:#351044;}
 
 /* Square pills, tags and switches. Bare round shapes stay: those are LEDs. */
 .rounded-full:is(button,[class*="px-"]),[role=switch]>span{border-radius:0;}

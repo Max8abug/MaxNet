@@ -4,7 +4,7 @@ import { Settings2, Loader2, LogOut, Globe } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
 import { MxAvatar } from "@/components/mx-avatar";
-import { useSite, useAct, errMsg, getPrefs, setPrefs } from "@/lib/maxnet";
+import { useSite, useAct, errMsg, getPrefs, setPrefs, SCREENS } from "@/lib/maxnet";
 import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
 import { useToast } from "@/hooks/use-toast";
 
@@ -58,7 +58,15 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
         <section className="rounded-2xl border-2 border-foreground bg-card p-5">
           <h3 className="font-display text-xl font-extrabold">This computer</h3>
           <p className="mb-3 text-xs text-muted-foreground">Stored locally, just for this app.</p>
-           <Row label="Green screen" sub="Turn off for the grey Windows 98 look."><Switch checked={prefs.green} onCheckedChange={(v) => upd({ green: v })} data-testid="switch-green-screen" /></Row>
+           <div className="flex flex-wrap items-center gap-3 border-t-2 border-dashed border-foreground/15 py-3">
+             <div className="min-w-[10rem] flex-1"><p className="font-semibold">Screen</p><p className="text-xs text-muted-foreground">Green monitor, grey Windows 98, or its dark mode.</p></div>
+             <div className="flex gap-1.5" role="group" aria-label="Screen">
+               {SCREENS.map((screen) => (
+                 <button key={screen} type="button" aria-pressed={prefs.screen === screen} onClick={() => upd({ screen })} data-testid={"button-screen-" + screen}
+                   className={"sticker sticker-hover min-h-10 px-3 text-sm font-bold capitalize " + (prefs.screen === screen ? "bg-primary text-primary-foreground" : "bg-card")}>{screen}</button>
+               ))}
+             </div>
+           </div>
            <Row label="24-hour clock" sub="Switch the desk clock off AM/PM."><Switch checked={prefs.h24} onCheckedChange={(v) => upd({ h24: v })} data-testid="switch-24h" /></Row>
            <Row label="Compact messages" sub="Tighter spacing in chats."><Switch checked={prefs.compact} onCheckedChange={(v) => upd({ compact: v })} data-testid="switch-compact" /></Row>
         </section>
