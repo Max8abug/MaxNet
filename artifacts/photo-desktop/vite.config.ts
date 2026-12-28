@@ -12,6 +12,7 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+const apiOrigin = process.env.API_ORIGIN ?? "http://localhost:8080";
 const basePath = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
@@ -56,9 +57,12 @@ export default defineConfig({
     },
     proxy: {
       "/api": {
-        target: "http://localhost:8080",
+        target: apiOrigin,
         changeOrigin: true,
       },
+      // The rest of what the self-hosted server answers itself. The companion
+      // compares the page's address with the Host header, so that stays as is.
+      "^/(companion|ported-games)(/|$)": { target: apiOrigin },
     },
   },
   preview: {

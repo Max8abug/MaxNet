@@ -6,6 +6,9 @@ The desktop companion is included at `/companion/`; see
 PostgreSQL stores records and file metadata. Wiki and mini-site uploads live
 on the server's disk.
 
+To run a private copy on a laptop for working on the site, see
+[local/README.md](../local/README.md) instead.
+
 ---
 
 ## Quick Start

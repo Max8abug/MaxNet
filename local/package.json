@@ -1,0 +1,15 @@
+{
+  "name": "maxnet-local",
+  "private": true,
+  "description": "What local/maxnet.mjs needs before the workspace itself can be installed.",
+  "dependencies": {
+    "pnpm": "10.26.1"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/darwin-arm64": "16.16.0-beta.19",
+    "@embedded-postgres/darwin-x64": "16.16.0-beta.19",
+    "@embedded-postgres/linux-arm64": "16.16.0-beta.19",
+    "@embedded-postgres/linux-x64": "16.16.0-beta.19",
+    "@embedded-postgres/windows-x64": "16.16.0-beta.19"
+  }
+}

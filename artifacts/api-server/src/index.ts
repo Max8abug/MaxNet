@@ -45,12 +45,14 @@ async function start() {
     process.exit(1);
   }
 
-  app.listen(port, "0.0.0.0", (err) => {
+  // The copy that runs on a laptop (local/) only answers that laptop.
+  const host = process.env["BIND_HOST"] || "0.0.0.0";
+  app.listen(port, host, (err) => {
     if (err) {
       logger.error({ err }, "Error listening on port");
       process.exit(1);
     }
-    logger.info({ port }, "Server listening on 0.0.0.0");
+    logger.info({ port, host }, "Server listening");
   });
 }
 
