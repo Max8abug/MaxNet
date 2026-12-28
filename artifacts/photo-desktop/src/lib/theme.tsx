@@ -5,7 +5,7 @@ import { getMe, updateProfile } from "./api";
 const STORAGE_KEY = "pd-display-theme";
 const LEGACY_STORAGE_KEY = "pd-dark-mode";
 
-export const THEME_OPTIONS = [
+const THEMES = [
   { value: "classic-light", label: "Classic light" },
   { value: "classic-dark", label: "Classic dark" },
   { value: "xp-light", label: "Windows XP light" },
@@ -16,12 +16,38 @@ export const THEME_OPTIONS = [
   { value: "silver", label: "Silver picture frame" },
 ] as const;
 
-export type AppTheme = (typeof THEME_OPTIONS)[number]["value"];
+type BaseTheme = (typeof THEMES)[number]["value"];
+/** The themes as they looked before the clean redesign, kept for people who prefer them. */
+export type AppTheme = BaseTheme | `legacy-${BaseTheme}`;
+type ThemeOption = { value: AppTheme; label: string };
+
+const LEGACY_THEMES = THEMES.map(({ value, label }): ThemeOption => ({ value: `legacy-${value}`, label: `${label} (legacy)` }));
+export const THEME_OPTIONS: readonly ThemeOption[] = [...THEMES, ...LEGACY_THEMES];
+/** What the first-visit prompt offers. */
+export const CLEAN_THEMES = THEMES;
+
+export const isLegacyTheme = (theme: AppTheme) => theme.startsWith("legacy-");
+export const baseTheme = (theme: AppTheme) => theme.replace(/^legacy-/, "") as BaseTheme;
+
+/** The choices of a theme drop-down. */
+export function ThemeChoices() {
+  return (
+    <>
+      <optgroup label="Themes">
+        {THEMES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </optgroup>
+      <optgroup label="Legacy">
+        {LEGACY_THEMES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </optgroup>
+    </>
+  );
+}
 
 interface ThemeContextValue {
   theme: AppTheme;
   setTheme: (theme: AppTheme) => void;
   darkMode: boolean;
+  legacy: boolean;
   setDarkMode: (enabled: boolean) => void;
   needsInitialChoice: boolean;
   chooseInitialTheme: (theme: AppTheme | boolean) => void;
@@ -47,7 +73,7 @@ function getInitialTheme(): AppTheme {
 }
 
 function isDarkTheme(theme: AppTheme): boolean {
-  return theme === "classic-dark" || theme === "xp-dark" || theme === "vista-dark";
+  return theme.endsWith("-dark");
 }
 
 function normalizeTheme(theme: AppTheme | boolean): AppTheme {
@@ -166,8 +192,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const isDark = isDarkTheme(theme);
     document.documentElement.classList.toggle("dark", isDark);
     document.body.classList.toggle("dark", isDark);
-    document.documentElement.dataset.appTheme = theme;
-    document.body.dataset.appTheme = theme;
+    // The legacy stylesheets match the plain names; the clean one matches "clean-".
+    const look = isLegacyTheme(theme) ? baseTheme(theme) : `clean-${theme}`;
+    document.documentElement.dataset.appTheme = look;
+    document.body.dataset.appTheme = look;
     if (!needsInitialChoice || initialChoiceComplete) {
       window.localStorage.setItem(user ? `${STORAGE_KEY}:${user.id}` : STORAGE_KEY, theme);
       // Keep the old key in sync for any older client code still reading it.
@@ -190,6 +218,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         theme,
         setTheme,
         darkMode,
+        legacy: isLegacyTheme(theme),
         setDarkMode: updateDarkMode,
         needsInitialChoice: !authLoading && !user && needsInitialChoice && !initialChoiceComplete,
         chooseInitialTheme,

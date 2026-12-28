@@ -26,3 +26,9 @@ Keep viewport-level settings dialogs outside themed window/taskbar containers, a
 **Why:** Aero backdrop filters create containing blocks for fixed descendants; a dialog nested under a filtered taskbar can become anchored to its 40px area. Unbounded settings also prevent users from reaching the controls needed to leave a larger theme. Responsive launcher replacement must not discard an open settings form. Accumulating desktop focus priorities must never allow app windows to cover Profile settings.
 
 **How to apply:** Portal viewport dialogs to the document body and keep their ownership outside responsive launcher branches. Isolate desktop stacking from viewport-level dialogs instead of relying on a larger fixed z-index. Avoid backdrop filters on containers that own fixed overlays. Verify inner scrolling, unsaved-form preservation across breakpoints, and accessible theme controls at short heights, after resizing, and while changing themes with the dialog open.
+
+Every permanent theme has two looks: the clean one (default) and the original, chosen as `legacy-<theme>`.
+
+**Why:** The owner asked for tidier versions of all desktop themes, then for them to look much more like old computers (pixel fonts and icons, hard bevels, dithered wallpapers), with see-through Aero glass on Vista, and for the previous looks to stay available as legacy options.
+
+**How to apply:** Clean looks use the cascading `StartMenu.tsx` and icons from `pixel-icons.tsx`, and are value lists in `clean-themes.css` (`data-app-theme="clean-<theme>"`); change those. Legacy looks are the older stylesheets under the plain attribute names and should stay as they were, so markup changes for the clean looks go behind `useThemeMode().legacy`. The server accepts both forms and MaxOS receives the plain name.

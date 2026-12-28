@@ -1,5 +1,5 @@
 import { Moon, Sun } from 'lucide-react';
-import { THEME_OPTIONS, useThemeMode } from '../lib/theme';
+import { CLEAN_THEMES, THEME_OPTIONS, useThemeMode } from '../lib/theme';
 
 export function ThemePreferencePrompt() {
   const { needsInitialChoice, chooseInitialTheme } = useThemeMode();
@@ -25,12 +25,12 @@ export function ThemePreferencePrompt() {
               Choose your display theme
             </h2>
             <p className="mt-1 text-xs text-gray-700">
-              Pick the look you prefer. You can change this later from Settings.
+              Pick the look you prefer. You can change this later from Settings, where the older looks are kept too.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            {THEME_OPTIONS.map((option) => {
+            {CLEAN_THEMES.map((option) => {
               const isDark = option.value.endsWith("dark");
               const isXp = option.value.startsWith("xp-");
               const isVista = option.value === "vista" || option.value === "vista-dark";
@@ -40,8 +40,8 @@ export function ThemePreferencePrompt() {
               const description = isXp
                 ? isDark ? "XP blue with dark surfaces" : "Classic XP blue and green"
                 : isVista ? isDark ? "Dark Aero glass and midnight surfaces" : "Translucent glass and Aero blue"
-                  : isGold ? "Ornate carved gold window frames"
-                    : isSilver ? "Ornate silver frames with cool blue accents"
+                  : isGold ? "Slim gilt frames on a warm gallery wall"
+                    : isSilver ? "Slim silver frames with cool blue accents"
                     : isDark ? "Classic desktop in low-light colors" : "Classic bright desktop";
               const iconSurface = isXp
                 ? "rounded-md bg-gradient-to-b from-[#3d8cf5] to-[#0640b0]"

@@ -1,3 +1,4 @@
+import { isDisplayTheme } from "../lib/display-themes";
 import { Router, type IRouter } from "express";
 import { db, usersTable, bannedUsersTable, userPagesTable, hostedSitesTable, chatAuditTable, deviceAppealsTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
@@ -290,7 +291,7 @@ router.patch("/auth/profile", async (req, res) => {
     update.bio = bio.trim();
   }
   if (displayTheme !== undefined) {
-    if (typeof displayTheme !== "string" || !["classic-light", "classic-dark", "xp-light", "xp-dark", "vista", "vista-dark", "gold", "silver"].includes(displayTheme)) {
+    if (!isDisplayTheme(displayTheme)) {
       res.status(400).json({ error: "Invalid display theme" });
       return;
     }

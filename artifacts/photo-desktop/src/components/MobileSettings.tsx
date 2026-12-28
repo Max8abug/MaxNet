@@ -1,6 +1,6 @@
 import { LogIn, Moon, MonitorUp, Palette, UserRound } from 'lucide-react';
 import { useAuth } from '../lib/auth-store';
-import { THEME_OPTIONS, useThemeMode } from '../lib/theme';
+import { ThemeChoices, baseTheme, useThemeMode } from '../lib/theme';
 import { LoginDialog } from './LoginDialog';
 import { useProfileDialogStore } from '../lib/profile-dialog-store';
 import { NotificationPreferencesPanel } from './NotificationPreferences';
@@ -38,9 +38,7 @@ export function MobileSettings({ onRequestLogin }: { onRequestLogin: () => void 
             onChange={(event) => setTheme(event.target.value as Parameters<typeof setTheme>[0])}
             data-testid="select-mobile-display-theme"
           >
-            {THEME_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
+            <ThemeChoices />
           </select>
         </label>
         <p className="mt-1 text-xs text-gray-600">
@@ -52,7 +50,7 @@ export function MobileSettings({ onRequestLogin }: { onRequestLogin: () => void 
             <button
               type="button"
               disabled={themeSaving}
-              onClick={() => { window.location.href = "maxnet-os://theme/" + theme; }}
+              onClick={() => { window.location.href = "maxnet-os://theme/" + baseTheme(theme); }}
               className="win98-button inline-flex min-h-9 items-center justify-center gap-2 px-3 py-2 font-bold disabled:opacity-50"
               data-testid="button-sync-maxnet-os-theme"
             >

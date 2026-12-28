@@ -1,0 +1,637 @@
+/*
+ * The current desktop themes, drawn like old computers. Each theme is a list of
+ * values; the shared rules further down build everything from them. The looks
+ * from before this redesign are the "legacy" themes, in xp-theme.css,
+ * vista-gold-theme.css and silver-vista-dark-theme.css. Theme Lab previews are
+ * left alone.
+ *
+ * hi, lt, lo and dk are the four edges of a bevel, brightest to darkest. The
+ * striped gradients are deliberate: these screens had few colours to spare.
+ */
+
+@font-face { font-family: "Pixel Sans"; font-display: swap; src: url("../assets/fonts/ms-sans-pixel.woff2") format("woff2"); }
+@font-face { font-family: "Pixel Sans"; font-display: swap; font-weight: 700; src: url("../assets/fonts/ms-sans-pixel-bold.woff2") format("woff2"); }
+@font-face { font-family: "VT323"; font-display: swap; src: url("../assets/fonts/vt323-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Jersey 10"; font-display: swap; src: url("../assets/fonts/jersey-10-latin-400-normal.woff2") format("woff2"); }
+
+/* Windows 95: grey slabs, navy title bars, teal. */
+body[data-app-theme="clean-classic-light"] {
+  --title-font: var(--ui);
+  --title-size: 12px;
+  --wall: url("../assets/wallpapers/teal.png");
+  --pad: 4px;
+  --radius: 0;
+  --face: #c0c0c0;
+  --hi: #ffffff;
+  --lt: #dfdfdf;
+  --lo: #808080;
+  --dk: #000000;
+  --face-ink: #000000;
+  --face-hover: #c8c8c8;
+  --frame: var(--face);
+  --title: linear-gradient(90deg, #000080 0% 7.1%, #010a86 7.1% 14.3%, #02148c 14.3% 21.4%, #041e92 21.4% 28.6%, #052999 28.6% 35.7%, #06339f 35.7% 42.9%, #073da5 42.9% 50%, #0947ab 50% 57.1%, #0a51b1 57.1% 64.3%, #0b5bb7 64.3% 71.4%, #0c66be 71.4% 78.6%, #0e70c4 78.6% 85.7%, #0f7aca 85.7% 92.9%, #1084d0 92.9% 100%);
+  --title-ink: #ffffff;
+  --title-off: linear-gradient(90deg, #5e5e5e 0% 7.1%, #606060 7.1% 14.3%, #626262 14.3% 21.4%, #646464 21.4% 28.6%, #676767 28.6% 35.7%, #696969 35.7% 42.9%, #6b6b6b 42.9% 50%, #6d6d6d 50% 57.1%, #6f6f6f 57.1% 64.3%, #717171 64.3% 71.4%, #747474 71.4% 78.6%, #767676 78.6% 85.7%, #787878 85.7% 92.9%, #7a7a7a 92.9% 100%);
+  --title-off-ink: #f2f2f2;
+  --paper: #ffffff;
+  --panel: #efefef;
+  --surface: #c0c0c0;
+  --line: #a0a0a0;
+  --ink: #000000;
+  --muted: #505050;
+  --accent: #000080;
+  --accent-ink: #ffffff;
+  --link: #0000c0;
+  --soft: #cfdcf5;
+  --note: #ffffcf;
+  --bar: var(--face);
+  --bar-ink: #000000;
+  --rail: linear-gradient(180deg, #1084d0 0% 6.2%, #0f7bcb 6.2% 12.5%, #0e72c5 12.5% 18.8%, #0d6ac0 18.8% 25%, #0c61bb 25% 31.2%, #0b58b5 31.2% 37.5%, #0a4fb0 37.5% 43.8%, #0946ab 43.8% 50%, #073ea5 50% 56.2%, #0635a0 56.2% 62.5%, #052c9b 62.5% 68.8%, #042395 68.8% 75%, #031a90 75% 81.2%, #02128b 81.2% 87.5%, #010985 87.5% 93.8%, #000080 93.8% 100%);
+  --track: repeating-conic-gradient(#ffffff 0 25%, #c0c0c0 0 50%) 0 0 / 4px 4px;
+}
+/* The same slabs in charcoal and plum, under a starfield. */
+body[data-app-theme="clean-classic-dark"] {
+  --title-font: var(--ui);
+  --title-size: 12px;
+  --wall: url("../assets/wallpapers/starfield.png");
+  --pad: 4px;
+  --radius: 0;
+  --face: #3b3f4a;
+  --hi: #8a90a0;
+  --lt: #555b69;
+  --lo: #22252c;
+  --dk: #000000;
+  --face-ink: #f0f1f4;
+  --face-hover: #454a57;
+  --frame: var(--face);
+  --title: linear-gradient(90deg, #4a0f5c 0% 7.1%, #53115f 7.1% 14.3%, #5c1362 14.3% 21.4%, #651566 21.4% 28.6%, #6e1769 28.6% 35.7%, #77196c 35.7% 42.9%, #801b6f 42.9% 50%, #8a1e73 50% 57.1%, #932076 57.1% 64.3%, #9c2279 64.3% 71.4%, #a5247c 71.4% 78.6%, #ae2680 78.6% 85.7%, #b72883 85.7% 92.9%, #c02a86 92.9% 100%);
+  --title-ink: #ffffff;
+  --title-off: linear-gradient(90deg, #3a2c42 0% 7.1%, #3c2e44 7.1% 14.3%, #3f3047 14.3% 21.4%, #413249 21.4% 28.6%, #44344b 28.6% 35.7%, #46364e 35.7% 42.9%, #493850 42.9% 50%, #4b3952 50% 57.1%, #4e3b54 57.1% 64.3%, #503d57 64.3% 71.4%, #533f59 71.4% 78.6%, #55415b 78.6% 85.7%, #58435e 85.7% 92.9%, #5a4560 92.9% 100%);
+  --title-off-ink: #cfc3d3;
+  --paper: #15171c;
+  --panel: #22252c;
+  --surface: #3b3f4a;
+  --line: #4b515f;
+  --ink: #eceef2;
+  --muted: #aab0bd;
+  --accent: #9a2070;
+  --accent-ink: #ffffff;
+  --link: #f08fcb;
+  --soft: #4a2342;
+  --note: #3b3418;
+  --bar: var(--face);
+  --bar-ink: #f0f1f4;
+  --rail: linear-gradient(180deg, #c02a86 0% 6.2%, #b72882 6.2% 12.5%, #ae267e 12.5% 18.8%, #a5247a 18.8% 25%, #9c2276 25% 31.2%, #932072 31.2% 37.5%, #8a1e6e 37.5% 43.8%, #811c6a 43.8% 50%, #791a66 50% 56.2%, #701862 56.2% 62.5%, #67165e 62.5% 68.8%, #5e145a 68.8% 75%, #551256 75% 81.2%, #4c1052 81.2% 87.5%, #430e4e 87.5% 93.8%, #3a0c4a 93.8% 100%);
+  --track: repeating-conic-gradient(#4b505d 0 25%, #2a2d35 0 50%) 0 0 / 4px 4px;
+}
+/* Windows XP on a 256-colour screen: blue plastic, a green Start, grassy hills. */
+body[data-app-theme="clean-xp-light"] {
+  --title-font: "Jersey 10", var(--ui);
+  --title-size: 21px;
+  --wall: url("../assets/wallpapers/hills-day.png");
+  --pad: 4px;
+  --radius: 7px 7px 0 0;
+  --face: #ece9d8;
+  --hi: #ffffff;
+  --lt: #f7f5ec;
+  --lo: #aca899;
+  --dk: #6b6857;
+  --face-ink: #10182c;
+  --face-hover: #fbf3d9;
+  --frame: #0b4ed8;
+  --frame-hi: #5c9bff;
+  --frame-lt: #2f74ee;
+  --frame-lo: #0a3aa8;
+  --frame-dk: #05216b;
+  --title: linear-gradient(180deg, #5aa2ff 0% 11.1%, #3881f4 11.1% 22.2%, #1560e8 22.2% 33.3%, #1158de 33.3% 44.4%, #0d50d4 44.4% 55.6%, #165ee3 55.6% 66.7%, #1f6df2 66.7% 77.8%, #1556d0 77.8% 88.9%, #0b3fae 88.9% 100%);
+  --title-ink: #ffffff;
+  --title-off: linear-gradient(180deg, #9db9ea 0% 11.1%, #8aa8e0 11.1% 22.2%, #7796d6 22.2% 33.3%, #698acf 33.3% 44.4%, #6788cc 44.4% 55.6%, #6585c9 55.6% 66.7%, #6080c4 66.7% 77.8%, #5b7abf 77.8% 88.9%, #5574ba 88.9% 100%);
+  --title-off-ink: #ffffff;
+  --close: #d9401c;
+  --close-hi: #ff9d7c;
+  --close-lo: #8c1f06;
+  --ctl: #2f6fe6;
+  --ctl-hi: #9cc4ff;
+  --ctl-lo: #0b3a9e;
+  --ctl-ink: #ffffff;
+  --paper: #ffffff;
+  --panel: #f7f5ec;
+  --surface: #ece9d8;
+  --line: #b9b5a2;
+  --ink: #10182c;
+  --muted: #575443;
+  --accent: #1f57c3;
+  --accent-ink: #ffffff;
+  --link: #0a3fb5;
+  --soft: #d5e3fb;
+  --note: #ffffdb;
+  --bar: linear-gradient(180deg, #5b9dff 0% 10%, #4382f0 10% 20%, #2a68e2 20% 30%, #225eda 30% 40%, #205ad5 40% 50%, #205ad5 50% 60%, #225eda 60% 70%, #225dd7 70% 80%, #1b4db9 80% 90%, #133d9c 90% 100%);
+  --bar-ink: #ffffff;
+  --bar-hi: #7db2ff;
+  --bar-lo: #0f347f;
+  --bar-face: #3c7bee;
+  --bar-hover: #5a93f8;
+  --start: linear-gradient(180deg, #86d36c 0% 12.5%, #68bd53 12.5% 25%, #49a639 25% 37.5%, #3c9b2e 37.5% 50%, #39952a 50% 62.5%, #348e26 62.5% 75%, #308422 75% 87.5%, #2b7a1f 87.5% 100%);
+  --start-hi: #b5ee9f;
+  --start-lo: #174f10;
+  --start-ink: #ffffff;
+  --rail: linear-gradient(180deg, #5b9dff 0% 6.2%, #5696f8 6.2% 12.5%, #5190f2 12.5% 18.8%, #4c89eb 18.8% 25%, #4883e4 25% 31.2%, #437cdd 31.2% 37.5%, #3e75d7 37.5% 43.8%, #396fd0 43.8% 50%, #3468c9 50% 56.2%, #2f62c2 56.2% 62.5%, #2a5bbc 62.5% 68.8%, #2554b5 68.8% 75%, #214eae 75% 81.2%, #1c47a7 81.2% 87.5%, #1741a1 87.5% 93.8%, #123a9a 93.8% 100%);
+  --track: repeating-conic-gradient(#ffffff 0 25%, #dcd8c5 0 50%) 0 0 / 4px 4px;
+}
+/* The same machine after midnight. */
+body[data-app-theme="clean-xp-dark"] {
+  --title-font: "Jersey 10", var(--ui);
+  --title-size: 21px;
+  --wall: url("../assets/wallpapers/hills-night.png");
+  --pad: 4px;
+  --radius: 7px 7px 0 0;
+  --face: #33415a;
+  --hi: #8197bb;
+  --lt: #485a7a;
+  --lo: #1c2637;
+  --dk: #080d16;
+  --face-ink: #eef3fb;
+  --face-hover: #3f5070;
+  --frame: #1b3a70;
+  --frame-hi: #5f87c8;
+  --frame-lt: #2c5298;
+  --frame-lo: #102449;
+  --frame-dk: #050c1a;
+  --title: linear-gradient(180deg, #5f8fd8 0% 11.1%, #4474c0 11.1% 22.2%, #2a5aa8 22.2% 33.3%, #26529c 33.3% 44.4%, #214a90 44.4% 55.6%, #26549f 55.6% 66.7%, #2b5dae 66.7% 77.8%, #20488c 77.8% 88.9%, #16346a 88.9% 100%);
+  --title-ink: #ffffff;
+  --title-off: linear-gradient(180deg, #4c607f 0% 11.1%, #435673 11.1% 22.2%, #3a4c67 22.2% 33.3%, #33445e 33.3% 44.4%, #32425c 44.4% 55.6%, #304059 55.6% 66.7%, #2d3c54 66.7% 77.8%, #29384f 77.8% 88.9%, #26344a 88.9% 100%);
+  --title-off-ink: #c3d0e3;
+  --close: #a93414;
+  --close-hi: #e98a6b;
+  --close-lo: #4d1204;
+  --ctl: #2f5a9f;
+  --ctl-hi: #8fb4ea;
+  --ctl-lo: #0f2750;
+  --ctl-ink: #ffffff;
+  --paper: #111824;
+  --panel: #1f2a3c;
+  --surface: #2a3750;
+  --line: #465a7a;
+  --ink: #e8eef8;
+  --muted: #a7b6cd;
+  --accent: #2a5cad;
+  --accent-ink: #ffffff;
+  --link: #8dbbff;
+  --soft: #233f66;
+  --note: #3a3418;
+  --bar: linear-gradient(180deg, #46689f 0% 10%, #36568b 10% 20%, #254477 20% 30%, #1f3c6c 30% 40%, #1c3763 40% 50%, #1c3763 50% 60%, #1f3c6c 60% 70%, #1f3b6c 70% 80%, #162c52 80% 90%, #0e1d38 90% 100%);
+  --bar-ink: #f0f5fd;
+  --bar-hi: #6f93cb;
+  --bar-lo: #060d1a;
+  --bar-face: #2c4d84;
+  --bar-hover: #3b61a0;
+  --start: linear-gradient(180deg, #63a950 0% 12.5%, #4d963d 12.5% 25%, #36832a 25% 37.5%, #2d7922 37.5% 50%, #2a741f 50% 62.5%, #266c1c 62.5% 75%, #226218 75% 87.5%, #1d5714 87.5% 100%);
+  --start-hi: #93d080;
+  --start-lo: #0b2d06;
+  --start-ink: #ffffff;
+  --rail: linear-gradient(180deg, #4d74b4 0% 6.2%, #496fad 6.2% 12.5%, #4569a5 12.5% 18.8%, #41649e 18.8% 25%, #3c5e97 25% 31.2%, #38598f 31.2% 37.5%, #345388 37.5% 43.8%, #304e81 43.8% 50%, #2c4879 50% 56.2%, #284372 56.2% 62.5%, #243d6b 62.5% 68.8%, #203863 68.8% 75%, #1b325c 75% 81.2%, #172d55 81.2% 87.5%, #13274d 87.5% 93.8%, #0f2246 93.8% 100%);
+  --track: repeating-conic-gradient(#3d4e6c 0 25%, #1c2637 0 50%) 0 0 / 4px 4px;
+}
+/* See-through Aero glass, with the shine in the hard bands an old video card would manage. */
+body[data-app-theme="clean-vista"] {
+  --title-font: "Jersey 10", var(--ui);
+  --title-size: 21px;
+  --wall: url("../assets/wallpapers/aurora-day.png");
+  --pad: 9px;
+  --radius: 6px;
+  --face: #d6e4ef;
+  --hi: #ffffff;
+  --lt: #ecf4fa;
+  --lo: #8ea6ba;
+  --dk: #38536b;
+  --face-ink: #0b2236;
+  --face-hover: #e6f3fc;
+  --frame: repeating-linear-gradient(115deg, rgb(255 255 255 / .2) 0 22px, transparent 22px 40px, rgb(255 255 255 / .2) 40px 46px, transparent 46px 130px), rgb(150 205 236 / .3);
+  --frame-hi: #ffffff;
+  --frame-lt: #d8eefa;
+  --frame-lo: #5583a5;
+  --frame-dk: #12324c;
+  --title: linear-gradient(rgb(255 255 255 / .62) 0 46%, rgb(120 188 226 / .3) 46% 78%, rgb(214 240 255 / .42) 78%);
+  --title-ink: #08243a;
+  --title-off: linear-gradient(rgb(255 255 255 / .38) 0 46%, rgb(160 190 210 / .2) 46% 78%, rgb(230 240 248 / .28) 78%);
+  --title-off-ink: #1c3850;
+  --close: linear-gradient(#ef9b84 0 48%, #c23a1b 48%);
+  --close-hi: #ffd0c2;
+  --close-lo: #651503;
+  --ctl: linear-gradient(rgb(255 255 255 / .8) 0 48%, rgb(130 185 218 / .5) 48%);
+  --ctl-hi: #ffffff;
+  --ctl-lo: #46708f;
+  --ctl-ink: #0b2a42;
+  --paper: #ffffff;
+  --panel: #eef4f9;
+  --surface: #d6e4ef;
+  --line: #a9bfd0;
+  --ink: #0b2236;
+  --muted: #48607a;
+  --accent: #1b6ea8;
+  --accent-ink: #ffffff;
+  --link: #0b5a93;
+  --soft: #cfe6f7;
+  --note: #ffffdb;
+  --bar: repeating-linear-gradient(115deg, rgb(255 255 255 / .07) 0 22px, transparent 22px 40px, rgb(255 255 255 / .07) 40px 46px, transparent 46px 130px), linear-gradient(rgb(190 225 246 / .5) 0 46%, rgb(12 38 62 / .62) 46% 82%, rgb(50 98 134 / .6) 82%);
+  --bar-ink: #ffffff;
+  --bar-hi: #a9c6db;
+  --bar-lo: #071623;
+  --bar-face: linear-gradient(rgb(255 255 255 / .3) 0 48%, rgb(10 40 66 / .34) 48%);
+  --bar-hover: linear-gradient(rgb(210 240 255 / .55) 0 48%, rgb(60 140 190 / .5) 48%);
+  --start: linear-gradient(#a6dcf7 0 48%, #1f79b3 48% 78%, #3fa4d8 78%);
+  --start-hi: #e2f6ff;
+  --start-lo: #06304d;
+  --start-ink: #ffffff;
+  --rail: linear-gradient(90deg, rgb(255 255 255 / .35) 0 40%, transparent 40%), linear-gradient(rgb(60 150 205 / .75), rgb(10 48 78 / .85));
+  --track: repeating-conic-gradient(#ffffff 0 25%, #c4d6e4 0 50%) 0 0 / 4px 4px;
+  --glass: blur(3px) saturate(1.5);
+  --title-glow: 0 0 3px #fff, 0 0 6px #fff, 0 0 9px #fff;
+  --menu: repeating-linear-gradient(115deg, rgb(255 255 255 / .16) 0 22px, transparent 22px 40px, rgb(255 255 255 / .16) 40px 46px, transparent 46px 130px), rgb(206 230 245 / .66);
+  --menu-hot: linear-gradient(rgb(60 148 204 / .92) 0 48%, rgb(18 98 154 / .94) 48%);
+}
+/* The same glass with the lights off. */
+body[data-app-theme="clean-vista-dark"] {
+  --title-font: "Jersey 10", var(--ui);
+  --title-size: 21px;
+  --wall: url("../assets/wallpapers/aurora-night.png");
+  --pad: 9px;
+  --radius: 6px;
+  --face: #2a3d50;
+  --hi: #7d9bb5;
+  --lt: #3d556c;
+  --lo: #15212d;
+  --dk: #03080d;
+  --face-ink: #ecf4fb;
+  --face-hover: #36506a;
+  --frame: repeating-linear-gradient(115deg, rgb(255 255 255 / .07) 0 22px, transparent 22px 40px, rgb(255 255 255 / .07) 40px 46px, transparent 46px 130px), rgb(20 48 72 / .42);
+  --frame-hi: #8db0cb;
+  --frame-lt: #3f617d;
+  --frame-lo: #0a1722;
+  --frame-dk: #000000;
+  --title: linear-gradient(rgb(150 200 235 / .42) 0 46%, rgb(8 28 46 / .5) 46% 78%, rgb(60 110 146 / .42) 78%);
+  --title-ink: #f3faff;
+  --title-off: linear-gradient(rgb(130 165 192 / .24) 0 46%, rgb(8 20 32 / .4) 46% 78%, rgb(50 76 98 / .3) 78%);
+  --title-off-ink: #c4d4e1;
+  --close: linear-gradient(#cf7a63 0 48%, #8a2209 48%);
+  --close-hi: #f2b09d;
+  --close-lo: #360a00;
+  --ctl: linear-gradient(rgb(170 210 238 / .42) 0 48%, rgb(18 48 72 / .5) 48%);
+  --ctl-hi: #a3c4de;
+  --ctl-lo: #071420;
+  --ctl-ink: #ffffff;
+  --paper: #0d151e;
+  --panel: #1a2734;
+  --surface: #223344;
+  --line: #3f586f;
+  --ink: #e6eff7;
+  --muted: #a0b5c8;
+  --accent: #1d6799;
+  --accent-ink: #ffffff;
+  --link: #7ec6f5;
+  --soft: #1b425f;
+  --note: #383218;
+  --bar: repeating-linear-gradient(115deg, rgb(255 255 255 / .04) 0 22px, transparent 22px 40px, rgb(255 255 255 / .04) 40px 46px, transparent 46px 130px), linear-gradient(rgb(110 150 180 / .42) 0 46%, rgb(2 10 18 / .68) 46% 82%, rgb(24 52 74 / .62) 82%);
+  --bar-ink: #eef6fc;
+  --bar-hi: #7893a9;
+  --bar-lo: #000000;
+  --bar-face: linear-gradient(rgb(190 220 240 / .24) 0 48%, rgb(0 12 22 / .36) 48%);
+  --bar-hover: linear-gradient(rgb(160 210 240 / .42) 0 48%, rgb(24 84 122 / .5) 48%);
+  --start: linear-gradient(#6fb2d6 0 48%, #155079 48% 78%, #27759f 78%);
+  --start-hi: #b3dff5;
+  --start-lo: #021521;
+  --start-ink: #ffffff;
+  --rail: linear-gradient(90deg, rgb(255 255 255 / .18) 0 40%, transparent 40%), linear-gradient(rgb(50 120 160 / .75), rgb(4 18 30 / .85));
+  --track: repeating-conic-gradient(#354b5f 0 25%, #15212d 0 50%) 0 0 / 4px 4px;
+  --glass: blur(3px) saturate(1.4);
+  --title-glow: 0 0 3px #000, 0 0 6px #000, 1px 1px #000;
+  --menu: repeating-linear-gradient(115deg, rgb(255 255 255 / .05) 0 22px, transparent 22px 40px, rgb(255 255 255 / .05) 40px 46px, transparent 46px 130px), rgb(16 36 54 / .7);
+  --menu-hot: linear-gradient(rgb(52 128 176 / .9) 0 48%, rgb(16 78 118 / .94) 48%);
+}
+/* A picture frame by way of Windows 3.1: brass rails with notched corners. */
+body[data-app-theme="clean-gold"] {
+  --title-font: "Jersey 10", var(--ui);
+  --title-size: 21px;
+  --wall: url("../assets/wallpapers/brocade.png");
+  --pad: 11px;
+  --radius: 0;
+  --face: #ead9ac;
+  --hi: #fffbe6;
+  --lt: #f6ebc9;
+  --lo: #a88444;
+  --dk: #4d3410;
+  --face-ink: #2c1a0a;
+  --face-hover: #f5e8c2;
+  --frame: #d2a93f;
+  --frame-hi: #fff3b8;
+  --frame-lt: #ecca6b;
+  --frame-lo: #93691a;
+  --frame-dk: #3b2405;
+  --title: linear-gradient(90deg, #4b1216 0% 7.1%, #501418 7.1% 14.3%, #551619 14.3% 21.4%, #5a191b 21.4% 28.6%, #5e1b1d 28.6% 35.7%, #631d1e 35.7% 42.9%, #681f20 42.9% 50%, #6d2222 50% 57.1%, #722424 57.1% 64.3%, #772625 64.3% 71.4%, #7b2827 71.4% 78.6%, #802b29 78.6% 85.7%, #852d2a 85.7% 92.9%, #8a2f2c 92.9% 100%);
+  --title-ink: #ffe9ae;
+  --title-off: linear-gradient(90deg, #5d463c 0% 7.1%, #5f483e 7.1% 14.3%, #624b3f 14.3% 21.4%, #644d41 21.4% 28.6%, #674f43 28.6% 35.7%, #695244 35.7% 42.9%, #6c5446 42.9% 50%, #6e5648 50% 57.1%, #71584a 57.1% 64.3%, #735b4b 64.3% 71.4%, #765d4d 71.4% 78.6%, #785f4f 78.6% 85.7%, #7b6250 85.7% 92.9%, #7d6452 92.9% 100%);
+  --title-off-ink: #f0dfbc;
+  --paper: #fffaeb;
+  --panel: #f8eed2;
+  --surface: #ead9ac;
+  --line: #c4a35f;
+  --ink: #2c1a0a;
+  --muted: #6a4d2a;
+  --accent: #6b1b1f;
+  --accent-ink: #ffe9ae;
+  --link: #7c1f1c;
+  --soft: #f3dfae;
+  --note: #fff3c0;
+  --bar: #6b2220;
+  --bar-ink: #ffe9ae;
+  --bar-hi: #b0584a;
+  --bar-lo: #2b0808;
+  --bar-face: #7f2c28;
+  --bar-hover: #983a33;
+  --start: #d2a93f;
+  --start-hi: #fff3b8;
+  --start-lo: #6d4a0c;
+  --start-ink: #2c1a0a;
+  --rail: linear-gradient(180deg, #a03a34 0% 6.2%, #993731 6.2% 12.5%, #92332f 12.5% 18.8%, #8b302c 18.8% 25%, #832d29 25% 31.2%, #7c2a27 31.2% 37.5%, #752624 37.5% 43.8%, #6e2321 43.8% 50%, #67201f 50% 56.2%, #601d1c 56.2% 62.5%, #591919 62.5% 68.8%, #521617 68.8% 75%, #4a1314 75% 81.2%, #431011 81.2% 87.5%, #3c0c0f 87.5% 93.8%, #35090c 93.8% 100%);
+  --track: repeating-conic-gradient(#fffbe6 0 25%, #dcc68c 0 50%) 0 0 / 4px 4px;
+  --wall-size: 48px 48px;
+}
+/* A picture frame by way of a Unix workstation: thick brushed steel and slate. */
+body[data-app-theme="clean-silver"] {
+  --title-font: "VT323", var(--ui);
+  --title-size: 20px;
+  --wall: url("../assets/wallpapers/lattice.png");
+  --pad: 11px;
+  --radius: 0;
+  --face: #c9d0d9;
+  --hi: #ffffff;
+  --lt: #e2e7ec;
+  --lo: #7d8998;
+  --dk: #28323f;
+  --face-ink: #101a28;
+  --face-hover: #d9dfe6;
+  --frame: #b3bdc9;
+  --frame-hi: #ffffff;
+  --frame-lt: #d5dce4;
+  --frame-lo: #6b7888;
+  --frame-dk: #1a2330;
+  --title: linear-gradient(90deg, #1d3358 0% 7.1%, #20385e 7.1% 14.3%, #243d64 14.3% 21.4%, #27426a 21.4% 28.6%, #2b4671 28.6% 35.7%, #2e4b77 35.7% 42.9%, #32507d 42.9% 50%, #355583 50% 57.1%, #395a89 57.1% 64.3%, #3c5f8f 64.3% 71.4%, #406396 71.4% 78.6%, #43689c 78.6% 85.7%, #476da2 85.7% 92.9%, #4a72a8 92.9% 100%);
+  --title-ink: #ffffff;
+  --title-off: linear-gradient(90deg, #4f5b6a 0% 7.1%, #515d6c 7.1% 14.3%, #54606f 14.3% 21.4%, #566271 21.4% 28.6%, #586574 28.6% 35.7%, #5b6776 35.7% 42.9%, #5d6979 42.9% 50%, #5f6c7b 50% 57.1%, #616e7e 57.1% 64.3%, #647080 64.3% 71.4%, #667383 71.4% 78.6%, #687585 78.6% 85.7%, #6b7888 85.7% 92.9%, #6d7a8a 92.9% 100%);
+  --title-off-ink: #f0f3f7;
+  --paper: #ffffff;
+  --panel: #eef1f5;
+  --surface: #c9d0d9;
+  --line: #9ba7b5;
+  --ink: #101a28;
+  --muted: #4a586a;
+  --accent: #274878;
+  --accent-ink: #ffffff;
+  --link: #173f86;
+  --soft: #d3dfef;
+  --note: #ffffdb;
+  --bar: #a9b4c1;
+  --bar-ink: #101a28;
+  --bar-hi: #ffffff;
+  --bar-lo: #4c5868;
+  --bar-face: #c9d0d9;
+  --bar-hover: #dde3ea;
+  --rail: linear-gradient(180deg, #5b86bd 0% 6.2%, #5780b5 6.2% 12.5%, #527aae 12.5% 18.8%, #4e74a6 18.8% 25%, #496e9f 25% 31.2%, #456897 31.2% 37.5%, #40628f 37.5% 43.8%, #3c5c88 43.8% 50%, #375580 50% 56.2%, #334f79 56.2% 62.5%, #2e4971 62.5% 68.8%, #2a4369 68.8% 75%, #253d62 75% 81.2%, #21375a 81.2% 87.5%, #1c3153 87.5% 93.8%, #182b4b 93.8% 100%);
+  --track: repeating-conic-gradient(#ffffff 0 25%, #b9c2cd 0 50%) 0 0 / 4px 4px;
+  --wall-size: 48px 48px;
+}
+
+/* ---------- Shared rules ---------- */
+body[data-app-theme^="clean-"] {
+  --ui: "Pixel Sans", Tahoma, "Segoe UI", system-ui, sans-serif;
+  --app-font-sans: var(--ui);
+  --raised-edge: var(--hi) var(--dk) var(--dk) var(--hi);
+  --raised-in: inset 1px 1px var(--lt), inset -1px -1px var(--lo);
+  --sunken-edge: var(--lo) var(--hi) var(--hi) var(--lo);
+  --sunken-in: inset 1px 1px var(--dk), inset -1px -1px var(--lt);
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z'/%3E%3C/svg%3E");
+  --arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  --arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v7H3V6H2V5H1V4H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  --arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h1v1h1v1h1v1H3v1H2v1H1v1H0z'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7' shape-rendering='crispEdges'%3E%3Cpath d='M6 0h1v3H6v1H5v1H4v1H3v1H2V6H1V5H0V2h1v1h1v1h1V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  font-family: var(--ui); color: var(--ink); image-rendering: auto; word-spacing: .16em; -webkit-font-smoothing: none;
+  :is(button, input, select, textarea) { word-spacing: inherit; }
+  :is(.font-mono, pre, code) { word-spacing: 0; }
+
+  /* Wallpaper, with the faint scanlines of a tube */
+  :is(.desktop-surface, .mobile-shell) { font-family: var(--ui); }
+  :is(.desktop-surface, .mobile-shell):not([data-own-background]) {
+    background: repeating-linear-gradient(rgb(0 0 0 / .1) 0 1px, transparent 1px 3px), var(--wall) center bottom / var(--wall-size, cover) !important;
+    image-rendering: pixelated;
+    > * { image-rendering: auto; }
+  }
+  [data-testid="window-overview"] [class~="bg-[#008080]"] { background: var(--wall) center bottom / cover; image-rendering: pixelated; }
+  .desktop-surface.dark-solid-background::before { display: none; }
+
+  /* Windows */
+  .win98-window:not(:where(.theme-lab *)) {
+    padding: var(--pad); border: 1px solid; border-radius: var(--radius);
+    border-color: var(--frame-hi, var(--hi)) var(--frame-dk, var(--dk)) var(--frame-dk, var(--dk)) var(--frame-hi, var(--hi));
+    background: var(--frame) !important;
+    box-shadow: inset 1px 1px var(--frame-lt, var(--lt)), inset -1px -1px var(--frame-lo, var(--lo)), 5px 5px 0 rgb(0 0 0 / .34);
+    color: var(--ink); font-family: var(--ui);
+  }
+  .win98-titlebar:not(:where(.theme-lab *)) {
+    min-height: 26px; padding: 2px 3px 2px 5px; background: var(--title); color: var(--title-ink);
+    font-family: var(--title-font); font-weight: 700; font-synthesis: none; text-shadow: none;
+    &.inactive { background: var(--title-off); color: var(--title-off-ink); }
+    .truncate { font-size: var(--title-size); line-height: 1; letter-spacing: 0; }
+    .window-controls { gap: 2px; padding: 0; }
+    .win98-button:not(.mobile-back) {
+      width: 20px; height: 18px; min-height: 0; padding: 0; border-radius: 0; background: var(--ctl, var(--face)); color: var(--ctl-ink, var(--face-ink));
+      border-color: var(--ctl-hi, var(--hi)) var(--ctl-lo, var(--dk)) var(--ctl-lo, var(--dk)) var(--ctl-hi, var(--hi));
+      box-shadow: inset -1px -1px var(--ctl-lo, var(--lo));
+      &:hover { filter: brightness(1.1); }
+      &:active { padding: 1px 0 0 1px; box-shadow: inset 1px 1px var(--ctl-lo, var(--lo)); border-color: var(--ctl-lo, var(--dk)) var(--ctl-hi, var(--hi)) var(--ctl-hi, var(--hi)) var(--ctl-lo, var(--dk)); }
+      &.window-close { margin-left: 2px; background: var(--close, var(--ctl, var(--face))); }
+    }
+  }
+  &[data-app-theme*="xp"] .win98-titlebar {
+    margin: calc(var(--pad) * -1) calc(var(--pad) * -1) 0; padding-inline: calc(var(--pad) + 3px); min-height: 30px; border-radius: 6px 6px 0 0;
+    text-shadow: 1px 1px rgb(0 8 50 / .75);
+    .win98-button:not(.mobile-back) { width: 21px; height: 21px; border-radius: 3px; text-shadow: none; }
+    .window-close { border-color: var(--close-hi) var(--close-lo) var(--close-lo) var(--close-hi) !important; box-shadow: inset -1px -1px var(--close-lo) !important; }
+  }
+  &[data-app-theme*="vista"] {
+    .win98-window:not(:where(.theme-lab *)) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+    .win98-titlebar {
+      margin: calc(var(--pad) * -1) calc(var(--pad) * -1) 6px; min-height: 31px; padding: 2px var(--pad) 2px calc(var(--pad) + 2px); border-radius: 5px 5px 0 0; border-bottom: 1px solid rgb(255 255 255 / .22); text-shadow: var(--title-glow);
+      .win98-button:not(.mobile-back) { width: 26px; text-shadow: none; }
+    }
+    .window-close { width: 40px !important; color: #fff; border-color: var(--close-hi) var(--close-lo) var(--close-lo) var(--close-hi) !important; box-shadow: none !important; }
+    .win98-window > .win98-inset { border: 1px solid; border-color: var(--frame-lo) var(--frame-hi) var(--frame-hi) var(--frame-lo); }
+    /* The blur sits on a layer behind the bar and menus: on the bar itself it would trap the dialogs opened from it. */
+    .taskbar { background: none !important; }
+    :is(.start-menu, .start-panel.win98-menu.win98-menu) { background: none !important; }
+    .taskbar::before, .start-menu::before, .start-panel:not(.start-root)::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+    .taskbar::before { background: var(--bar); }
+    .start-menu::before, .start-panel:not(.start-root)::before { background: var(--menu); -webkit-backdrop-filter: blur(5px) saturate(1.5); backdrop-filter: blur(5px) saturate(1.5); }
+    .start-menu { z-index: 1; }
+    .start-entry > button:is(:hover, :focus-visible, .is-open) { background: var(--menu-hot); }
+    .mobile-dock { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+  }
+  /* Notches where the corner pieces of the frame meet its rails */
+  &:is([data-app-theme*="gold"], [data-app-theme*="silver"]) .win98-window:not(:where(.theme-lab *)) {
+    --notch: transparent 27px, var(--frame-lo) 27px 28px, var(--frame-hi) 28px 29px, transparent 29px calc(100% - 29px), var(--frame-lo) calc(100% - 29px) calc(100% - 28px), var(--frame-hi) calc(100% - 28px) calc(100% - 27px), transparent calc(100% - 27px);
+    background: linear-gradient(90deg, var(--notch)), linear-gradient(var(--notch)), var(--frame) !important;
+    border-width: 2px;
+    > .win98-titlebar { box-shadow: 0 0 0 1px var(--frame-dk), 0 0 0 2px var(--frame-lt); .truncate { font-weight: 400; line-height: 1; } }
+    > .win98-inset { border: 0; box-shadow: 0 0 0 1px var(--frame-dk), 0 0 0 2px var(--frame-lt); }
+  }
+
+  /* Buttons and sunken boxes */
+  .win98-button:not(:where(.theme-lab *)) {
+    border: 1px solid; border-color: var(--raised-edge); border-radius: 0; background: var(--face); box-shadow: var(--raised-in);
+    color: var(--face-ink); font-family: var(--ui); font-weight: 400; gap: 5px;
+    &.font-bold { font-weight: 700; }
+    &:hover:not(:disabled) { background: var(--face-hover); }
+    &:active:not(:disabled), &[class*="shadow-[inset"] { padding: 3px 5px 1px 7px; border-color: var(--dk) var(--hi) var(--hi) var(--dk); box-shadow: inset 1px 1px var(--lo); }
+    &[class*="shadow-[inset"] { background: var(--track); font-weight: 700; }
+    &:disabled { opacity: 1; color: var(--lo); text-shadow: 1px 1px var(--lt); }
+  }
+  &[data-app-theme$="-dark"] .win98-button:disabled { color: #8590a3; text-shadow: none; }
+  .win98-inset:not(:where(.theme-lab *)) { border: 1px solid; border-color: var(--sunken-edge); border-radius: 0; background-color: var(--paper); box-shadow: var(--sunken-in); color: var(--ink); }
+  :is(.win98-button, .start-panel button):focus-visible { outline: 1px dotted currentColor; outline-offset: -5px; }
+  :is(input:not([type="color"], [type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select).win98-inset:not(:where(.theme-lab *)) {
+    padding: 4px 6px; background-color: var(--paper); color: var(--ink); font-family: var(--ui);
+    &:focus { outline: 1px solid var(--accent); outline-offset: 0; }
+  }
+  select.win98-inset:not(:where(.theme-lab *)) {
+    appearance: none; padding-right: 26px;
+    background: var(--arrow) right 9px center no-repeat, linear-gradient(90deg, var(--lo) 0 1px, var(--hi) 1px 2px, var(--face) 2px) right 2px center / 21px calc(100% - 4px) no-repeat var(--paper);
+    option, optgroup { background: var(--paper); color: var(--ink); }
+  }
+  .win98-inset::placeholder { color: var(--muted); opacity: .8; }
+
+  .win98-window :is([type="checkbox"], [type="radio"]):not(:where(.theme-lab *)) {
+    appearance: none; flex: none; width: 15px; height: 15px; margin: 0 3px 0 0; border: 1px solid; border-color: var(--sunken-edge); background: #fff center no-repeat; box-shadow: inset 1px 1px #000; vertical-align: -3px;
+    &:checked { background-image: var(--tick); }
+    &[type="radio"] { border-radius: 50%; &:checked { background-image: radial-gradient(#000 0 3px, transparent 3.5px); } }
+    &:disabled { background-color: var(--face); }
+    &:focus-visible { outline: 1px dotted currentColor; outline-offset: 2px; }
+  }
+  .win98-window [type="range"]:not(:where(.theme-lab *)) {
+    appearance: none; height: 22px; background: transparent;
+    &::-webkit-slider-runnable-track { height: 4px; border: 1px solid; border-color: var(--sunken-edge); background: var(--dk); }
+    &::-webkit-slider-thumb { appearance: none; width: 11px; height: 20px; margin-top: -9px; border: 1px solid; border-color: var(--raised-edge); background: var(--face); box-shadow: var(--raised-in); }
+    &::-moz-range-track { height: 4px; border: 1px solid; border-color: var(--sunken-edge); background: var(--dk); }
+    &::-moz-range-thumb { width: 9px; height: 18px; border: 1px solid; border-color: var(--raised-edge); border-radius: 0; background: var(--face); box-shadow: var(--raised-in); }
+  }
+
+  /* Scroll bars */
+  @media (hover: hover) {
+    :is(.win98-window, .win98-window *, .start-panel):not(:where(.theme-lab, .theme-lab *)) { scrollbar-width: auto; scrollbar-color: auto; }
+    :is(.win98-window, .win98-window *, .start-panel):not(:where(.theme-lab, .theme-lab *))::-webkit-scrollbar { width: 16px; height: 16px; }
+    ::-webkit-scrollbar-track { background: var(--track); }
+    ::-webkit-scrollbar-corner { background: var(--face); }
+    ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-button:single-button { border: 1px solid; border-color: var(--raised-edge); background-color: var(--face); box-shadow: var(--raised-in); }
+    ::-webkit-scrollbar-button:single-button { display: block; width: 16px; height: 16px; background-position: center; background-repeat: no-repeat; }
+    ::-webkit-scrollbar-button:single-button:vertical:decrement { background-image: var(--arrow-up); }
+    ::-webkit-scrollbar-button:single-button:vertical:increment { background-image: var(--arrow); }
+    ::-webkit-scrollbar-button:single-button:horizontal:decrement { background-image: var(--arrow-left); }
+    ::-webkit-scrollbar-button:single-button:horizontal:increment { background-image: var(--arrow-right); }
+  }
+
+  /* The colours app windows write into their markup */
+  [class~="bg-white"]:not(:where(.theme-lab *)) { background-color: var(--paper) !important; }
+  :is([class~="bg-gray-50"], [class~="bg-gray-100"], [class~="bg-[#f4f4f4]"]):not(:where(.theme-lab *)) { background-color: var(--panel) !important; }
+  :is([class~="bg-gray-200"], [class~="bg-gray-300"], [class~="bg-[#c0c0c0]"], [class~="bg-[#d4d0c8]"]):not(:where(.theme-lab *, .win98-window, .win98-menu, .win98-button, .taskbar)) { background-color: var(--surface) !important; }
+  :is([class~="bg-yellow-50"], [class~="bg-[#ffffe1]"], [class~="bg-[#fffbe6]"]):not(:where(.theme-lab *, .win98-window)) { background-color: var(--note) !important; }
+  :is([class~="bg-blue-50"], [class~="bg-blue-100"], [class~="bg-blue-200"], .hover\:bg-blue-50:hover, .hover\:bg-blue-100:hover):not(:where(.theme-lab *)) { background-color: var(--soft) !important; }
+  :is([class~="bg-[#000080]"], [class*="hover:bg-[#000080]"]:hover):not(:where(.theme-lab *)) { background-color: var(--accent) !important; color: var(--accent-ink) !important; }
+  :is([class~="text-black"], [class~="text-gray-800"], [class~="text-gray-900"]):not(:where(.theme-lab *, .win98-titlebar *, .bg-\[\#000080\] *)) { color: var(--ink) !important; }
+  :is([class~="text-gray-300"], [class~="text-gray-400"], [class~="text-gray-500"], [class~="text-gray-600"], [class~="text-gray-700"]):not(:where(.theme-lab *)) { color: var(--muted) !important; }
+  [class~="text-[#000080]"]:not(:where(.theme-lab *)) { color: var(--link) !important; }
+  :is([class~="border-gray-100"], [class~="border-gray-200"], [class~="border-gray-300"], [class~="border-gray-400"], [class~="border-[#808080]"]):not(:where(.theme-lab *)) { border-color: var(--line) !important; }
+  .win98-button.text-black { color: var(--face-ink) !important; }
+
+  /* Taskbar. No backdrop-filter: it would trap the dialogs that open from it. */
+  .taskbar {
+    height: 40px; padding: 2px 4px; border-top: 1px solid var(--bar-hi, var(--hi)); background: var(--bar) !important; box-shadow: 0 -1px var(--bar-lo, var(--dk)); color: var(--bar-ink);
+    > .win98-button, > div > .win98-button:not(.start-button) {
+      height: 28px; padding: 2px 8px; border-color: var(--bar-hi, var(--hi)) var(--bar-lo, var(--dk)) var(--bar-lo, var(--dk)) var(--bar-hi, var(--hi));
+      background: var(--bar-face, var(--face)); box-shadow: inset -1px -1px color-mix(in srgb, var(--bar-lo, var(--lo)) 45%, transparent); color: var(--bar-ink); font-size: 12px; white-space: nowrap;
+      &:hover { background: var(--bar-hover, var(--face-hover)); }
+      &:active, &[class*="shadow-[inset"] { padding: 3px 7px 1px 9px; border-color: var(--bar-lo, var(--dk)) var(--bar-hi, var(--hi)) var(--bar-hi, var(--hi)) var(--bar-lo, var(--dk)); }
+    }
+    .w-3.h-3.bg-red-600 { width: 10px; height: 10px; border: 1px solid #000; border-radius: 0; box-shadow: inset 1px 1px #ff9b9b; }
+  }
+  .start-button.start-button {
+    height: 32px; margin-right: 5px; padding: 2px 10px 2px 7px; gap: 6px; border-width: 1px;
+    border-color: var(--start-hi, var(--hi)) var(--start-lo, var(--dk)) var(--start-lo, var(--dk)) var(--start-hi, var(--hi));
+    background: var(--start, var(--face)); box-shadow: inset 1px 1px color-mix(in srgb, var(--start-hi, var(--lt)) 50%, transparent), inset -1px -1px color-mix(in srgb, var(--start-lo, var(--lo)) 55%, transparent);
+    color: var(--start-ink, var(--face-ink)); font: 700 14px/1 var(--ui);
+    &:hover { filter: brightness(1.07); background: var(--start, var(--face)); }
+    &:active, &[aria-expanded="true"] { padding: 3px 9px 1px 8px; border-color: var(--start-lo, var(--dk)) var(--start-hi, var(--hi)) var(--start-hi, var(--hi)) var(--start-lo, var(--dk)); box-shadow: inset 1px 1px color-mix(in srgb, var(--start-lo, var(--lo)) 60%, transparent); }
+  }
+  &[data-app-theme*="xp"] .start-button { height: 36px; margin-left: -4px; padding-right: 16px !important; border-radius: 0 10px 10px 0; font: 400 25px/1 "Jersey 10", var(--ui); text-shadow: 1px 1px rgb(0 30 0 / .8); }
+  &[data-app-theme*="vista"] .start-button { border-radius: 9px; }
+  .taskbar .rounded-full.bg-red-600 { border: 1px solid #000; border-radius: 0; font-family: var(--ui); }
+  .taskbar-divider { height: 26px; width: 2px; border: 0; background: linear-gradient(90deg, var(--bar-lo, var(--lo)) 50%, var(--bar-hi, var(--hi)) 50%); }
+  .taskbar-user, .taskbar .taskbar-clock { height: 28px; border: 1px solid; border-color: var(--bar-lo, var(--lo)) var(--bar-hi, var(--hi)) var(--bar-hi, var(--hi)) var(--bar-lo, var(--lo)); font-size: 12px; white-space: nowrap; }
+  .taskbar-user { max-width: 190px; overflow: hidden; text-overflow: ellipsis; margin-inline: 2px; padding: 0 8px; line-height: 26px; background: var(--paper); color: var(--ink); }
+  .taskbar .taskbar-clock { padding-inline: 12px; background: transparent; box-shadow: none; color: var(--bar-ink); }
+
+  /* Start menu */
+  .win98-menu:not(:where(.theme-lab *)) { border: 1px solid; border-color: var(--raised-edge); border-radius: 0; background: var(--face) !important; box-shadow: var(--raised-in), 5px 5px 0 rgb(0 0 0 / .34); color: var(--face-ink); font-family: var(--ui); }
+  .start-menu { position: absolute; bottom: calc(100% + 3px); left: -2px; display: flex; border: 1px solid; border-color: var(--raised-edge); background: var(--face); box-shadow: var(--raised-in), 5px 5px 0 rgb(0 0 0 / .34); padding: 3px; }
+  .start-rail { display: flex; width: 27px; align-items: flex-end; justify-content: center; background: var(--rail); color: #fff; overflow: hidden;
+    span { padding: 0 0 8px; writing-mode: vertical-rl; rotate: 180deg; font: 400 25px/1 "Jersey 10", var(--ui); white-space: nowrap; } }
+  .start-panel { position: absolute; z-index: 1; width: max-content; min-width: 176px; padding: 3px; }
+  .start-panel.start-root { position: static; min-width: 214px; padding: 0 0 0 2px; border: 0; box-shadow: none; }
+  .start-entry { position: relative; }
+  .start-entry > button {
+    display: flex; width: 100%; height: 25px; align-items: center; gap: 8px; padding: 0 9px 0 7px; font-size: 12px; text-align: left; white-space: nowrap; color: inherit;
+    &:hover, &:focus-visible, &.is-open { background: var(--accent); color: var(--accent-ink); }
+  }
+  .start-root > .start-entry > button { height: 38px; gap: 10px; font-size: 13px; }
+  .start-entry > [data-testid="button-start-quit"] { height: 46px !important; font-weight: 700; font-size: 18px !important; }
+  .start-label { flex: 1; padding-right: 14px; }
+  .start-arrow { width: 4px; height: 7px; background: currentColor; mask: var(--arrow-right) center no-repeat; }
+  .start-unread { min-width: 18px; padding: 1px 4px; border: 1px solid #000; background: #d92b2b; color: #fff; font-size: 11px; line-height: 13px; text-align: center; }
+  .start-rule { height: 2px; margin: 4px 2px; border-top: 1px solid var(--lo); border-bottom: 1px solid var(--hi); }
+
+  [for="user-browser-address"] { color: var(--ink); }
+
+  /* Settings, and apps that name their own colours */
+  .mobile-settings, .win98-inset:has(> .mobile-settings) { background: var(--surface) !important; }
+  .mobile-settings-hero { background: var(--title) !important; &, * { color: var(--title-ink) !important; } }
+  .planner-root {
+    --planner-bg: var(--surface); --planner-paper: var(--paper); --planner-panel: var(--panel); --planner-input: var(--paper);
+    --planner-ink: var(--ink); --planner-muted: var(--muted); --planner-border: var(--line);
+    --planner-accent: var(--accent); --planner-accent-strong: var(--link); --planner-accent-text: var(--accent-ink); --planner-accent-soft: var(--soft);
+    --planner-today: var(--note); --planner-focus: var(--accent);
+  }
+
+  /* Phone launcher */
+  .mobile-phone-status { background: var(--title); color: var(--title-ink); }
+  .mobile-account { border: 1px solid; border-color: var(--raised-edge); border-radius: 0; background: var(--face); color: var(--face-ink); box-shadow: var(--raised-in); }
+  .mobile-tile { border: 1px solid; border-color: var(--raised-edge); background: var(--face); box-shadow: var(--raised-in); svg { width: 32px; height: 32px; } }
+  .mobile-icon-label { text-shadow: 1px 1px #000; }
+  .mobile-icon:active .mobile-icon-label { background: var(--accent); }
+  .mobile-badge { border: 1px solid #000; border-radius: 0; background: #d92b2b; font-family: var(--ui); }
+  .mobile-dock { border-top: 1px solid var(--bar-hi, var(--hi)); background: var(--bar);
+    > .win98-button { border-color: var(--bar-hi, var(--hi)) var(--bar-lo, var(--dk)) var(--bar-lo, var(--dk)) var(--bar-hi, var(--hi)); background: var(--bar-face, var(--face)); box-shadow: none; color: var(--bar-ink); }
+    > .win98-button.is-active { border-style: solid; border-color: var(--bar-lo, var(--dk)) var(--bar-hi, var(--hi)) var(--bar-hi, var(--hi)) var(--bar-lo, var(--dk)); filter: none; box-shadow: inset 1px 1px var(--bar-lo, var(--lo)); }
+  }
+  &:is([data-app-theme*="xp"], [data-app-theme*="vista"], [data-app-theme*="gold"]) .mobile-quit svg { color: #ffb3a6; }
+  .mobile-window-stage > .win98-window.win98-window { padding: 3px; border-radius: 0; box-shadow: none; > .win98-titlebar { margin: 0; border-radius: 0; } }
+}
+
+/* The dark themes need light arrows, and paler reds, greens and blues. */
+body[data-app-theme^="clean-"][data-app-theme$="-dark"] {
+  color-scheme: dark;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z'/%3E%3C/svg%3E");
+  --arrow-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  --arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M3 0h1v7H3V6H2V5H1V4H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  --arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M0 0h1v1h1v1h1v1h1v1H3v1H2v1H1v1H0z'/%3E%3C/svg%3E");
+  [style*="color: rgb(204, 0, 0)"] { color: #ff8a80 !important; }
+  :is(.text-red-600, .text-red-700, .text-red-800):not(:where(.theme-lab *)) { color: #ff8f86; }
+  :is(.text-green-600, .text-green-700, .text-green-800):not(:where(.theme-lab *)) { color: #7fd694; }
+  :is(.text-blue-600, .text-blue-700, .text-blue-800):not(:where(.theme-lab *)) { color: var(--link); }
+}

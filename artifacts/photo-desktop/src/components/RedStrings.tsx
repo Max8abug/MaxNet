@@ -1,4 +1,5 @@
 import { useDesktopStore } from '../store';
+import { useThemeMode } from '../lib/theme';
 
 const EMPTY_STRINGS: never[] = [];
 const EMPTY_WINDOWS: never[] = [];
@@ -6,6 +7,7 @@ const EMPTY_WINDOWS: never[] = [];
 export function RedStrings({ page }: { page: string }) {
   const strings = useDesktopStore(state => state.strings[page] ?? EMPTY_STRINGS);
   const windows = useDesktopStore(state => state.windows[page] ?? EMPTY_WINDOWS);
+  const { legacy } = useThemeMode();
   const removeString = useDesktopStore(state => state.removeString);
   
   // Need to force re-render when windows move
@@ -28,6 +30,8 @@ export function RedStrings({ page }: { page: string }) {
         const w2 = windows.find(w => w.id === s.toId);
         
         if (!w1 || !w2) return null;
+        // Outside the legacy themes a minimized window leaves the desktop, and its strings with it.
+        if (!legacy && (w1.state === 'min' || w2.state === 'min')) return null;
         
         const x1 = w1.x + w1.width / 2;
         const y1 = w1.y + w1.height / 2;

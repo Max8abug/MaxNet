@@ -1,5 +1,5 @@
 import { DESKTOP_PATH, ROOM_PATH, shortcutPath } from "../lib/desktop-path";
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDesktopStore } from '../store';
 import { useLocation } from 'wouter';
 import { useAuth, userColor } from '../lib/auth-store';
@@ -17,12 +17,19 @@ import {
   notificationPermission,
 } from '../lib/notifications';
 import { ChevronRight, MonitorUp, Power } from 'lucide-react';
+import { PixelIcon, windowIcon, type PixelIconName } from '../lib/pixel-icons';
+import { StartMenu, tidyMenu, type MenuList } from './StartMenu';
 import { formatLocalTime } from '../lib/dates';
 import { useServerNow } from '../lib/server-clock';
 import { fetchDueReminders } from '../lib/planner-api';
 import type { ArchivableFeatureId } from '@workspace/feature-registry';
 import { WindowOverview } from './WindowOverview';
 import { DesktopDownloadDialog } from './DesktopDownloadDialog';
+
+const ADMIN_ICONS: Record<string, PixelIconName> = {
+  'Pending Game Ports': 'joystick', 'Manage Ranks': 'shield', 'Manage Accounts': 'key', 'Site Settings': 'gear',
+  'Feature Archive': 'folder', 'Theme Lab': 'palette', 'Site Backup / Restore': 'floppy', Diagnostics: 'pulse',
+};
 
 export function Taskbar({ page }: { page: string }) {
   const { addWindow, isStringMode, setStringMode, resetState, windows, toggleWindowState, bringToFront } = useDesktopStore();
@@ -38,7 +45,7 @@ export function Taskbar({ page }: { page: string }) {
   const setProfileOpen = useProfileDialogStore(state => state.setProfileOpen);
   const [, setLocation] = useLocation();
   const { user, ranks, logout, siteSettings, refreshFeatureArchives } = useAuth();
-  const { darkMode } = useThemeMode();
+  const { darkMode, legacy } = useThemeMode();
   const serverNow = useServerNow();
   const wins = (windows[page] || []).filter((window) => !isFeatureHiddenFromLaunchers(window.type));
   const [dmUnread, setDmUnread] = useState(0);
@@ -370,6 +377,56 @@ export function Taskbar({ page }: { page: string }) {
   ];
 
   const archivedFeatures = new Set(siteSettings.archivedFeatures || []);
+
+  // The cascading menu of the current themes, sorted into folders the way old Windows did it.
+  const closeStart = useCallback(() => setStartOpen(false), []);
+  const everyItem = [...infoItems, ...gameItems, ...socialItems, ...settingsItems];
+  const app = (feature: ArchivableFeatureId, label: string, unread?: number): MenuList => {
+    const item = everyItem.find((candidate) => candidate.feature === feature);
+    return item && !archivedFeatures.has(feature) ? [{ label, icon: windowIcon(feature), act: item.act, unread }] : [];
+  };
+  const go = (path: string) => () => { setLocation(path); setStartOpen(false); };
+  const startMenu = tidyMenu([
+    { label: 'Get MaxNet Desktop', icon: 'download', act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
+    '-',
+    { label: 'Programs', icon: 'programs', items: [
+      { label: 'Accessories', icon: 'folder', items: [
+        ...app('planner', 'Planner'), ...app('maxpaint', 'MaxPaint'), ...app('drawing', 'Drawing Pad'),
+        '-', ...app('text', 'Text Note'), ...app('link', 'Link Shortcut'), ...app('visits', 'Visitor Counter'),
+      ] },
+      { label: 'Community', icon: 'folder', items: [
+        ...app('chat', 'Chatbox', chatUnread), ...app('dms', 'Direct Messages', dmUnread), ...app('forum', 'Forum'), ...app('browser', 'the Network'),
+        '-', ...app('mypage', 'My Page'), ...app('userlist', 'Users'), ...app('polls', 'Polls'), ...app('guestbook', 'Guestbook'),
+      ] },
+      { label: 'Games', icon: 'folder', items: [
+        ...app('gamesmanager', 'Games Manager'), ...app('pixelboard', 'Pixel Place'),
+      ] },
+      { label: 'Media', icon: 'folder', items: [
+        ...app('music', 'Music Player'), ...app('personalplaylists', 'My Playlists'), ...app('youtube', 'Synced YouTube'), ...app('sharedphotos', 'Photo Gallery'),
+      ] },
+      '-',
+      ...app('news', 'Site News'),
+    ] },
+    { label: 'Places', icon: 'folder', items: [
+      { label: 'Home', icon: 'home', act: go(DESKTOP_PATH) },
+      { label: 'Street', icon: 'signpost', act: go(shortcutPath('/street')) },
+      { label: 'About', icon: 'info', act: go(shortcutPath('/about')) },
+    ] },
+    { label: 'Settings', icon: 'gear', items: [
+      { label: 'Desktop Settings', icon: 'gear', act: () => open({ type: 'settings', title: 'Settings', width: 420, height: 460 }) },
+      ...(user ? [{ label: 'Enable Notifications', icon: 'bell' as const, act: () => void turnOnNotifications() }] : []),
+      '-',
+      { label: 'Reset All Desktops', icon: 'bomb', act: () => { resetState(); setStartOpen(false); } },
+    ] },
+    ...(user?.isAdmin ? [{ label: 'Admin Tools', icon: 'shield' as const, items: [...gameItems, ...settingsItems]
+      .filter((item) => item.label.startsWith('★'))
+      .map((item) => ({ label: item.label.slice(2), icon: ADMIN_ICONS[item.label.slice(2)] ?? ('gear' as const), act: item.act })) }] : []),
+    '-',
+    user
+      ? { label: `Log Off ${user.username}`, icon: 'key', act: () => { setStartOpen(false); void logout(); } }
+      : { label: 'Log In', icon: 'key', act: () => { setStartOpen(false); setLoginOpen(true); } },
+    { label: 'Quit', icon: 'power', act: go(ROOM_PATH), testId: 'button-start-quit' },
+  ]);
   const categoryMenus: { label: string; items: StartMenuItem[] }[] = [
     { label: 'Info', items: infoItems },
     { label: 'Games', items: gameItems },
@@ -484,10 +541,11 @@ export function Taskbar({ page }: { page: string }) {
     setOverviewOpen(true);
   }
   return (
-    <div className="absolute bottom-0 left-0 right-0 h-10 bg-[#c0c0c0] border-t-2 border-t-white flex items-center px-1 z-[9999] shadow-[inset_0_1px_0_#dfdfdf]">
+    <div className="taskbar absolute bottom-0 left-0 right-0 h-10 bg-[#c0c0c0] border-t-2 border-t-white flex items-center px-1 z-[9999] shadow-[inset_0_1px_0_#dfdfdf]">
       <div className="relative">
         <button
-          className={`win98-button h-8 px-2 mr-2 flex items-center gap-2 font-bold ${startOpen ? 'border-t-black border-l-black border-r-white border-b-white shadow-[inset_1px_1px_#808080]' : ''}`}
+          aria-expanded={startOpen}
+          className={`start-button win98-button h-8 px-2 mr-2 flex items-center gap-2 font-bold ${startOpen ? 'border-t-black border-l-black border-r-white border-b-white shadow-[inset_1px_1px_#808080]' : ''}`}
           onClick={() => {
             setStartOpen(!startOpen);
             setOpenCategory(null);
@@ -495,13 +553,15 @@ export function Taskbar({ page }: { page: string }) {
         >
           {startMenuLogo
             ? <img src={startMenuLogo} alt="logo" className="w-5 h-5 object-contain" />
-            : <div className="w-5 h-5 bg-gradient-to-br from-blue-600 to-green-500 shadow-inner" />}
+            : legacy ? <div className="w-5 h-5 bg-gradient-to-br from-blue-600 to-green-500 shadow-inner" />
+              : <PixelIcon name="computer" />}
           Start
           <Badge count={totalUnread} />
         </button>
-        {startOpen && (
+        {startOpen && !legacy && <StartMenu list={startMenu} siteName={siteSettings.siteName || 'Portfolio 98'} onClose={closeStart} />}
+        {startOpen && legacy && (
           <div className="absolute bottom-full left-0 mb-2 w-72 bg-[#c0c0c0] win98-menu flex p-1" data-testid="start-menu" style={{ maxHeight: 'calc(100dvh - 4rem)' }}>
-            <div className="w-8 bg-gradient-to-b from-[#000080] to-[#1084d0] flex flex-col justify-end p-1 shrink-0">
+            <div className="start-rail w-8 bg-gradient-to-b from-[#000080] to-[#1084d0] flex flex-col justify-end p-1 shrink-0">
               <span className="text-white font-bold -rotate-90 transform origin-bottom-left whitespace-nowrap mb-8 text-xl">{siteSettings.siteName || 'Portfolio 98'}</span>
             </div>
             <div
@@ -605,7 +665,7 @@ export function Taskbar({ page }: { page: string }) {
         )}
       </div>
 
-      <div className="h-[80%] w-[2px] border-l border-l-[#808080] border-r border-r-white mx-1" />
+      <div className="taskbar-divider h-[80%] w-[2px] border-l border-l-[#808080] border-r border-r-white mx-1" />
 
       <button
         className={`win98-button h-8 px-2 flex items-center gap-1 ${isStringMode ? 'border-t-black border-l-black border-r-white border-b-white shadow-[inset_1px_1px_#808080] bg-gray-300' : ''}`}
@@ -622,7 +682,7 @@ export function Taskbar({ page }: { page: string }) {
         aria-label="Open desktop overview to recover off-screen windows"
         data-testid="button-recover-windows"
       >
-        <MonitorUp className="w-4 h-4" aria-hidden="true" />
+        {legacy ? <MonitorUp className="w-4 h-4" aria-hidden="true" /> : <PixelIcon name="windows" />}
         Recover windows
       </button>
 
@@ -630,11 +690,11 @@ export function Taskbar({ page }: { page: string }) {
         {user && (
           <>
             <button className="win98-button h-8 px-2 text-xs relative" onClick={openDms} title="Direct Messages">
-              ✉ DMs
+              {legacy ? '✉ DMs' : <><PixelIcon name="mail" />DMs</>}
               <Badge count={dmUnread} />
             </button>
             <button className="win98-button h-8 px-2 text-xs relative" onClick={openChat} title="Chatbox">
-              💬 Chat
+              {legacy ? '💬 Chat' : <><PixelIcon name="chat" />Chat</>}
               <Badge count={chatUnread} />
             </button>
           </>
@@ -644,7 +704,8 @@ export function Taskbar({ page }: { page: string }) {
       <div className="flex items-center gap-1 ml-1 flex-1 overflow-x-auto">
         {wins.filter(w => (w.state || 'normal') === 'min').map(w => (
           <button key={w.id} className="win98-button h-7 px-2 max-w-[140px] truncate text-xs" onClick={() => { toggleWindowState(page, w.id, 'min'); bringToFront(page, w.id); }}>
-            {w.title}
+            {!legacy && <PixelIcon name={windowIcon(w.type)} />}
+            {legacy ? w.title : <span className="truncate">{w.title}</span>}
           </button>
         ))}
       </div>
@@ -669,7 +730,7 @@ export function Taskbar({ page }: { page: string }) {
           ) : (
             <button className="win98-button h-8 px-2 text-xs" onClick={() => setProfileOpen(true)}>Profile</button>
           )}
-          <span className="text-xs px-1 font-bold" style={colorStyle}>
+          <span className="taskbar-user text-xs px-1 font-bold" style={colorStyle}>
             {user.isAdmin ? '★ ' : ''}{user.username}{user.rank && ` [${user.rank}]`}
           </span>
           <button className="win98-button h-8 px-2 text-xs" onClick={() => void logout()}>Log Out</button>
@@ -678,7 +739,7 @@ export function Taskbar({ page }: { page: string }) {
         <button className="win98-button h-8 px-3 mr-2" onClick={() => setLoginOpen(true)}>Log In</button>
       )}
 
-      <div className="win98-inset h-8 px-3 flex items-center text-xs">
+      <div className="taskbar-clock win98-inset h-8 px-3 flex items-center text-xs">
         {formatLocalTime(serverNow)}
       </div>
 

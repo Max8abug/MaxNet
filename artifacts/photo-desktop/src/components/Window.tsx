@@ -42,6 +42,8 @@ import { DiagnosticsPanel } from './DiagnosticsPanel';
 import { AccountAdmin } from './AccountAdmin';
 import { MobileSettings } from './MobileSettings';
 import { useAuth } from '../lib/auth-store';
+import { useThemeMode } from '../lib/theme';
+import { PixelIcon, WindowGlyph, windowIcon } from '../lib/pixel-icons';
 import { isWebAddress, shortcutPath } from '../lib/desktop-path';
 import { isFeatureHiddenFromLaunchers } from '@workspace/feature-registry';
 
@@ -78,6 +80,7 @@ export function Window({
 }) {
   const { updateWindow, removeWindow, bringToFront, isStringMode, stringStartId, setStringStart, addString, toggleWindowState } = useDesktopStore();
   const [, setLocation] = useLocation();
+  const { legacy } = useThemeMode();
   const [isEditing, setIsEditing] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const elRef = useRef<HTMLDivElement>(null);
@@ -206,6 +209,7 @@ export function Window({
       : { ...maxStyle, zIndex: w.zIndex, top: 0, left: 0, willChange: 'transform', touchAction: mobile ? 'auto' : 'none', visibility: isMin && shouldPreserveState ? 'hidden' : 'visible' };
 
   if (isMin && !shouldPreserveState && !appOnly) {
+    if (!legacy && !mobile) return null; // its taskbar button stands for it
     return (
       <div
         className="absolute win98-window flex items-center cursor-pointer"
@@ -239,22 +243,22 @@ export function Window({
               onClick={(e) => { e.stopPropagation(); onMobileClose?.(); }}>
               <ArrowLeft className="h-4 w-4" strokeWidth={3} aria-hidden="true" />Back
             </button>
-          ) : <div className="w-4 h-4 bg-white/20" />}
+          ) : legacy ? <div className="w-4 h-4 bg-white/20" /> : <PixelIcon name={windowIcon(w.type)} />}
           <span className="truncate text-sm tracking-wide" data-testid={mobile ? "text-open-app" : undefined}>{w.title}</span>
         </div>
-        <div className="flex items-center gap-1 shrink-0 px-1">
+        <div className="window-controls flex items-center gap-1 shrink-0 px-1">
           {!mobile && (
             <>
-              <button className="win98-button w-5 h-5 flex items-center justify-center pointer-events-auto" onPointerDown={e => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); toggleWindowState(page, w.id, 'min'); }}>
-                <Minus className="w-3 h-3" strokeWidth={3} />
+              <button aria-label="Minimize" className="win98-button w-5 h-5 flex items-center justify-center pointer-events-auto" onPointerDown={e => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); toggleWindowState(page, w.id, 'min'); }}>
+                {legacy ? <Minus className="w-3 h-3" strokeWidth={3} /> : <WindowGlyph name="min" />}
               </button>
-              <button className="win98-button w-5 h-5 flex items-center justify-center pointer-events-auto" onPointerDown={e => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); toggleWindowState(page, w.id, 'max'); }}>
-                <Square className="w-3 h-3" strokeWidth={3} />
+              <button aria-label="Maximize" className="win98-button w-5 h-5 flex items-center justify-center pointer-events-auto" onPointerDown={e => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); toggleWindowState(page, w.id, 'max'); }}>
+                {legacy ? <Square className="w-3 h-3" strokeWidth={3} /> : <WindowGlyph name={isMax ? "restore" : "max"} />}
               </button>
-              <button className="win98-button w-5 h-5 flex items-center justify-center pointer-events-auto"
+              <button aria-label="Close" className="win98-button window-close w-5 h-5 flex items-center justify-center pointer-events-auto"
                 onPointerDown={e => e.stopPropagation()}
                 onClick={(e) => { e.stopPropagation(); removeWindow(page, w.id); }}>
-                <X className="w-3 h-3" strokeWidth={3} />
+                {legacy ? <X className="w-3 h-3" strokeWidth={3} /> : <WindowGlyph name="close" />}
               </button>
             </>
           )}
@@ -396,7 +400,7 @@ export function Window({
             onPointerDown={handleResize} style={{ touchAction: 'none' }}>
             <svg width="10" height="10" viewBox="0 0 10 10">
               <path d="M 10 0 L 10 10 L 0 10 Z" fill="transparent" />
-              <path d="M 8 2 L 10 0 M 6 4 L 10 0 M 4 6 L 10 0 M 2 8 L 10 0 M 0 10 L 10 0" stroke="black" strokeWidth="1" />
+              <path d="M 8 2 L 10 0 M 6 4 L 10 0 M 4 6 L 10 0 M 2 8 L 10 0 M 0 10 L 10 0" stroke={legacy ? "black" : "currentColor"} strokeWidth="1" />
             </svg>
           </div>
         )}
