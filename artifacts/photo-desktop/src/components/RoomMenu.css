@@ -9,13 +9,12 @@
 .rm-vignette { background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgb(0 0 0 / .62) 100%); }
 
 .rm-choice { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
-.rm-hit { fill: transparent; }
+.rm-hit, .rm-tube { fill: transparent; }
 .rm-glow { pointer-events: none; mix-blend-mode: screen; opacity: .5; transition: opacity .2s; animation: rm-hum 5s ease-in-out infinite; }
 .rm-choice-amber .rm-glow { animation: rm-flicker 6.3s infinite; }
 .rm-choice:hover .rm-glow, .rm-choice:focus-visible .rm-glow { opacity: 1; animation: none; }
 .rm-focus { fill: none; stroke-width: 4; opacity: 0; pointer-events: none; }
 .rm-choice:focus-visible .rm-focus { opacity: 1; }
-.rm-lost text { font: 700 21px "Courier New", monospace; letter-spacing: 1px; }
 .rm-static { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 /* Fog: still haze that thickens with distance, mist drifting behind the front row, and a thin veil in front. */
@@ -43,17 +42,32 @@
 .rm-dust i:nth-child(13) { left: 25%; top: 52%; animation-delay: -10s; }
 .rm-dust i:nth-child(14) { left: 29%; top: 84%; animation-delay: -6s; }
 
+/* Start-up screen, once the view has moved inside the monitor. */
+.rm-bios { position: fixed; inset: 0; pointer-events: auto; cursor: pointer; background: #030404; animation: rm-warm .5s ease-out; }
+.rm-bios::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .28) 2px 4px), radial-gradient(ellipse, transparent 60%, rgb(0 0 0 / .6)); }
+.rm-post { position: absolute; inset: 5vh 5vw; display: flex; flex-direction: column; color: #c9cdc9; font: 700 min(2.95vw, 2.9vh)/1.35 "Courier New", "Liberation Mono", monospace; text-shadow: 0 0 .5em rgb(200 215 205 / .45); }
+.rm-post header { display: flex; justify-content: space-between; gap: 1em; }
+.rm-post p, .rm-post pre { margin: 0; font: inherit; white-space: pre-wrap; }
+.rm-post pre { margin-top: 1.4em; flex: 1; }
+.rm-post footer { white-space: pre-wrap; }
+.rm-badge { width: 11em; height: auto; flex: none; align-self: start; }
+.rm-caret { animation: rm-blink 1s steps(1) infinite; }
+
+.rm-back { pointer-events: none; overflow: hidden; }
+.rm-back .rm-stage { transition: transform .8s cubic-bezier(.4, 0, .2, 1); }
 .rm-zoom, .rm-fade { pointer-events: none; overflow: hidden; }
 .rm-zoom .rm-stage, .rm-fade .rm-stage { transition: transform 1s cubic-bezier(.6, 0, .3, 1); }
 .rm-zoom :is(.rm-vignette, .rm-dust, .rm-glow, .rm-focus), .rm-fade :is(.rm-vignette, .rm-dust, .rm-glow, .rm-focus) { opacity: 0; transition: opacity .4s; }
 .rm-room.rm-fade { opacity: 0; transition: opacity .4s; }
 
+@keyframes rm-warm { from { background: #8fa39a; opacity: .2; } 30% { background: #1b211e; opacity: 1; } }
+@keyframes rm-blink { 50% { opacity: 0; } }
 @keyframes rm-hum { 50% { opacity: .66; } }
 @keyframes rm-flicker { 0%, 91%, 94%, 100% { opacity: .4; } 92.5% { opacity: 0; } 95.5% { opacity: .12; } }
 @keyframes rm-mist { to { transform: translateX(-50%); } }
 @keyframes rm-drift { 20%, 75% { opacity: .3; } to { transform: translate(60px, -90px); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .rm-glow, .rm-choice-amber .rm-glow, .rm-fog i { animation: none; }
+  .rm-glow, .rm-choice-amber .rm-glow, .rm-fog i, .rm-bios, .rm-caret { animation: none; }
   .rm-dust { display: none; }
 }
