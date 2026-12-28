@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Gamepad2, Search, Pencil, Check, X, Clock3 } from "lucide-react";
-import { GAMES, gameWindow, type Game } from "../lib/desktop-apps";
+import { availableGames, GAMES, gameWindow, type Game } from "../lib/desktop-apps";
 import { fetchGameIcons, fetchPortedGameApprovals, setGameIcon, uploadGameIcon } from "../lib/api";
 import { useAuth } from "../lib/auth-store";
 import { useDesktopStore } from "../store";
 
 export function GamesManager({ page }: { page: string }) {
   const user = useAuth(state => state.user);
+  const archived = useAuth(state => state.siteSettings.archivedFeatures);
   const addWindow = useDesktopStore(state => state.addWindow);
   const [approved, setApproved] = useState<string[]>([]);
   const [icons, setIcons] = useState<Record<string, string>>({});
@@ -33,11 +34,10 @@ export function GamesManager({ page }: { page: string }) {
     return () => { live = false; };
   }, []);
 
-  const availableGames = useMemo(() => GAMES.filter(game =>
-    (!game.gameId || approved.includes(game.id) || user?.isAdmin),
-  ), [approved, user?.isAdmin]);
-  const pendingCount = availableGames.filter(game => game.gameId && !approved.includes(game.id)).length;
-  const visibleGames = availableGames.filter(game => {
+  const games = useMemo(() => availableGames({ archived, approved, isAdmin: !!user?.isAdmin }),
+    [archived, approved, user?.isAdmin]);
+  const pendingCount = games.filter(game => game.gameId && !approved.includes(game.id)).length;
+  const visibleGames = games.filter(game => {
     const pending = !!game.gameId && !approved.includes(game.id);
     return game.title.toLowerCase().includes(query.toLowerCase()) &&
       (filter === "all" || (filter === "pending" ? pending : !pending));
@@ -112,7 +112,7 @@ export function GamesManager({ page }: { page: string }) {
           <p className="mt-1 text-xs text-teal-50/85">Browse and launch games from one place.</p>
         </div>
         <div className="rounded-lg border border-white/20 bg-black/10 px-3 py-2 text-right">
-          <div className="text-lg font-bold leading-none">{availableGames.length}</div>
+          <div className="text-lg font-bold leading-none">{games.length}</div>
           <div className="mt-1 text-[9px] uppercase tracking-wider text-teal-50/80">games</div>
         </div>
       </div>

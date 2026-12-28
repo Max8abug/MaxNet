@@ -73,9 +73,9 @@ export function FeatureArchivePanel() {
       <div>
         <div className="font-bold">Feature Archive</div>
         <div className="text-[11px] text-gray-700">
-          Archiving only hides a feature's launch entry from every user's Start menu and mobile launcher. Nothing is
-          deleted or disabled, all data is kept, and windows that are already open stay open. Unarchive to bring it back.
-          Access and settings panels cannot be archived.
+          Archiving only hides a feature's launch entry from every user's Start menu, My Computer, desktop shortcuts,
+          Games Manager and mobile launcher. Nothing is deleted or disabled, all data is kept,
+          and windows that are already open stay open. Unarchive to bring it back. Access and settings panels cannot be archived.
         </div>
       </div>
 
