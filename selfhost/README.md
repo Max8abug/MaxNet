@@ -558,6 +558,10 @@ The installer puts the program in `selfhost/data/tools/`. It exists only for
 game files are never changed: a patched copy is made in
 `selfhost/data/webfishing-server/`, which is safe to delete.
 
+Progress (fish, clothes, accessories, name and looks) is saved to
+the player's account within a few seconds, online or offline, and follows them
+to other devices. Guests keep theirs in their browser.
+
 Players connect by WebSocket. If the proxy in front of the site does not pass
 WebSockets on, the game falls back to ordinary requests by itself, which works
 but is less smooth. To pass them on with Apache 2.4.47 or later, add

@@ -10,18 +10,35 @@ const NETWORK = "res://Scenes/Singletons/Network.gd";
 const PATCH = "res://maxnet/network.gd";
 const MENU = "res://Scenes/Menus/main_menu.tscn";
 export const SERVER_ARGUMENT = "--maxnet-server=";
+const AUTOSAVE_SECONDS = 5;
 /** Seconds the game server waits with nobody connected before it closes. */
 const IDLE_SECONDS = 300;
 
 const SCRIPT = `extends "${NETWORK}c"
 
 var _alone = 0.0
+var _saved = ""
 
 func _ready():
 	set_process(false)
 	for argument in OS.get_cmdline_args():
 		if argument.begins_with("${SERVER_ARGUMENT}"):
 			_host(int(argument.trim_prefix("${SERVER_ARGUMENT}")))
+			return
+	var timer = Timer.new()
+	timer.wait_time = ${AUTOSAVE_SECONDS}.0
+	timer.autostart = true
+	timer.connect("timeout", self, "_autosave")
+	add_child(timer)
+
+# The game saves a catch, but not a purchase until the shop is closed, nor
+# settings. A browser tab can go at any time.
+func _autosave():
+	var now = var2str(UserSave.player_data)
+	if now == _saved:
+		return
+	UserSave._save_data()
+	_saved = var2str(UserSave.player_data)
 
 func _host(port):
 	server = true

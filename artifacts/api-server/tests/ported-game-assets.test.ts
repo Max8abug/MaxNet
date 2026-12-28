@@ -180,6 +180,7 @@ mergeFiles(getParts("game.unx", 1, 5)).then(async url => {
     ["hillclimb", "hcrwasm", "files"],
     ["ac-gamecube", "EM_FS", "FILE_DATA"],
     ["another-idb-game", "saveDB", "saves"],
+    ["webfishing", "/userfs", "FILE_DATA"],
   ]) {
     const savedFiles = new Map<string, Uint8Array>();
     let failNextWrite = false;
@@ -203,6 +204,7 @@ mergeFiles(getParts("game.unx", 1, 5)).then(async url => {
               data: { source: "ported-game-indexeddb-response", requestId: message.requestId, ok: false, error: "QuotaExceededError" },
             });
           } else {
+            assert.match(name, /^idb-[A-Za-z0-9_-]{1,64}\.json$/, "the site accepts this save file name");
             savedFiles.set(name, new Uint8Array(message.bytes as ArrayBuffer).slice());
             onMessage?.({
               source: parent,
@@ -278,7 +280,7 @@ mergeFiles(getParts("game.unx", 1, 5)).then(async url => {
       request.onerror = (event: { target: { error: unknown } }) => reject(event.target.error);
     });
     await transactionComplete;
-    assert(savedFiles.has(`idb-${database}.json`), `${gameId} IndexedDB writes reach account storage`);
+    assert(savedFiles.has(`idb-${database.replace("/", "_x2f_")}.json`), `${gameId} IndexedDB writes reach account storage`);
     if (gameId === "undertale") {
       const upgradedDb = await new Promise<any>((resolve, reject) => {
         const request = windowObject.indexedDB.open(database, 21);
