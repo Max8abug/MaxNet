@@ -31,7 +31,12 @@ venv/bin/python cellar.py out 2000 32 ../../artifacts/photo-desktop/src/assets
 `den.py` makes the room behind the VIDEOS monitor (`/videos`) in the same way:
 the room by lamplight, the same view lit by the television, and where the
 screen, the recorder's clock and the shelves are. The shelves are empty in the
-picture; the page puts the tapes on them.
+picture. Every cassette is rendered separately in its place in the pile, with its
+shadow, into `den-tapes.webp` and `den-tapes-tv.webp`; the page shows one for
+each video and writes the name on its label. To rearrange the pile, edit the
+`flat`, `faced` and `tilted` lines: a tape may only rest on tapes listed before
+it. The number of tapes per page follows from the pile. The final render takes
+a while (about 70 pictures).
 
 ```bash
 venv/bin/python den.py out 2000 40 ../../artifacts/photo-desktop/src/assets
