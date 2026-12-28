@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Redirect, Router as WouterRouter, useLocation } from "wouter";
-import { DESKTOP_PATH, ROOM_PATH, desktopPage, shortcutPath } from "@/lib/desktop-path";
+import { DESKTOP_PATH, HIDDEN_PATH, ROOM_PATH, desktopPage, shortcutPath } from "@/lib/desktop-path";
 import { Desktop } from "@/components/Desktop";
 import { Taskbar } from "@/components/Taskbar";
 import { pingVisit } from "@/lib/api";
@@ -19,14 +19,15 @@ import { useProfileDialogStore } from "@/lib/profile-dialog-store";
 import { MaxOsSetupSync } from "@/components/MaxOsSetupSync";
 import { NEW_GAME_PORTS } from "@/lib/game-ports";
 
-/** Stands in when the room or account terminal cannot be downloaded, so visitors still get the desktop. */
-function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone?: () => void; onAccount?: () => void; onQuit?: () => void }) {
+/** Stands in when a room or the account terminal cannot be downloaded, so visitors still get the desktop. */
+function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone?: () => void; onAccount?: () => void; onHidden?: () => void; onQuit?: () => void }) {
   useEffect(() => { onEnter(); onGone?.(); }, []);
   return <></>;
 }
 const RoomMenu = lazy(() => import("@/components/RoomMenu").catch(() => ({ default: RoomUnavailable })));
 
 const AccountTerminal = lazy(() => import("@/components/AccountTerminal").catch(() => ({ default: RoomUnavailable })));
+const HiddenRoom = lazy(() => import("@/components/HiddenRoom").catch(() => ({ default: RoomUnavailable })));
 
 /**
  * The homepage is the monitor room. MaxOS, its app windows and links that open
@@ -263,6 +264,14 @@ function SiteEntry() {
     );
   }
 
+  if (location === HIDDEN_PATH) {
+    return (
+      <Suspense key="hidden" fallback={<div className="fixed inset-0 bg-black" />}>
+        <HiddenRoom onEnter={enterDesktop} onQuit={() => navigate(ROOM_PATH)} />
+      </Suspense>
+    );
+  }
+
   // Addresses from before the desktop moved: "/room" and pages such as "/about".
   if (!inRoom && desktopPage(location) === null) {
     const to = location === "/room" ? ROOM_PATH : shortcutPath(location) + window.location.search + window.location.hash;
@@ -278,6 +287,7 @@ function SiteEntry() {
             onEnter={enterDesktop}
             onGone={() => setLeavingRoom(false)}
             onAccount={() => navigate("/account")}
+            onHidden={() => navigate(HIDDEN_PATH)}
           />
         </Suspense>
       )}

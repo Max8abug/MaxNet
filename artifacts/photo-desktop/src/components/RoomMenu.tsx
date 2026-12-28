@@ -32,6 +32,10 @@ const SCREENS: { id: ScreenId; label: string; color: string; start?: string }[] 
 // The desktop app's interface (artifacts/maxnet-desktop), served by the API server.
 const SOCIAL_URL = `${import.meta.env.BASE_URL}companion/`;
 
+// The grey disc in the middle of the smashed screen (bottom left) is a way
+// through to the hidden room. In picture units, like CORNERS.
+const HOLE = { x: 143.5, y: 858.5, r: 21 };
+
 /** Screen outline with the slightly bowed sides of a picture tube. */
 function tube(points: Point[], grow = 0) {
   const cx = points.reduce((sum, p) => sum + p[0], 0) / 4;
@@ -152,12 +156,12 @@ function Static() {
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function RoomMenu({ onEnter, onGone, onAccount }: { onEnter: () => void; onGone: () => void; onAccount: () => void }) {
+export default function RoomMenu({ onEnter, onGone, onAccount, onHidden }: { onEnter: () => void; onGone: () => void; onAccount: () => void; onHidden: () => void }) {
   const roomRef = useRef<HTMLElement>(null);
   const soundRef = useRef<PcSound | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
-  const [phase, setPhase] = useState<"room" | "zoom" | "back" | "fade">("room");
+  const [phase, setPhase] = useState<"room" | "zoom" | "back" | "fade" | "crawl">("room");
   const [zoom, setZoom] = useState<CSSProperties>();
   const [machine, setMachine] = useState<ScreenId | null>(null);
   const [booting, setBooting] = useState(false);
@@ -190,6 +194,29 @@ export default function RoomMenu({ onEnter, onGone, onAccount }: { onEnter: () =
     return () => window.removeEventListener("resize", middle);
   }, []);
 
+  /** Moves part of the picture to the middle of the window, grown to `cover` times the window. */
+  const zoomInto = (target: Element, cover: number) => {
+    const box = target.getBoundingClientRect();
+    const stage = stageRef.current!.getBoundingClientRect();
+    const scale = Math.max(window.innerWidth / box.width, window.innerHeight / box.height) * cover;
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    setZoom({
+      transformOrigin: `${cx - stage.left}px ${cy - stage.top}px`,
+      transform: `translate(${window.innerWidth / 2 - cx}px, ${window.innerHeight / 2 - cy}px) scale(${scale})`,
+    });
+  };
+
+  // This monitor is dead, so there is nothing to boot: climb through the hole.
+  const crawl = () => {
+    const hole = roomRef.current?.querySelector(".rm-hole");
+    if (phase !== "room" || !hole || !stageRef.current) return;
+    const quick = reducedMotion();
+    if (!quick) zoomInto(hole, 0.4);
+    setPhase("crawl");
+    later(onHidden, quick ? 0 : 1250);
+  };
+
   const powerOn = (id: ScreenId) => {
     const glassPath = roomRef.current?.querySelector(`.rm-choice-${id} .rm-tube`);
     if (phase !== "room" || !glassPath || !stageRef.current) return;
@@ -198,15 +225,7 @@ export default function RoomMenu({ onEnter, onGone, onAccount }: { onEnter: () =
     const quick = reducedMotion();
     if (!quick) {
       // Move the monitor's screen to the middle and grow it past the viewport edges.
-      const box = glassPath.getBoundingClientRect();
-      const stage = stageRef.current.getBoundingClientRect();
-      const scale = Math.max(window.innerWidth / box.width, window.innerHeight / box.height) * 1.12;
-      const cx = box.left + box.width / 2;
-      const cy = box.top + box.height / 2;
-      setZoom({
-        transformOrigin: `${cx - stage.left}px ${cy - stage.top}px`,
-        transform: `translate(${window.innerWidth / 2 - cx}px, ${window.innerHeight / 2 - cy}px) scale(${scale})`,
-      });
+      zoomInto(glassPath, 1.12);
     }
     setPhase("zoom");
     later(() => setBooting(true), quick ? 0 : 950);
@@ -275,6 +294,8 @@ export default function RoomMenu({ onEnter, onGone, onAccount }: { onEnter: () =
           {SCREENS.map(({ id, label, color }) => (
             <Choice key={id} id={id} label={label} color={id === "desktop" ? "#fff" : color} onChoose={() => powerOn(id)} />
           ))}
+          <circle className="rm-hole" cx={HOLE.x} cy={HOLE.y} r={HOLE.r} role="button" tabIndex={0} aria-label="Smashed monitor: something is behind it"
+            onClick={crawl} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); crawl(); } }} />
         </svg>
       </div>
       <div className="rm-vignette" />

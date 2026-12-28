@@ -86,6 +86,13 @@ export async function checkOlderBackups(admin: string, payload: any, request: (r
   await request("/admin/import/commit", { sessionId: siteOnly.sessionId });
   await check("version 2 without companion");
 
+  // From before the hidden room existed.
+  const earlier = pick(TABLES.map(t => t.name).filter(name => name !== "hidden_posts"));
+  const beforeRoom = await request("/admin/import/begin", { confirm: true, version: 2, fileSessionId: await prepare(payload), tableCounts: counts(earlier) });
+  await upload(beforeRoom.sessionId, earlier);
+  await request("/admin/import/commit", { sessionId: beforeRoom.sessionId });
+  await check("version 2 without the hidden room");
+
   const { users: _users, ...truncated } = counts(core);
   await request("/admin/import/begin", { confirm: true, version: 2, fileSessionId: await prepare(payload), tableCounts: truncated }, 400);
 

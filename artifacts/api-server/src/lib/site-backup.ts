@@ -47,6 +47,9 @@ const COMPANION = [
   ["companion_messages", "appMessages"], ["companion_invites", "appInvites"],
   ["companion_notifications", "appNotifications"], ["companion_reads", "appReads"],
 ] as const;
+// Added after the companion tables; each later addition needs its own entry in
+// tablesForManifest so backups made before it still restore.
+const HIDDEN_ROOM = [["hidden_posts", "hiddenPostsTable"]] as const;
 // Short-lived or per-device state. A coverage test requires every schema table
 // to be backed up or listed here, so a new table cannot be forgotten silently.
 export const EXCLUDED_TABLES = [
@@ -60,7 +63,9 @@ const resolve = (list: readonly (readonly [string, keyof typeof schema])[]): Bac
 export const CORE_TABLES = resolve(CORE);
 const ADDED_TABLES = resolve(ADDED);
 export const COMPANION_TABLES = resolve(COMPANION);
-export const TABLES = [...CORE_TABLES, ...ADDED_TABLES, ...COMPANION_TABLES];
+const HIDDEN_ROOM_TABLES = resolve(HIDDEN_ROOM);
+const SITE_TABLES = [...CORE_TABLES, ...ADDED_TABLES];
+export const TABLES = [...SITE_TABLES, ...COMPANION_TABLES, ...HIDDEN_ROOM_TABLES];
 
 type Executor = Pick<typeof db, "execute">;
 
@@ -69,7 +74,7 @@ export async function activeTables(executor: Executor): Promise<BackupTable[]> {
   const result = await executor.execute<{ present: boolean }>(
     sql`SELECT to_regclass('public.companion_rooms') IS NOT NULL AS present`,
   );
-  return result.rows[0]?.present ? TABLES : [...CORE_TABLES, ...ADDED_TABLES];
+  return result.rows[0]?.present ? TABLES : [...SITE_TABLES, ...HIDDEN_ROOM_TABLES];
 }
 
 // Match a version 2 manifest to a known coverage generation. Anything else is
@@ -78,7 +83,10 @@ export function tablesForManifest(counts: unknown): BackupTable[] | null {
   if (!counts || typeof counts !== "object" || Array.isArray(counts)) return null;
   const manifest = counts as Record<string, unknown>;
   const names = Object.keys(manifest);
-  const covered = [CORE_TABLES, [...CORE_TABLES, ...ADDED_TABLES], TABLES].find(list =>
+  const covered = [
+    CORE_TABLES, SITE_TABLES, [...SITE_TABLES, ...COMPANION_TABLES],
+    [...SITE_TABLES, ...HIDDEN_ROOM_TABLES], TABLES,
+  ].find(list =>
     list.length === names.length && list.every(t => Object.hasOwn(manifest, t.name)));
   if (!covered || covered.some(t => !Number.isSafeInteger(manifest[t.name]) || (manifest[t.name] as number) < 0)) return null;
   return covered;

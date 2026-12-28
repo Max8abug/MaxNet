@@ -14,3 +14,14 @@ For previews use a small width such as `900` and `30` samples. With `0` samples
 only the masks (fog depth, screen glass) are rendered, which takes seconds. All
 the `monitor-room*` files must come from the same scene: the page uses them to
 line up the clickable screens, the static and the fog.
+
+## Hidden room picture
+
+`cellar.py` makes the room behind the smashed monitor (`/hearth`), using the
+same setup and the materials from `render.py`. It writes straight to the assets
+folder: the room by embers, the same view in firelight, and where the corkboard
+and fire are.
+
+```bash
+venv/bin/python cellar.py out 2000 32 ../../artifacts/photo-desktop/src/assets
+```

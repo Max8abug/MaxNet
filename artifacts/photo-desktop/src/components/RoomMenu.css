@@ -15,6 +15,10 @@
 .rm-choice:hover .rm-glow, .rm-choice:focus-visible .rm-glow { opacity: 1; animation: none; }
 .rm-focus { fill: none; stroke-width: 4; opacity: 0; pointer-events: none; }
 .rm-choice:focus-visible .rm-focus { opacity: 1; }
+/* The way to the hidden room: a faint ember shows only on hover. The clear stroke widens the tap area. */
+.rm-hole { fill: #ff7a2a; fill-opacity: 0; stroke: transparent; stroke-width: 24; pointer-events: all; cursor: pointer; outline: none; transition: fill-opacity .5s; -webkit-tap-highlight-color: transparent; }
+.rm-hole:hover { fill-opacity: .16; }
+.rm-hole:focus-visible { fill-opacity: .3; stroke: #ff9a4d; stroke-width: 3; }
 .rm-static { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 /* Fog: still haze that thickens with distance, mist drifting behind the front row, and a thin veil in front. */
@@ -58,8 +62,12 @@
 .rm-zoom, .rm-fade { pointer-events: none; overflow: hidden; }
 .rm-zoom .rm-stage, .rm-fade .rm-stage { transition: transform 1s cubic-bezier(.6, 0, .3, 1); }
 .rm-zoom :is(.rm-vignette, .rm-dust, .rm-glow, .rm-focus), .rm-fade :is(.rm-vignette, .rm-dust, .rm-glow, .rm-focus) { opacity: 0; transition: opacity .4s; }
+.rm-crawl { pointer-events: none; overflow: hidden; }
+.rm-crawl .rm-stage { transition: transform 1.25s cubic-bezier(.7, 0, .7, .6); }
+.rm-crawl::after { content: ""; position: fixed; inset: 0; background: #000; animation: rm-dark 1.2s ease-in both; }
 .rm-room.rm-fade { opacity: 0; transition: opacity .4s; }
 
+@keyframes rm-dark { 0%, 35% { opacity: 0; } 95%, 100% { opacity: 1; } }
 @keyframes rm-warm { from { background: #8fa39a; opacity: .2; } 30% { background: #1b211e; opacity: 1; } }
 @keyframes rm-blink { 50% { opacity: 0; } }
 @keyframes rm-hum { 50% { opacity: .66; } }
