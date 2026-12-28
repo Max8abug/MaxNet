@@ -321,7 +321,7 @@ export function Taskbar({ page }: { page: string }) {
     { label: "Open Planner", feature: 'planner', act: () => { openPlanner(); setStartOpen(false); } },
     { label: "Open Site News", feature: 'news', act: () => open({ type: 'news', title: 'Site News', width: 520, height: 480 }) },
     { label: "Open Photo Gallery", feature: 'sharedphotos', act: () => open({ type: 'sharedphotos', title: 'Photo Gallery', width: 460, height: 460 }) },
-    { label: "Browse Users", feature: 'userlist', act: () => open({ type: 'userlist', title: 'Users', width: 240, height: 400 }) },
+    { label: "Browse Users", feature: 'userlist', act: () => open({ type: 'userlist', title: 'Users', width: 480, height: 400 }) },
     { label: "Add Visitor Counter", feature: 'visits', act: () => open({ type: 'visits', title: 'Visitor Counter', width: 260, height: 180 }) },
     { label: "Add Guestbook", feature: 'guestbook', act: () => open({ type: 'guestbook', title: 'Guestbook', width: 320, height: 380 }) },
   ];
@@ -336,7 +336,7 @@ export function Taskbar({ page }: { page: string }) {
   });
 
   const socialItems: StartMenuItem[] = [
-    { label: "My Page Editor", feature: 'mypage', act: () => open({ type: 'mypage', title: user ? `${user.username}'s page` : 'My Page', width: 520, height: 440 }) },
+    { label: "My Page Editor", feature: 'mypage', act: () => open({ type: 'mypage', title: user ? `${user.username}'s page` : 'My Page', width: 760, height: 560 }) },
     { label: "Open Forum", feature: 'forum', act: () => open({ type: 'forum', title: 'Forum', width: 460, height: 420 }) },
     { label: "Add Chatbox", feature: 'chat', badge: 'chat', act: openChat },
     { label: "Open DMs", feature: 'dms', badge: 'dm', act: () => open({ type: 'dms', title: 'Direct Messages', width: 460, height: 380 }) },

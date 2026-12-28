@@ -83,6 +83,17 @@ const initialStrings = {
   '/': [{ id: 'str1', fromId: 'w1', toId: 'w2' }]
 } as Record<string, StringConnection[]>;
 
+/** Steps each new window down and right so it does not hide the last, kept on screen. */
+function openSpot(open: WindowData[], { width = 300, height = 200 }: Partial<WindowData>) {
+  const fit = (at: number, room: number) => Math.round(Math.max(0, Math.min(at, room)));
+  let spot = { x: 0, y: 0 };
+  for (let step = 0; step < 10; step++) {
+    spot = { x: fit(100 + step * 28, window.innerWidth - width), y: fit(100 + step * 28, window.innerHeight - 48 - height) };
+    if (!open.some(w => w.state !== 'min' && w.x === spot.x && w.y === spot.y)) break;
+  }
+  return spot;
+}
+
 export const useDesktopStore = create<DesktopState>()(
   persist(
     (set, get) => ({
@@ -98,7 +109,7 @@ export const useDesktopStore = create<DesktopState>()(
         const id = 'win_' + Math.random().toString(36).substring(2, 9);
         const zIndex = state.maxZIndex + 1;
         const newWindow = {
-          id, type: 'text', x: 100, y: 100, width: 300, height: 200, zIndex, title: 'New Window', state: 'normal',
+          id, type: 'text', ...openSpot(state.windows[page] || [], data), width: 300, height: 200, zIndex, title: 'New Window', state: 'normal',
           ...data
         } as WindowData;
         return {

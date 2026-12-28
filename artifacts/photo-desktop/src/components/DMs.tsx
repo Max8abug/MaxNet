@@ -194,8 +194,8 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex">
-          <div className="w-44 shrink-0 win98-inset bg-white overflow-auto flex flex-col">
+        <div className="@container flex-1 min-h-0 flex">
+          <div className={`w-full @min-[424px]:w-44 shrink-0 win98-inset bg-white overflow-auto flex-col @min-[424px]:flex ${selection ? "hidden" : "flex"}`}>
             <div className="px-1 py-0.5 bg-[#000080] text-white text-[10px] font-bold flex items-center justify-between">
               <span>Inbox{totalUnread > 0 ? ` (${totalUnread})` : ""}</span>
               <div className="flex gap-1">
@@ -240,8 +240,9 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
             })}
             {!convos.length && !groups.length && !showContacts && <div className="p-2 text-gray-500 text-[10px]">No conversations yet.</div>}
           </div>
-          <div className="flex-1 flex flex-col ml-1 min-w-0">
+          <div className={`flex-1 flex-col @min-[424px]:ml-1 min-w-0 @min-[424px]:flex ${selection ? "flex" : "hidden"}`}>
             {(selectedDirect || selectedGroup) && <div className="px-1 py-0.5 bg-[#000080] text-white text-[10px] font-bold flex items-center gap-1">
+              <button className="win98-button @min-[424px]:hidden px-2 text-black" onClick={() => setSelection(null)}>&lt; Inbox</button>
               {selectedDirect ? <Avatar username={selectedDirect} size={16} /> : <span>G</span>}
               <span className="truncate">{selectedDirect || selectedGroup?.name}</span>
             </div>}

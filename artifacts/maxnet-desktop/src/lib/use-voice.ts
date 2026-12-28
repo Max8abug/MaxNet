@@ -5,9 +5,15 @@ interface Active { room: string; channel: string }
 interface Peer {
   pc: RTCPeerConnection;
   audio: HTMLAudioElement;
+  /** Marks the signals of one attempt, so late ones from an earlier attempt are ignored. */
+  call: string;
   candidates: RTCIceCandidateInit[];
-  videoSender: RTCRtpSender;
+  /** Null until the connection has agreed to carry a screen. */
+  videoSender: RTCRtpSender | null;
+  /** Says whether a screen is being shared. The video track alone does not tell. */
+  notes: RTCDataChannel;
 }
+const MAX_RETRIES = 3;
 
 /**
  * Small-group audio mesh. Signaling is membership-checked server-side; microphone
@@ -31,6 +37,10 @@ export function useVoice(username: string | undefined) {
   const stopPoll = useRef<(() => void) | null>(null);
   const generation = useRef(0);
 
+  const tellScreen = useCallback((peer: Peer) => {
+    if (peer.notes.readyState === "open") peer.notes.send(screenStream.current ? "screen on" : "screen off");
+  }, []);
+
   const removeRemoteScreen = useCallback((name: string) => {
     setRemoteScreens(items => items.filter(item => item.username !== name));
   }, []);
@@ -41,8 +51,11 @@ export function useVoice(username: string | undefined) {
     screenStream.current = null;
     setLocalScreen(null);
     sharing.getTracks().forEach(track => { track.onended = null; track.stop(); });
-    await Promise.all([...peers.current.values()].map(peer => peer.videoSender.replaceTrack(null).catch(() => undefined)));
-  }, []);
+    await Promise.all([...peers.current.values()].map(peer => {
+      tellScreen(peer);
+      return peer.videoSender?.replaceTrack(null).catch(() => undefined);
+    }));
+  }, [tellScreen]);
 
   const startScreenShare = useCallback(async () => {
     if (!current.current) { setError("Join a voice channel before sharing your screen."); return; }
@@ -57,14 +70,14 @@ export function useVoice(username: string | undefined) {
       screenStream.current = sharing;
       setLocalScreen(sharing);
       track.onended = () => { void stopScreenShare(); };
-      await Promise.all([...peers.current.values()].map(peer => peer.videoSender.replaceTrack(track)));
+      await Promise.all([...peers.current.values()].map(peer => { tellScreen(peer); return peer.videoSender?.replaceTrack(track); }));
     } catch (e) {
       const name = e instanceof DOMException ? e.name : "";
       setError(name === "NotAllowedError"
         ? "Screen sharing was canceled or permission was denied."
         : e instanceof Error ? e.message : "Could not start screen sharing.");
     }
-  }, [stopScreenShare]);
+  }, [stopScreenShare, tellScreen]);
 
   const closeMedia = useCallback(() => {
     stopPoll.current?.();
@@ -119,55 +132,114 @@ export function useVoice(username: string | undefined) {
       let failures = 0;
       stopPoll.current = () => { cancelled = true; clearTimeout(timer); };
 
+      let sending: Promise<unknown> = Promise.resolve();
       const signal = async (to: string, kind: "offer" | "answer" | "ice", payload: Record<string, unknown>) => {
-        if (cancelled) return;
-        await voiceAction({ ...selection, kind, to, payload });
+        // One at a time, so an offer always arrives before the details that follow it.
+        const sent = sending.then(async () => { if (!cancelled) await voiceAction({ ...selection, kind, to, payload }); });
+        sending = sent.catch(() => undefined);
+        await sent;
       };
-      const makePeer = (name: string): Peer => {
-        const existing = peers.current.get(name);
-        if (existing) return existing;
+      const dropPeer = (name: string) => {
+        const peer = peers.current.get(name);
+        if (!peer) return;
+        peers.current.delete(name);
+        peer.pc.close(); peer.audio.pause(); peer.audio.srcObject = null; peer.audio.remove();
+        removeRemoteScreen(name);
+      };
+      const retries = new Map<string, number>();
+      // Only one side of each pair makes offers, preventing colliding offers
+      // during simultaneous joins. The other side asks for one with a hello.
+      const makesOffer = (name: string) => username < name;
+      const hello = (name: string) => signal(name, "offer", { type: "hello" }).catch(() => undefined);
+
+      const makePeer = (name: string, call: string): Peer => {
+        dropPeer(name);
         const pc = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] });
         const audio = document.createElement("audio");
         audio.autoplay = true; audio.muted = deafenedRef.current;
         document.body.appendChild(audio);
         for (const track of audioStream.getAudioTracks()) pc.addTrack(track, audioStream);
-        const videoSender = pc.addTransceiver("video", { direction: "sendrecv" }).sender;
-        const peer = { pc, audio, candidates: [] as RTCIceCandidateInit[], videoSender };
+        const notes = pc.createDataChannel("notes", { negotiated: true, id: 0 });
+        const peer: Peer = { pc, audio, call, candidates: [], videoSender: null, notes };
+        const isCurrent = () => peers.current.get(name) === peer;
         peers.current.set(name, peer);
-        const existingScreen = screenStream.current?.getVideoTracks()[0];
-        if (existingScreen) void videoSender.replaceTrack(existingScreen);
+        let screen: MediaStream | null = null, sharing = false;
+        const showScreen = () => {
+          if (!isCurrent()) return;
+          if (!sharing || !screen) { removeRemoteScreen(name); return; }
+          const shown = { username: name, stream: screen };
+          setRemoteScreens(items => [...items.filter(item => item.username !== name), shown]);
+        };
+        notes.onopen = () => tellScreen(peer);
+        notes.onmessage = ({ data }) => { sharing = data === "screen on"; showScreen(); };
         pc.onicecandidate = ({ candidate }) => {
-          if (candidate) void signal(name, "ice", candidate.toJSON() as Record<string, unknown>).catch(() => {
-            if (!cancelled) setError("A voice signal failed. If audio does not connect, rejoin the channel.");
-          });
+          if (candidate) void signal(name, "ice", { ...candidate.toJSON(), call }).catch(() => undefined);
         };
         pc.ontrack = ({ streams, track }) => {
           if (track.kind === "audio") {
             audio.srcObject = streams[0] || new MediaStream([track]);
             void audio.play().catch(() => setError("Audio playback was blocked. Click the channel and rejoin to enable sound."));
-            return;
-          }
-          if (track.kind === "video") {
-            const remoteStream = streams.find(item => item.getVideoTracks().some(video => video.id === track.id)) || new MediaStream([track]);
-            const show = () => setRemoteScreens(items => [
-              ...items.filter(item => item.username !== name),
-              { username: name, stream: remoteStream },
-            ]);
-            const hide = () => removeRemoteScreen(name);
-            track.addEventListener("unmute", show);
-            track.addEventListener("mute", hide);
-            track.addEventListener("ended", hide);
-            if (!track.muted) show();
+          } else {
+            screen = new MediaStream([track]);
+            showScreen();
           }
         };
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "failed") {
-            setError(`Audio with ${name} could not connect. Some networks require a TURN relay, which is not configured yet.`);
-          }
+          if (cancelled || !isCurrent()) return;
+          if (pc.connectionState === "connected") { retries.delete(name); setError(null); }
+          if (pc.connectionState !== "failed") return;
+          const tried = retries.get(name) ?? 0;
+          retries.set(name, tried + 1);
+          if (tried >= MAX_RETRIES) {
+            setError(`Audio with ${name} could not connect. One of your networks may be blocking direct calls.`);
+          } else if (makesOffer(name)) dropPeer(name); // the next poll offers again
+          else void hello(name);
         };
         return peer;
       };
+      /** Uses the video line both sides agreed on, and puts a running share on it. */
+      const attachScreen = (peer: Peer) => {
+        const video = peer.pc.getTransceivers().find(item => item.receiver.track.kind === "video");
+        if (!video) return;
+        video.direction = "sendrecv";
+        peer.videoSender = video.sender;
+        const running = screenStream.current?.getVideoTracks()[0];
+        if (running) void video.sender.replaceTrack(running).catch(() => undefined);
+      };
+      const offerTo = async (name: string) => {
+        const peer = makePeer(name, crypto.randomUUID());
+        try {
+          peer.pc.addTransceiver("video", { direction: "sendrecv" });
+          attachScreen(peer);
+          const offer = await peer.pc.createOffer();
+          await peer.pc.setLocalDescription(offer);
+          await signal(name, "offer", { type: offer.type, sdp: offer.sdp, call: peer.call });
+        } catch { if (peers.current.get(name) === peer) dropPeer(name); } // they may have just left
+      };
+      const receive = async (from: string, kind: string, payload: Record<string, unknown>) => {
+        if (payload.type === "hello") { if (makesOffer(from)) await offerTo(from); return; }
+        const call = typeof payload.call === "string" ? payload.call : "";
+        if (kind === "offer") {
+          const peer = makePeer(from, call);
+          await peer.pc.setRemoteDescription(payload as unknown as RTCSessionDescriptionInit);
+          attachScreen(peer);
+          const answer = await peer.pc.createAnswer();
+          await peer.pc.setLocalDescription(answer);
+          await signal(from, "answer", { type: answer.type, sdp: answer.sdp, call });
+          return;
+        }
+        const peer = peers.current.get(from);
+        if (!peer || peer.call !== call) return;
+        if (kind === "answer" && peer.pc.signalingState === "have-local-offer") {
+          await peer.pc.setRemoteDescription(payload as unknown as RTCSessionDescriptionInit);
+          for (const candidate of peer.candidates.splice(0)) await peer.pc.addIceCandidate(candidate).catch(() => undefined);
+        } else if (kind === "ice") {
+          if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(payload as RTCIceCandidateInit);
+          else peer.candidates.push(payload as RTCIceCandidateInit);
+        }
+      };
 
+      let greeted = false;
       const poll = async () => {
         if (cancelled || generation.current !== run) return;
         try {
@@ -178,35 +250,21 @@ export function useVoice(username: string | undefined) {
           const state = await getVoiceEvents({ ...selection, after });
           if (cancelled) return;
           setParticipants(state.participants);
-          for (const [name, peer] of peers.current) if (!state.participants.includes(name)) {
-            peer.pc.close(); peer.audio.pause(); peer.audio.srcObject = null; peer.audio.remove(); peers.current.delete(name); removeRemoteScreen(name);
+          for (const name of [...peers.current.keys()]) if (!state.participants.includes(name)) { retries.delete(name); dropPeer(name); }
+          // Someone already here may still hold a connection from before we rejoined.
+          if (!greeted) {
+            greeted = true;
+            await Promise.all(state.participants.filter(name => name !== username && !makesOffer(name)).map(hello));
           }
-          // Only one side initiates, preventing colliding offers during simultaneous joins.
           for (const name of state.participants) {
-            if (name === username || peers.current.has(name) || username > name) continue;
-            const peer = makePeer(name);
-            const offer = await peer.pc.createOffer();
-            await peer.pc.setLocalDescription(offer);
-            await signal(name, "offer", { type: offer.type, sdp: offer.sdp });
+            if (name !== username && makesOffer(name) && !peers.current.has(name)) await offerTo(name);
           }
           for (const event of state.events) {
             after = Math.max(after, event.id);
+            if (cancelled) return;
             if (!state.participants.includes(event.from) || event.from === username) continue;
-            const peer = makePeer(event.from);
-            if (event.kind === "ice") {
-              const candidate = event.payload as RTCIceCandidateInit;
-              if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(candidate);
-              else peer.candidates.push(candidate);
-            } else if (event.kind === "offer") {
-              await peer.pc.setRemoteDescription(event.payload as unknown as RTCSessionDescriptionInit);
-              for (const candidate of peer.candidates.splice(0)) await peer.pc.addIceCandidate(candidate);
-              const answer = await peer.pc.createAnswer();
-              await peer.pc.setLocalDescription(answer);
-              await signal(event.from, "answer", { type: answer.type, sdp: answer.sdp });
-            } else if (event.kind === "answer" && peer.pc.signalingState === "have-local-offer") {
-              await peer.pc.setRemoteDescription(event.payload as unknown as RTCSessionDescriptionInit);
-              for (const candidate of peer.candidates.splice(0)) await peer.pc.addIceCandidate(candidate);
-            }
+            // One bad or late signal must not end the call with everyone else.
+            await receive(event.from, event.kind, event.payload as Record<string, unknown>).catch(() => undefined);
           }
           failures = 0;
         } catch (e) {
@@ -230,7 +288,7 @@ export function useVoice(username: string | undefined) {
         : (e as { data?: { error?: string } }).data?.error || (e instanceof Error ? e.message : "Could not join voice.");
       setError(message);
     }
-  }, [username, closeMedia, leave, removeRemoteScreen]);
+  }, [username, closeMedia, leave, removeRemoteScreen, tellScreen]);
 
   const toggleMute = useCallback(() => {
     mutedRef.current = !mutedRef.current;

@@ -131,7 +131,21 @@ function createWindowData(app: AppDefinition): Partial<WindowData> {
   };
 }
 
+const TYPING_FIELDS = 'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file])';
+
 export function MobileShell({ page }: { page: string }) {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (!typing) return;
+    // The dock returns a moment after typing stops, never during the tap that
+    // stopped it: that would move "Send" out from under the finger.
+    let idle = 0;
+    const timer = window.setInterval(() => {
+      idle = document.activeElement?.matches(TYPING_FIELDS) ? 0 : idle + 1;
+      if (idle === 2) setTyping(false);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [typing]);
   const boundsRef = useRef<HTMLDivElement>(null);
   const homeMainRef = useRef<HTMLElement>(null);
   const homeScroll = useRef(0);
@@ -385,7 +399,9 @@ export function MobileShell({ page }: { page: string }) {
     return (
       <div className="mobile-shell relative flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden" style={wallpaperStyle} data-testid="mobile-app-view">
         {reminderBanner}
-        <div ref={boundsRef} className="mobile-window-stage relative min-h-0 flex-1 overflow-hidden" data-testid="mobile-window-stage">
+        <div ref={boundsRef} className="mobile-window-stage relative min-h-0 flex-1 overflow-hidden" data-testid="mobile-window-stage"
+          data-typing={typing || undefined}
+          onFocus={(event) => { if (event.target.matches(TYPING_FIELDS)) setTyping(true); }}>
           <MobileWindow
             key={openWindow.id}
             window={openWindow}
