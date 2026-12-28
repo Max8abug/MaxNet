@@ -280,7 +280,7 @@ mergeFiles(getParts("game.unx", 1, 5)).then(async url => {
       request.onerror = (event: { target: { error: unknown } }) => reject(event.target.error);
     });
     await transactionComplete;
-    assert(savedFiles.has(`idb-${database}.json`), `${gameId} IndexedDB writes reach account storage`);
+    assert(savedFiles.has(`idb-${database.replace("/", "_x2f_")}.json`), `${gameId} IndexedDB writes reach account storage`);
     if (gameId === "undertale") {
       const upgradedDb = await new Promise<any>((resolve, reject) => {
         const request = windowObject.indexedDB.open(database, 21);
