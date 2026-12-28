@@ -62,9 +62,6 @@ COALS = n.mat
 LOG = wood("log", (.13, .085, .05, 1), (.05, .032, .02, 1), (14, 14, 1))
 n = Nodes("wax").set(Base_Color=(.42, .36, .25, 1), Roughness=.45, Subsurface_Weight=.4); WAX = n.mat
 n = Nodes("flame"); n.set(Base_Color=(0, 0, 0, 1), Emission_Color=(1, .55, .16, 1), Emission_Strength=14); FLAME = n.mat
-n = Nodes("paint").set(Roughness=.7, Emission_Strength=.5)
-worn = n.ramp(n.noise(38, 9, .8), .40, .60)
-n.color(n.mix(worn, (.20, .07, .34, 1), (.075, .040, .036, 1))); n.link(n.mix(worn, (.26, .05, .62, 1), (.012, .004, .02, 1)), n.bsdf.inputs["Emission Color"]); PAINT = n.mat
 
 # ---------------------------------------------------------------- brickwork
 FLOOR = .13
@@ -188,14 +185,65 @@ def candle(x, h, r=.017, y=BY - .08):
     o = bpy.data.objects.new("candle", data); scene.collection.objects.link(o); o.location = (x, y - .03, base + h + .03)
 candle(-.50, .10); candle(-.445, .055, .02); candle(-.39, .13, .015); candle(.47, .08, .019); candle(.41, .045, .016)
 
-# an onion daubed on the bricks, with the layers showing
-def daub(points, radius=.0075):
-    o = cable([(x * .92, BY - .0045, 1.34 + z * .92) for x, z in points], radius, PAINT, .003); o.scale = (1, .0, 1); o.location.y = BY - .006
-for k, r in ((1, .0085), (.66, .0065), (.33, .0055)):
-    side = [(0, .175), (.022 * k, .125), (.075 * k, .075), (.135 * k, .0), (.115 * k, -.085), (.045 * k, -.13), (0, -.138)]
-    daub(side, r); daub([(-x, z) for x, z in side], r)
-daub([(-.03, .225), (-.006, .19), (0, .165)]); daub([(.035, .215), (.008, .185), (0, .165)]); daub([(.002, .24), (0, .165)], .006)
-for s in (-.035, 0, .035): daub([(s * .4, -.138), (s, -.175)], .0045)
+# an oil painting of a stickman fishing at dusk
+def paint_picture(path, w=1100, h=780):
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+    brush = random.Random(5); lake = int(h * .56)
+    def blend(a, b, t): return tuple(round(p + (q - p) * t) for p, q in zip(a, b))
+    base = Image.new("RGB", (w, h)); d = ImageDraw.Draw(base)
+    for y in range(h):
+        if y < lake: c = blend((52, 74, 122), (238, 164, 92), (y / lake) ** 1.5)
+        else: c = blend((214, 146, 92), (22, 52, 74), min(1, (y - lake) / (h - lake) * 1.5) ** .7)
+        d.line((0, y, w, y), fill=c)
+    d.ellipse((235, lake - 112, 345, lake - 2), fill=(255, 226, 150))
+    for y in range(lake + 6, h, 15): d.line((290 - brush.randint(12, 62), y, 290 + brush.randint(12, 62), y), fill=(250, 200, 120), width=6)
+    for height, step, c in ((105, 150, (92, 84, 120)), (58, 105, (48, 66, 72))):
+        d.polygon([(0, lake)] + [(x, lake - height * (.45 + .55 * abs(math.sin(x / step + height)))) for x in range(0, w + 20, 20)] + [(w, lake)], fill=c)
+    d.rectangle((0, lake - 3, w, lake + 3), fill=(60, 66, 70))
+    # Short strokes that pick up the colour underneath, coarse then fine.
+    canvas = base.filter(ImageFilter.GaussianBlur(5)); d = ImageDraw.Draw(canvas); px = base.load()
+    for count, length, width in ((5200, 42, 13), (9000, 24, 7)):
+        for _ in range(count):
+            x, y = brush.randrange(w), brush.randrange(h); a = brush.gauss(0, .16 if y > lake else .5); k = brush.gauss(1, .085)
+            dx, dy = length * math.cos(a) / 2, length * math.sin(a) / 2
+            d.line((x - dx, y - dy, x + dx, y + dy), fill=tuple(min(255, int(v * k)) for v in px[x, y]), width=width)
+    def stroke(points, width, color):  # a loaded brush: slightly wobbly, with a lighter edge
+        for shade, shift, size in ((color, 0, width), (blend(color, (205, 165, 120), .28), -width * .22, max(2, width * .3))):
+            for (x1, y1), (x2, y2) in zip(points, points[1:]):
+                n = max(2, int(math.hypot(x2 - x1, y2 - y1) / 4))
+                for i in range(n + 1):
+                    x, y, r = x1 + (x2 - x1) * i / n + brush.gauss(0, .7), y1 + (y2 - y1) * i / n + brush.gauss(0, .7) + shift, size / 2 * brush.uniform(.88, 1.1)
+                    d.ellipse((x - r, y - r, x + r, y + r), fill=shade)
+    ink, plank = (24, 17, 18), (92, 58, 36)
+    for x in (735, 880, 1030): stroke([(x, 590), (x, 745)], 24, (54, 34, 25))                    # jetty
+    for y in (572, 592): stroke([(668, y), (w + 20, y)], 21, plank)
+    hip, neck, hand = (800, 552), (786, 405), (690, 452)
+    stroke([hip, (722, 556), (712, 652), (694, 660)], 15, ink); stroke([hip, (742, 566), (738, 664), (720, 672)], 15, ink)
+    stroke([hip, neck], 16, ink); stroke([(788, 436), (738, 474), hand], 13, ink); stroke([(788, 436), (752, 446), (706, 440)], 13, ink)
+    ring = [(778 + 41 * math.cos(math.tau * i / 30), 361 + 42 * math.sin(math.tau * i / 30)) for i in range(31)]
+    d.polygon(ring, fill=(226, 176, 120)); stroke(ring, 12, ink)
+    stroke([(712, 330), (846, 326)], 14, (150, 104, 48)); d.polygon([(742, 326), (752, 286), (806, 284), (818, 324)], fill=(168, 120, 58)); stroke([(746, 316), (814, 313)], 10, (140, 40, 34))
+    stroke([(762, 358), (763, 362)], 9, ink); stroke([(746, 380), (758, 386), (770, 382)], 6, ink)
+    stroke([(722, 466), hand, (590, 352), (470, 262), (418, 238)], 8, (58, 34, 20))               # rod, line and float
+    d.line([(418, 238), (410, 340), (404, 440), (402, 566)], fill=(238, 226, 200), width=3)
+    d.ellipse((390, 556, 414, 582), fill=(206, 44, 34)); d.ellipse((394, 554, 410, 567), fill=(245, 236, 220))
+    for r in (34, 62): d.arc((402 - r, 582 - r * .22, 402 + r, 582 + r * .22), 0, 360, fill=(240, 196, 140), width=4)
+    d.polygon([(330, 676), (376, 652), (424, 668), (452, 650), (446, 694), (424, 680), (376, 698)], fill=(150, 168, 160)); d.ellipse((346, 668, 354, 676), fill=ink)
+    stroke([(912, 556), (918, 500), (972, 500), (978, 556), (912, 556)], 9, (120, 128, 130))     # bucket
+    a = np.asarray(canvas, np.float32); weave = np.random.default_rng(2).normal(0, 5, (h, w, 1))
+    Image.fromarray(np.clip(a * .94 + weave, 0, 255).astype(np.uint8)).crop((215, 170, 1055, 766)).save(path)
+AW, AH, AZ = .52, .369, 1.36
+paint_picture(f"{out}/painting.png")
+n = Nodes("painting").set(Roughness=.5, Specular_IOR_Level=.3)
+tex = n.add("ShaderNodeTexImage"); tex.image = bpy.data.images.load(f"{out}/painting.png")
+n.color(tex.outputs[0]); n.bump(tex.outputs[0], .35, .002)
+n.link(tex.outputs[0], n.bsdf.inputs["Emission Color"]); n.bsdf.inputs["Emission Strength"].default_value = .11   # stays readable by candlelight
+art = obj("painting", [(x * AW / 2, BY - .012, AZ + z * AH / 2) for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], n.mat)
+for loop, uv in zip(art.data.uv_layers.new().data, ((0, 0), (1, 0), (1, 1), (0, 1))): loop.uv = uv
+for s in (-1, 1):
+    bevel(box((0, BY - .016, AZ + s * (AH / 2 + .014)), (AW + .072, .034, .036), FRAME), .006)
+    bevel(box((s * (AW / 2 + .014), BY - .0165, AZ), (.036, .034, AH), UPRIGHT), .006)
 
 for o in set(scene.objects) - before: o.location.x += FX
 

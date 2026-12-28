@@ -231,7 +231,7 @@ export default function HiddenRoom({ onQuit }: { onEnter?: () => void; onQuit?: 
       <h1 className="sr-only">Hidden room</h1>
       <div ref={stageRef} className="hr-stage">
         <img src={embers} alt="" draggable={false} />
-        <img ref={lightRef} src={firelight} alt="A fire burning in a brick cellar, with an onion painted above the mantel" draggable={false} style={{ opacity: 0.86 }} />
+        <img ref={lightRef} src={firelight} alt="A fire burning in a brick cellar, with a painting of a stickman fishing above the mantel" draggable={false} style={{ opacity: 0.86 }} />
         <canvas ref={flamesRef} className="hr-flames" width={440} height={356} aria-hidden="true" style={at(places.fire)} />
         <button type="button" className="hr-poke" style={at(places.fire)} onClick={poke} aria-label="Poke the fire" title="Poke the fire" />
         {STOPS.map(([stop]) => <i key={stop} className="hr-stop" style={{ left: `${VIEWS[stop].left * 100}%`, width: `${(VIEWS[stop].right - VIEWS[stop].left) * 100}%` }} />)}
