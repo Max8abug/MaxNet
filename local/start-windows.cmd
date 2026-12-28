@@ -12,11 +12,28 @@ for /f "delims=" %%v in ('node -p "process.arch+process.versions.node.split('.')
 if "%FOUND%"=="x6424" goto run
 if exist "%NODE_HOME%\node.exe" goto private
 echo   Downloading Node.js (once)...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; New-Item -ItemType Directory -Force tools | Out-Null; Invoke-WebRequest -UseBasicParsing ('https://nodejs.org/dist/'+$env:VERSION+'/node-'+$env:VERSION+'-win-x64.zip') -OutFile tools\node.zip; if ((Get-FileHash tools\node.zip -Algorithm SHA256).Hash -ne $env:SUM) { Remove-Item tools\node.zip; throw 'The download was damaged.' }; Expand-Archive -Force tools\node.zip tools\unpacking; Move-Item ('tools\unpacking\node-'+$env:VERSION+'-win-x64') $env:NODE_HOME; Remove-Item tools\node.zip"
+set "SYS=%SystemRoot%\System32"
+if not exist tools\unpacking mkdir tools\unpacking
+"%SYS%\curl.exe" -fsSL "https://nodejs.org/dist/%VERSION%/node-%VERSION%-win-x64.zip" -o tools\node.zip
 if errorlevel 1 (
-  echo   That did not work. It needs the internet: connect and start again.
+  echo   That needs the internet. Connect and start again.
   goto failed
 )
+"%SYS%\certutil.exe" -hashfile tools\node.zip SHA256 | "%SYS%\findstr.exe" /i /c:"%SUM%" >nul
+if errorlevel 1 (
+  del tools\node.zip
+  echo   The download was damaged. Start again.
+  goto failed
+)
+rem Unpacked under another name first, so a half-finished copy is never used.
+"%SYS%\tar.exe" -xf tools\node.zip -C tools\unpacking
+if errorlevel 1 (
+  echo   Node.js could not be unpacked. Is the disk full?
+  goto failed
+)
+move "tools\unpacking\node-%VERSION%-win-x64" "%NODE_HOME%" >nul
+if errorlevel 1 goto failed
+del tools\node.zip
 :private
 set "PATH=%NODE_HOME%;%PATH%"
 :run
