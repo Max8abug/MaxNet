@@ -21,6 +21,7 @@
     "test:companion": "node ./tests/run-companion-tests.mjs && node --experimental-strip-types --test ./tests/room-moderation.test.mjs",
     "test:rename": "node ./tests/run-rename-tests.mjs",
     "test:videos": "node ./tests/run-rename-tests.mjs videos",
+    "test:globe": "node ./tests/run-rename-tests.mjs globe",
     "test:spotify-import": "node ./tests/run-spotify-import-tests.mjs && node ./tests/run-spotify-route-tests.mjs"
   },
   "dependencies": {

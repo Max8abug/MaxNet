@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useGetDesktopState, getGetDesktopStateQueryKey, useGetSiteContent, getGetSiteContentQueryKey, useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
-import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Settings2, LogIn, Power, AlertTriangle, RotateCw, ShieldCheck } from "lucide-react";
+import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Globe, Settings2, LogIn, Power, AlertTriangle, RotateCw, ShieldCheck } from "lucide-react";
 import { useVoice } from "@/lib/use-voice";
 import { AnalogClock } from "@/components/clock";
 import { ConversationPicker } from "@/components/conversation-picker";
@@ -19,8 +19,11 @@ import { DrawingPane } from "@/components/panes/drawing-pane";
 import { UsersPane } from "@/components/panes/users-pane";
 import { SettingsPane } from "@/components/panes/settings-pane";
 import { ModerationPane, type ModerationCapabilities } from "@/components/panes/moderation-pane";
+import { LoadingCards } from "@/components/panes/pane-frame";
 import { errMsg, type PaneId, type View } from "@/lib/maxnet";
 import { cn } from "@/lib/utils";
+
+const GlobePane = lazy(() => import("@/components/panes/globe-pane").then((module) => ({ default: module.GlobePane })));
 
 const TOP: { id: PaneId; label: string; icon: typeof Newspaper }[] = [
   { id: "news", label: "Site News", icon: Newspaper },
@@ -29,6 +32,7 @@ const TOP: { id: PaneId; label: string; icon: typeof Newspaper }[] = [
   { id: "forums", label: "Forums", icon: MessagesSquare },
   { id: "drawing", label: "Drawing Pad", icon: Brush },
   { id: "users", label: "Users", icon: Users },
+  { id: "globe", label: "GLOBE", icon: Globe },
   { id: "settings", label: "Profile Settings", icon: Settings2 },
 ];
 
@@ -75,6 +79,7 @@ export default function Home() {
     : view.pane === "forums" ? <ForumsPane state={state} onLogin={login} />
     : view.pane === "drawing" ? <DrawingPane state={state} onLogin={login} />
     : view.pane === "users" ? <UsersPane state={state} loading={st.isLoading} setView={setView} onLogin={login} />
+    : view.pane === "globe" ? <Suspense fallback={<div className="p-5"><LoadingCards /></div>}><GlobePane state={state} onLogin={login} /></Suspense>
     : view.pane === "moderation" ? <ModerationPane state={state} capabilities={capabilities} capabilitiesLoading={capabilityQuery.isLoading} capabilitiesError={capabilityQuery.error} retryCapabilities={() => capabilityQuery.refetch()} />
     : <SettingsPane state={state} onLogin={login} />;
 
@@ -85,13 +90,13 @@ export default function Home() {
         <AnalogClock timeZone={user?.timeZone ?? undefined} />
       </section>
 
-      {/* seven feature icons */}
+      {/* feature icons */}
       <nav className="sticker flex items-center gap-1.5 overflow-x-auto rounded-2xl bg-card p-2 lg:justify-between lg:px-3" data-testid="nav-features">
         {navItems.map((t) => {
           const active = view.kind === "pane" && view.pane === t.id; const Icon = t.icon;
           return (
             <button key={t.id} onClick={() => setView({ kind: "pane", pane: t.id })} data-testid={"button-pane-" + t.id}
-              className={cn("group flex min-w-[98px] flex-1 lg:min-w-[78px] flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 transition-all duration-150",
+              className={cn("group flex min-w-[98px] flex-1 lg:min-w-max lg:flex-auto flex-col items-center gap-1 rounded-xl border-2 px-1.5 py-2 transition-all duration-150",
                 active ? "border-foreground bg-accent text-accent-foreground" : "border-transparent hover:border-foreground/30")}>
               <span className={cn("grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground", active ? "bg-primary text-primary-foreground" : "bg-background text-primary")}><Icon className="h-5 w-5" /></span>
               <span className="whitespace-nowrap text-[11px] font-bold leading-none tracking-tight">{t.label}</span>

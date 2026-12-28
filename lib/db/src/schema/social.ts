@@ -66,6 +66,8 @@ export const usersTable = pgTable("users", {
   // Persistent cafe character: { color: string, hat: string, accessory: string | null }.
   // Saved by the in-cafe character editor so users keep their look across sessions.
   cafeAvatar: jsonb("cafe_avatar").notNull().default({}),
+  // Off takes the person's dots and notes off the globe in Social.
+  showOnGlobe: boolean("show_on_globe").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   // Bumped (throttled to ~once a minute) by the auth middleware whenever a
   // logged-in user makes a request, so the user list can show online status

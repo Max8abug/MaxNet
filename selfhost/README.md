@@ -183,7 +183,7 @@ dm_group_members, dm_reports, music_playlists, network_news, social_posts,
 social_follows, social_post_likes, social_post_comments, social_comment_likes,
 social_comment_reposts, social_post_reposts, social_notifications,
 planner_entries, personal_youtube_playlists, retired_usernames, hidden_posts,
-videos
+videos, globe_notes
 ```
 
 Where the companion is hosted, also: `companion_profiles`, `companion_rooms`,

@@ -16,7 +16,7 @@ export type View =
   | { kind: "chat"; source: "dm"; target: string }
   | { kind: "pane"; pane: PaneId };
 
-export type PaneId = "news" | "network" | "youtube" | "forums" | "drawing" | "users" | "settings" | "moderation";
+export type PaneId = "news" | "network" | "youtube" | "forums" | "drawing" | "users" | "globe" | "settings" | "moderation";
 
 export function errMsg(e: unknown): string {
   if (!e) return "Something went wrong.";
