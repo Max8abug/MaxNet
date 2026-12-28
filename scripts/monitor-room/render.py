@@ -2,8 +2,11 @@
 
     python render.py <workdir> <width> <samples>
 
-<workdir> holds screen-*.png from screens.cjs and receives room.png plus
-room.json (where each lit screen lands in the picture, as fractions).
+<workdir> holds screen-*.png from screens.cjs and receives
+  room.png    the picture (skipped when <samples> is 0)
+  room.json   where each lit screen lands in the picture, as fractions
+  masks.png   red: visible lit glass (not wires in front), green: distance
+Run pack.py afterwards to turn these into the site's files.
 Needs the `bpy` package (Blender 5.2).
 """
 import bpy, json, math, random, sys
@@ -248,7 +251,7 @@ def monitor(name, x, base, w, h, tone, style=0, yaw=0, y=0, depth=.40, lit=None,
     for loop in tube.data.loops:
         cx, _, cz = verts[loop.vertex_index]
         layer.data[loop.index].uv = (cx / gw * 1.035 + .5, (cz - sz) / gh * 1.035 + .5)
-    if lit: LIT[lit] = (root, sw, sh, sz)
+    if lit: LIT[lit] = (root, sw, sh, sz); tube.pass_index = 1
     # swivel stand
     cylinder((0, .15, .009), .125 * w / .42, .018, mat, root, "Z", 64, .004)
     cylinder((0, .15, .030), .085 * w / .42, .030, mat, root, "Z", 48)
@@ -490,6 +493,23 @@ for name, (root, sw, sh, sz) in LIT.items():
     pts = [world_to_camera_view(scene, cam, root.matrix_world @ Vector((sx * sw / 2, .022, sz + s * sh / 2))) for sx, s in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
     places[name] = [[round(p.x, 5), round(1 - p.y, 5)] for p in pts]
 json.dump(places, open(f"{out}/room.json", "w"), indent=1)
+
+def render_masks():
+    mat = bpy.data.materials.new("masks"); mat.use_nodes = True; tree = mat.node_tree; tree.nodes.clear()
+    info, view = tree.nodes.new("ShaderNodeObjectInfo"), tree.nodes.new("ShaderNodeCameraData")
+    depth, rgb = tree.nodes.new("ShaderNodeMapRange"), tree.nodes.new("ShaderNodeCombineColor")
+    glow, end = tree.nodes.new("ShaderNodeEmission"), tree.nodes.new("ShaderNodeOutputMaterial")
+    depth.inputs["From Min"].default_value, depth.inputs["From Max"].default_value = 3.1, 4.35
+    for a, b in ((info.outputs["Object Index"], rgb.inputs[0]), (view.outputs["View Z Depth"], depth.inputs["Value"]),
+                 (depth.outputs["Result"], rgb.inputs[1]), (rgb.outputs[0], glow.inputs[0]), (glow.outputs[0], end.inputs[0])): tree.links.new(a, b)
+    bpy.context.view_layer.material_override = mat
+    r.resolution_x, r.resolution_y, r.filepath = 1600, 1000, f"{out}/masks.png"
+    c.samples, c.use_denoising, c.max_bounces = 24, False, 0
+    scene.view_settings.view_transform = "Raw"; scene.view_settings.look = "None"; scene.view_settings.exposure = 0
+    bpy.ops.render.render(write_still=True)
+
+if samples == 0:
+    render_masks(); sys.exit()
 bpy.ops.render.render(write_still=True)
 
 # Light scattering in the lens: a soft halo around anything bright.
@@ -509,3 +529,5 @@ halo = sum(blur(bright, max(1, int(iw * s))) * w for s, w in ((.004, .16), (.016
 grain = np.random.default_rng(3).normal(0, .007, (ih, iw, 1))
 px[..., :3] = np.clip(1 - (1 - px[..., :3]) * (1 - np.clip(halo, 0, 1)) + grain, 0, 1)
 image.pixels.foreach_set(px.astype(np.float32).ravel()); image.filepath_raw = f"{out}/room.png"; image.save()
+
+render_masks()

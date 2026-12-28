@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import photo from "@/assets/monitor-room.webp";
+import depth from "@/assets/monitor-room-depth.webp";
+import glass from "@/assets/monitor-room-glass.webp";
+import mist from "@/assets/monitor-room-mist.webp";
 import places from "@/assets/monitor-room.json";
 import "./RoomMenu.css";
 
@@ -60,6 +63,90 @@ function Choice({ id, label, color, onChoose, children }: {
   );
 }
 
+/** Moving TV static on the lit glass. The mask keeps it behind cables that hang in front. */
+function Static({ lost }: { lost: ScreenId | null }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const lostRef = useRef(lost);
+  const redraw = useRef<(() => void) | null>(null);
+  useEffect(() => { lostRef.current = lost; redraw.current?.(); }, [lost]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 256;
+    const tileCtx = tile.getContext("2d")!;
+    const grain = tileCtx.createImageData(256, 256);
+    for (let i = 0; i < grain.data.length; i += 4) {
+      const value = Math.random();
+      grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = value * 255;
+      grain.data[i + 3] = 90 + Math.random() * 165;
+    }
+    tileCtx.putImageData(grain, 0, 0);
+    const pattern = ctx.createPattern(tile, "repeat")!;
+    const screens = Object.entries(CORNERS).map(([id, points], index) => {
+      const xs = points.map((p) => p[0]);
+      const ys = points.map((p) => p[1]);
+      const x = Math.min(...xs) - 6;
+      const y = Math.min(...ys) - 6;
+      return { id, index, x, y, w: Math.max(...xs) + 6 - x, h: Math.max(...ys) + 6 - y };
+    });
+    const mask = new Image();
+
+    const draw = (time: number) => {
+      ctx.clearRect(0, 0, W, H);
+      for (const { id, index, x, y, w, h } of screens) {
+        const gone = lostRef.current === id;
+        // Reception drifts, with a short burst of heavy snow every few seconds.
+        const burst = (time / 1000 + index * 1.9) % 6.5 < 0.35;
+        const level = gone ? 1 : burst ? 0.62 : (id === "desktop" ? 0.3 : 0.36) + 0.07 * Math.sin(time / 700 + index * 2);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+        if (gone) { ctx.fillStyle = "#0b0d0f"; ctx.fillRect(x, y, w, h); }
+        ctx.globalAlpha = level;
+        pattern.setTransform(new DOMMatrix([2.1, 0, 0, 1.5, Math.random() * 512, Math.random() * 512]));
+        ctx.fillStyle = pattern;
+        ctx.fillRect(x, y, w, h);
+        // A pale bar rolls down the tube and a few torn lines jump about.
+        const bar = y - 50 + ((time / 26 + index * 90) % (h + 100));
+        const fade = ctx.createLinearGradient(0, bar - 34, 0, bar + 34);
+        fade.addColorStop(0, "rgb(255 255 255 / 0)");
+        fade.addColorStop(0.5, "rgb(255 255 255 / .4)");
+        fade.addColorStop(1, "rgb(255 255 255 / 0)");
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = fade;
+        ctx.fillRect(x, bar - 34, w, 68);
+        ctx.fillStyle = "#fff";
+        for (let i = burst ? 7 : 2; i > 0; i--) {
+          ctx.globalAlpha = 0.1 + Math.random() * 0.3;
+          ctx.fillRect(x + Math.random() * w * 0.5, y + Math.random() * h, w * (0.2 + Math.random() * 0.6), 1.5);
+        }
+        ctx.restore();
+      }
+      ctx.globalCompositeOperation = "destination-in";
+      ctx.drawImage(mask, 0, 0, W, H);
+      ctx.globalCompositeOperation = "source-over";
+    };
+
+    let frame = 0;
+    let last = -Infinity;
+    const still = reducedMotion();
+    const tick = (time: number) => {
+      if (time - last >= 50) { last = time; draw(still ? 1000 : time); }
+      if (still) return; // one frozen frame
+      frame = requestAnimationFrame(tick);
+    };
+    mask.onload = () => { if (still) redraw.current = () => draw(1000); frame = requestAnimationFrame(tick); };
+    mask.src = glass;
+    return () => { mask.onload = null; redraw.current = null; cancelAnimationFrame(frame); };
+  }, []);
+
+  return <canvas ref={canvasRef} className="rm-static" width={W} height={H} aria-hidden="true" />;
+}
+
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onGone: () => void }) {
@@ -113,6 +200,12 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
       <p className="sr-only" role="status">{noSignal ? "No signal. This screen is not connected yet." : ""}</p>
       <div ref={stageRef} className="rm-stage" style={zoom}>
         <img className="rm-photo" src={photo} alt="" draggable={false} />
+        <Static lost={noSignal} />
+        <div className="rm-fog" aria-hidden="true" style={{ "--rm-depth": `url(${depth})`, "--rm-mist": `url(${mist})` } as CSSProperties}>
+          <div className="rm-haze" />
+          <div className="rm-far"><i /></div>
+          <div className="rm-near"><i /></div>
+        </div>
         <svg className="rm-scene" viewBox={`0 0 ${W} ${H}`}>
           <defs>
             {[...UNCONNECTED, { id: "desktop" as const, color: "#4ff0e4" }].map(({ id, color }) => (
@@ -120,11 +213,6 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
                 <stop offset="0" stopColor={color} stopOpacity=".42" /><stop offset=".5" stopColor={color} stopOpacity=".14" /><stop offset="1" stopColor={color} stopOpacity="0" />
               </radialGradient>
             ))}
-            <filter id="rm-static" x="0" y="0" width="1" height="1">
-              <feTurbulence type="fractalNoise" baseFrequency=".9 .5" numOctaves="2" seed="4" />
-              <feColorMatrix values="0 0 0 0 .75  0 0 0 0 .78  0 0 0 0 .8  1.6 0 0 0 -.62" />
-              <feComposite in2="SourceGraphic" operator="in" />
-            </filter>
           </defs>
           {UNCONNECTED.map(({ id, label, color }) => {
             const [x, y] = centre(CORNERS[id]);
@@ -132,8 +220,6 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
               <Choice key={id} id={id} label={`${label}: not connected yet`} color={color} onChoose={() => choose(id)}>
                 {noSignal === id && (
                   <g className="rm-lost">
-                    <path d={tube(CORNERS[id])} fill="#0b0d0f" />
-                    <path className="rm-static" d={tube(CORNERS[id])} filter="url(#rm-static)" />
                     <rect x={x - 66} y={y - 19} width="132" height="38" fill="#0b0d0f" />
                     <text x={x} y={y + 7} textAnchor="middle" fill={color}>NO SIGNAL</text>
                   </g>
