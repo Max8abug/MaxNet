@@ -644,6 +644,8 @@ router.delete("/users/:username", requireAdmin, async (req, res) => {
 router.post("/auth/logout", (req, res) => {
   req.session.destroy(() => {
     res.clearCookie("connect.sid");
+    // A Social sign-in from before both apps shared one session.
+    res.clearCookie("maxnet_companion", { path: "/companion" });
     res.json({ ok: true });
   });
 });

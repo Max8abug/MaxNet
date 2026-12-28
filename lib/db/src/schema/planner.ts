@@ -3,7 +3,7 @@ import { usersTable } from "./social";
 
 export const plannerEntriesTable = pgTable("planner_entries", {
   id: serial("id").primaryKey(),
-  username: text("username").notNull().references(() => usersTable.username, { onDelete: "cascade" }),
+  username: text("username").notNull().references(() => usersTable.username, { onDelete: "cascade", onUpdate: "cascade" }),
   kind: text("kind").notNull(),
   title: text("title").notNull(),
   notes: text("notes").notNull().default(""),

@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { announceAccountChange } from "./account-sync";
 import {
   useDesktopAction,
   useSiteAction,
@@ -95,6 +96,7 @@ export function useAct() {
     }
     if (input.action === "login" || input.action === "logout") {
       await qc.invalidateQueries({ queryKey: ["/api/desktop/site"] });
+      announceAccountChange();
     }
     return r;
   };
@@ -107,7 +109,10 @@ export function useSite() {
   const run = async (path: string, method: SiteActionInputMethod, payload: Record<string, unknown>, refresh: string[]) => {
     const r = await m.mutateAsync({ data: { path, method, payload } });
     for (const p of refresh) await qc.invalidateQueries({ queryKey: getGetSiteContentQueryKey({ path: p }) });
-    if (path === "/auth/profile") await qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
+    if (path === "/auth/profile") {
+      await qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
+      announceAccountChange();
+    }
     return r;
   };
   return { run, pending: m.isPending };

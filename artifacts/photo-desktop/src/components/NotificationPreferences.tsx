@@ -5,7 +5,7 @@ import {
   type NotificationChannelPreferences, type NotificationPreferences,
 } from "../lib/api";
 
-const defaults: NotificationPreferences = {
+export const NOTIFICATION_DEFAULTS: NotificationPreferences = {
   push: { directMessages: true, chat: "mentions", siteNews: true, planner: true },
   email: { directMessages: false, chat: "off", siteNews: false, planner: false },
 };
@@ -16,7 +16,7 @@ const categories: Array<{ key: keyof Omit<NotificationChannelPreferences, "chat"
 ];
 
 export function NotificationPreferencesPanel() {
-  const [preferences, setPreferences] = useState(defaults);
+  const [preferences, setPreferences] = useState(NOTIFICATION_DEFAULTS);
   const [email, setEmail] = useState("");
   const [verified, setVerified] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -27,8 +27,8 @@ export function NotificationPreferencesPanel() {
     void fetchNotificationSettings().then((result) => {
       if (!alive) return;
       setPreferences({
-        push: { ...defaults.push, ...result.preferences?.push },
-        email: { ...defaults.email, ...result.preferences?.email },
+        push: { ...NOTIFICATION_DEFAULTS.push, ...result.preferences?.push },
+        email: { ...NOTIFICATION_DEFAULTS.email, ...result.preferences?.email },
       });
       setEmail(result.email);
       setVerified(result.emailVerified);

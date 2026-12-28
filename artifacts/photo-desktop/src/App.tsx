@@ -7,6 +7,7 @@ import { useDesktopStore, type WindowData } from "@/store";
 import { THEME_OPTIONS, ThemeProvider, useThemeMode, type AppTheme } from "@/lib/theme";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { useAuth } from "@/lib/auth-store";
+import { watchAccount } from "@/lib/account-sync";
 import { setTimeZone, useTimeZone } from "@/lib/time-settings";
 import { syncServerClock } from "@/lib/server-clock";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -17,12 +18,14 @@ import { useProfileDialogStore } from "@/lib/profile-dialog-store";
 import { MaxOsSetupSync } from "@/components/MaxOsSetupSync";
 import { NEW_GAME_PORTS } from "@/lib/game-ports";
 
-/** Stands in when the room cannot be downloaded, so visitors still get the desktop. */
-function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone: () => void }) {
-  useEffect(() => { onEnter(); onGone(); }, []);
+/** Stands in when the room or account terminal cannot be downloaded, so visitors still get the desktop. */
+function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone?: () => void; onAccount?: () => void; onQuit?: () => void }) {
+  useEffect(() => { onEnter(); onGone?.(); }, []);
   return <></>;
 }
 const RoomMenu = lazy(() => import("@/components/RoomMenu").catch(() => ({ default: RoomUnavailable })));
+
+const AccountTerminal = lazy(() => import("@/components/AccountTerminal").catch(() => ({ default: RoomUnavailable })));
 
 const ROOM_PASSED_KEY = "pd-room-passed";
 
@@ -129,6 +132,9 @@ const OS_APP_WINDOW_INTENTS: Record<string, Partial<WindowData>> = {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [refresh, refreshRanks, refreshSiteSettings]);
+
+  // Signing in, signing out or editing the account in another tab shows up here.
+  useEffect(() => watchAccount(() => void useAuth.getState().sync()), []);
 
   // MaxOS feature windows launch the existing MaxNet app component without the web desktop shell.
     useEffect(() => {
@@ -248,10 +254,18 @@ function SiteEntry() {
 
   const enterDesktop = () => {
     try { sessionStorage.setItem(ROOM_PASSED_KEY, "1"); } catch {}
-    setLeavingRoom(true);
+    setLeavingRoom(inRoom);
     setFrontDoor(false);
     if (location !== "/") navigate("/");
   };
+
+  if (location === "/account") {
+    return (
+      <Suspense key="account" fallback={<div className="fixed inset-0 bg-black" />}>
+        <AccountTerminal onEnter={enterDesktop} onQuit={() => navigate("/room")} />
+      </Suspense>
+    );
+  }
 
   return (
     <>
@@ -261,6 +275,7 @@ function SiteEntry() {
           <RoomMenu
             onEnter={enterDesktop}
             onGone={() => setLeavingRoom(false)}
+            onAccount={() => navigate("/account")}
           />
         </Suspense>
       )}

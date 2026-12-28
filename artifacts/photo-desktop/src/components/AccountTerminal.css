@@ -1,0 +1,86 @@
+/* Everything here is one hue: amber on near-black. Do not add other colours.
+   The !important rules keep the site's dark themes from recolouring the fields. */
+.at { --hi: #ffd27a; --on: #ffb81c; --dim: #c98a12; --line: #7a5000; --bg: #140b00;
+  position: fixed; inset: 0; z-index: 100000; display: flex; flex-direction: column; background: var(--bg); color: var(--on); accent-color: var(--on); color-scheme: dark;
+  font: 700 17px/1.5 "Courier New", "Liberation Mono", monospace; text-shadow: 0 0 .45em rgb(255 170 20 / .45); user-select: text;
+  padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  animation: at-on .5s ease-out; }
+.at::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 45%, #2b1900, transparent 72%); }
+.at::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .2) 2px 4px), radial-gradient(ellipse, transparent 62%, rgb(0 0 0 / .5)); }
+@keyframes at-on { 0% { clip-path: inset(49.6% 0); filter: brightness(3); } 45% { clip-path: inset(49% 0); } 100% { clip-path: inset(0); filter: none; } }
+.at ::selection { background: var(--on); color: var(--bg); text-shadow: none; }
+.at * { scrollbar-color: var(--line) var(--bg); -webkit-tap-highlight-color: transparent; }
+
+.at-top, .at-body, .at-status { width: 100%; max-width: 1060px; margin-inline: auto; }
+.at-top { display: flex; align-items: center; gap: 1em; padding-bottom: .7em; border-bottom: 2px solid var(--on); }
+.at-top h1 { font: inherit; font-size: 1.25em; margin: 0; }
+.at-top p { margin: 0 0 0 auto; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-body { flex: 1; min-height: 0; display: flex; gap: 1.8em; padding-top: 1em; }
+.at-nav { flex: none; width: 12em; display: flex; flex-direction: column; gap: .15em; overflow: auto; }
+.at-nav button { text-align: left; padding: .35em .6em; white-space: nowrap; }
+.at-panel { position: relative; flex: 1; min-width: 0; overflow-y: auto; padding: .2em .8em 2em .2em; }
+.at-panel h2 { font: inherit; font-size: 1.35em; margin: 0 0 .7em; }
+.at-panel p { margin: 0 0 1em; max-width: 62ch; }
+.at-dim { color: var(--dim); }
+
+.at button, .at-file, .at a { font: inherit; color: inherit; text-shadow: inherit; background: none; border: 0; border-radius: 0; cursor: pointer; text-decoration: none; }
+.at button:hover:not(:disabled), .at a:hover, .at-file:hover, .at button[aria-current="page"] { background: var(--on); color: var(--bg); text-shadow: none; }
+.at button:disabled { color: var(--line); cursor: default; text-shadow: none; }
+.at .at-key { border: 2px solid currentColor; padding: .4em .9em; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.at .at-key.at-main { background: var(--on); color: var(--bg); border-color: var(--on); text-shadow: none; }
+.at .at-key.at-main:hover:not(:disabled) { background: var(--hi); border-color: var(--hi); }
+.at .at-key.at-main:disabled { background: none; color: var(--line); border-color: var(--line); }
+.at :is(button, a, input, textarea):focus-visible, .at-file:focus-within, .at-pick:has(:focus-visible) { outline: 2px dashed var(--hi); outline-offset: 3px; }
+.at-row { display: flex; flex-wrap: wrap; gap: .7em; align-items: center; margin: 0 0 1em; }
+
+.at section, .at form { margin: 0 0 1.4em; }
+.at-box { border: 2px solid var(--line); padding: 1.1em 1em .2em; position: relative; min-width: 0; }
+.at .at-box { margin-top: 1.5em; }
+.at-box > h3 { font: inherit; position: absolute; top: -.85em; left: .7em; margin: 0; padding: 0 .4em; background: #1c1000; }
+.at-field { display: block; margin: 0 0 1em; max-width: 30em; }
+.at-field > span { display: block; }
+.at input:not([type="radio"], [type="checkbox"], [type="file"], .sr-only), .at textarea { width: 100%; font: inherit; color: var(--hi) !important; caret-color: var(--on); text-shadow: inherit; background: #221400 !important; border: 2px solid var(--line) !important; border-radius: 0; padding: .4em .6em; min-height: 44px; outline: 0; }
+.at textarea { min-height: 7em; resize: none; display: block; }
+.at :is(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
+.at input:is(:-webkit-autofill, :-webkit-autofill:hover, :-webkit-autofill:focus) { -webkit-text-fill-color: var(--hi); box-shadow: 0 0 0 99px #2b1900 inset; transition: background-color 99999s; }
+
+.at-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17em), 1fr)); gap: 0 1em; margin: 0 0 1em; padding: 0; border: 0; min-width: 0; }
+.at-picks > legend { padding: 0; }
+.at-pick { display: flex; align-items: center; gap: .6em; min-height: 38px; cursor: pointer; }
+.at-pick:hover { color: var(--hi); }
+.at-pick input, .at-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.at-pick:has(:checked) { color: var(--hi); }
+.at-pick:has(:disabled) { cursor: default; }
+.at-pick i { font-style: normal; flex: none; }
+.at-swatch { width: 2.4em; height: 1.2em; border: 2px solid var(--line); flex: none; }
+
+.at-picture { position: relative; max-width: 100%; border: 2px solid var(--on); background: #0d0700; box-sizing: content-box; }
+.at-picture canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.at-picture span { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
+.at-frames { display: flex; flex-wrap: wrap; gap: 1.4em; margin: 0 0 1em; }
+.at-frames figure { margin: 0; max-width: 100%; }
+.at-frames figcaption { margin-bottom: .3em; }
+.at-dropping { outline: 2px dashed var(--hi); outline-offset: 6px; }
+
+.at-list { margin: 0 0 1.2em; display: grid; grid-template-columns: max-content 1fr; gap: .2em 1.4em; }
+.at-list dt { color: var(--dim); }
+.at-list dd { margin: 0; overflow-wrap: anywhere; }
+.at-alerts { border-collapse: collapse; margin-bottom: 1em; }
+.at-alerts :is(th, td) { text-align: left; padding: .1em 1.6em .1em 0; font: inherit; }
+
+.at-status { flex: none; min-height: 2.3em; padding-top: .45em; border-top: 2px solid var(--on); overflow-wrap: anywhere; }
+.at-status strong { background: var(--on); color: var(--bg); padding: 0 .5em; text-shadow: none; }
+.at-caret { animation: at-blink 1s steps(1) infinite; }
+@keyframes at-blink { 50% { opacity: 0; } }
+
+@media (max-width: 760px) {
+  .at { font-size: 16px; padding-inline: max(12px, env(safe-area-inset-left)); }
+  .at-top { flex-wrap: wrap; gap: .2em .8em; }
+  .at-top h1 { font-size: 1.05em; flex: 1; }
+  .at-top p { order: 3; width: 100%; margin: 0; }
+  .at-body { flex-direction: column; gap: .8em; }
+  .at-nav { width: auto; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .at-nav button { min-height: 44px; padding: .2em; text-align: center; border: 2px solid var(--line); }
+  .at-panel { padding-right: .2em; }
+}
+@media (prefers-reduced-motion: reduce) { .at, .at-caret { animation: none; } }

@@ -23,7 +23,65 @@ function seal(cookie: string) {
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString("base64url");
 }
 
+// The website's own cookies. On the self-hosted server both apps share one
+// address, so the companion uses the website's session: signing in or out in
+// either place counts for both.
+const SESSION_COOKIE = "connect.sid";
+const DEVICE_COOKIE = "pd_device";
+
+function pickCookies(header: string | undefined, names: string[]) {
+  return (header ?? "").split(";").map(s => s.trim())
+    .filter(part => names.some(name => part.startsWith(`${name}=`) && part.length > name.length + 1)).join("; ");
+}
+
+/** The browser's website session, when this server is also the website. */
+function sharedCookie(req: Request): string {
+  return siteConnection() && pickCookies(req.headers.cookie, [SESSION_COOKIE])
+    ? pickCookies(req.headers.cookie, [SESSION_COOKIE, DEVICE_COOKIE]) : "";
+}
+
+/** Identifies the browser for a new sign-in, without reusing its old session. */
+export function deviceCookie(req: Request): string {
+  return siteConnection() ? pickCookies(req.headers.cookie, [DEVICE_COOKIE]) : "";
+}
+
+/** Gives the browser the website's own cookies. False when there is no session to share. */
+export function shareSession(res: Response, setCookies: string[]): boolean {
+  const lines = setCookies.filter(line => pickCookies(line.split(";")[0], [SESSION_COOKIE, DEVICE_COOKIE]));
+  if (!siteConnection() || !lines.some(line => line.startsWith(`${SESSION_COOKIE}=`))) return false;
+  for (const line of lines) res.append("Set-Cookie", line);
+  clearSiteCookie(res);
+  return true;
+}
+
+/** Turns a sign-in made before sessions were shared into the shared one. */
+export function adoptOldSession(req: Request, res: Response) {
+  if (!siteConnection() || sharedCookie(req)) return;
+  const old = sealedCookie(req);
+  if (!pickCookies(old, [SESSION_COOKIE])) return;
+  const names = deviceCookie(req) ? [SESSION_COOKIE] : [SESSION_COOKIE, DEVICE_COOKIE];
+  const secure = process.env.COOKIE_SECURE === "true" ? "; Secure" : "";
+  shareSession(res, pickCookies(old, names).split("; ").map(pair => {
+    const age = pair.startsWith(`${DEVICE_COOKIE}=`) ? 365 * 24 * 60 * 60 : LIFETIME / 1000;
+    return `${pair}; Path=/; Max-Age=${age}; HttpOnly; SameSite=Lax${secure}`;
+  }));
+}
+
+/** Every session this browser holds, so signing out leaves none behind. */
+export function allSiteCookies(req: Request): string[] {
+  return [sharedCookie(req), sealedCookie(req)].filter(Boolean);
+}
+
+export function clearAllSiteCookies(res: Response) {
+  if (siteConnection()) res.clearCookie(SESSION_COOKIE, { path: "/" });
+  clearSiteCookie(res);
+}
+
 export function siteCookie(req: Request): string {
+  return sharedCookie(req) || sealedCookie(req);
+}
+
+function sealedCookie(req: Request): string {
   try {
     const raw = req.headers.cookie?.split(";").map(s => s.trim()).find(s => s.startsWith(COOKIE_NAME + "="))?.slice(COOKIE_NAME.length + 1);
     if (!raw) return "";
@@ -90,7 +148,8 @@ export async function siteFetch(path: string, cookie = "", method = "GET", paylo
   if (!response.headers.get("content-type")?.includes("application/json")) throw new HttpError(502, "This feature is not available from the current MaxNet server.");
   const data: any = await response.json();
   if (!response.ok) throw new HttpError(response.status, typeof data?.error === "string" ? data.error : "MaxNet rejected the request.");
-  return { data, cookie: mergeCookies(cookie, response.headers.getSetCookie()) };
+  const setCookies = response.headers.getSetCookie();
+  return { data, setCookies, cookie: mergeCookies(cookie, setCookies) };
 }
 
 export type MaxNetServicePreference = "website" | "companion_app" | "both";

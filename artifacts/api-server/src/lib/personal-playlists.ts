@@ -1,7 +1,7 @@
 export const personalPlaylistsSchema = `
   CREATE TABLE IF NOT EXISTS personal_youtube_playlists (
     id serial PRIMARY KEY,
-    username text NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+    username text NOT NULL REFERENCES users(username) ON DELETE CASCADE ON UPDATE CASCADE,
     name text NOT NULL,
     revision integer NOT NULL DEFAULT 0,
     tracks jsonb NOT NULL DEFAULT '[]'::jsonb

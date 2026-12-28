@@ -2,6 +2,7 @@ import { pool } from "@workspace/db";
 import { logger } from "./logger";
 import { cleanupSchema } from "./storage-mutations";
 import { plannerSchema } from "./planner-reminders";
+import { renameableUsersSchema } from "./renameable-users";
 import { personalPlaylistsSchema } from "./personal-playlists";
 
 /**
@@ -701,6 +702,7 @@ export async function ensureSchema(): Promise<void> {
     await client.query(cleanupSchema);
     await client.query(plannerSchema);
     await client.query(personalPlaylistsSchema);
+    await client.query(renameableUsersSchema);
     await client.query("COMMIT");
     logger.info("Database schema bootstrap complete");
   } catch (err) {
