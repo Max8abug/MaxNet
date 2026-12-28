@@ -3,6 +3,8 @@
 // their original page keys ("/", "/about"), so nothing stored needs migrating.
 export const ROOM_PATH = "/";
 export const DESKTOP_PATH = "/desktop";
+/** The hidden room behind the smashed monitor. Nothing else links to it. */
+export const HIDDEN_PATH = "/hearth";
 
 const isDesktopPath = (path: string) => path === DESKTOP_PATH || path.startsWith(DESKTOP_PATH + "/");
 

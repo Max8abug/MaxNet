@@ -437,6 +437,15 @@ export async function ensureSchema(): Promise<void> {
       created_at timestamp NOT NULL DEFAULT now()
     );
 
+    CREATE TABLE IF NOT EXISTS hidden_posts (
+      id serial PRIMARY KEY,
+      kind text NOT NULL,
+      name text NOT NULL,
+      body text NOT NULL,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS hidden_posts_kind_idx ON hidden_posts (kind, id);
+
     CREATE TABLE IF NOT EXISTS photos (
       id serial PRIMARY KEY,
       caption text NOT NULL DEFAULT '',

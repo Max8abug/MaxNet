@@ -30,6 +30,7 @@ import personalPlaylistsRouter from "./personal-playlists";
 import { requireAuth } from "../lib/auth";
 import { createGameSavesRouter } from "./game-saves";
 import pixelBoardRouter from "./pixel-board";
+import hiddenRoomRouter from "./hidden-room";
 
 const router: IRouter = Router();
 
@@ -62,6 +63,7 @@ router.use(pushRouter);
 router.use(plannerRouter);
 router.use(personalPlaylistsRouter);
 router.use(pixelBoardRouter);
+router.use(hiddenRoomRouter);
 router.use(createGameSavesRouter(requireAuth));
 
 export default router;

@@ -49,6 +49,9 @@ const COMPANION = [
   ["companion_messages", "appMessages"], ["companion_invites", "appInvites"],
   ["companion_notifications", "appNotifications"], ["companion_reads", "appReads"],
 ] as const;
+// Each later addition needs its own entry in GENERATIONS, so backups made
+// before it still restore.
+const HIDDEN_ROOM = [["hidden_posts", "hiddenPostsTable"]] as const;
 // Short-lived or per-device state. A coverage test requires every schema table
 // to be backed up or listed here, so a new table cannot be forgotten silently.
 export const EXCLUDED_TABLES = [
@@ -63,11 +66,14 @@ export const CORE_TABLES = resolve(CORE);
 const ADDED_TABLES = resolve(ADDED);
 export const COMPANION_TABLES = resolve(COMPANION);
 const RECENT_TABLES = resolve(RECENT);
-const SITE_TABLES = [...CORE_TABLES, ...ADDED_TABLES, ...RECENT_TABLES];
+const HIDDEN_ROOM_TABLES = resolve(HIDDEN_ROOM);
+const BEFORE_HIDDEN_ROOM = [...CORE_TABLES, ...ADDED_TABLES, ...RECENT_TABLES];
+const SITE_TABLES = [...BEFORE_HIDDEN_ROOM, ...HIDDEN_ROOM_TABLES];
 export const TABLES = [...SITE_TABLES, ...COMPANION_TABLES];
 // What a complete version 2 backup may contain, by the age and kind of installation.
 export const GENERATIONS = [
   CORE_TABLES, [...CORE_TABLES, ...ADDED_TABLES], [...CORE_TABLES, ...ADDED_TABLES, ...COMPANION_TABLES],
+  BEFORE_HIDDEN_ROOM, [...BEFORE_HIDDEN_ROOM, ...COMPANION_TABLES],
   SITE_TABLES, TABLES,
 ];
 

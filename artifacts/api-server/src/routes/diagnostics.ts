@@ -29,6 +29,7 @@ const TABLES_TO_CHECK: Array<{ label: string; table: string }> = [
   { label: "drawings", table: "drawings" },
   { label: "chat messages", table: "chat_messages" },
   { label: "guestbook entries", table: "guestbook_entries" },
+  { label: "hidden room posts", table: "hidden_posts" },
   { label: "shared photos", table: "photos" },
   { label: "forum threads", table: "forum_threads" },
   { label: "forum posts", table: "forum_posts" },

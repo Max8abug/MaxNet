@@ -86,14 +86,15 @@ export async function checkOlderBackups(admin: string, payload: any, request: (r
   await request("/admin/import/commit", { sessionId: siteOnly.sessionId });
   await check("version 2 without companion");
 
-  // From before retired usernames were recorded, with and without the companion.
-  for (const generation of GENERATIONS.slice(1, 3)) {
+  // From before retired usernames, then before the hidden room, with and without the companion.
+  for (const [index, generation] of GENERATIONS.slice(1, 5).entries()) {
     const older = pick(generation.map(t => t.name));
-    assert(!older.retired_usernames);
+    assert(!older.hidden_posts);
+    assert.equal(!older.retired_usernames, index < 2);
     const begun = await request("/admin/import/begin", { confirm: true, version: 2, fileSessionId: await prepare(payload), tableCounts: counts(older) });
     await upload(begun.sessionId, older);
     await request("/admin/import/commit", { sessionId: begun.sessionId });
-    await check("version 2 without retired usernames");
+    await check(index < 2 ? "version 2 without retired usernames" : "version 2 without the hidden room");
   }
 
   const { users: _users, ...truncated } = counts(core);
