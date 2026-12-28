@@ -1,0 +1,32 @@
+/* Desktop shortcuts and My Computer, in every theme including the legacy ones.
+ * The highlight follows the theme where clean-themes.css applies. */
+body { --icon-pick: #000080; --icon-pick-ink: #fff; }
+body[data-app-theme^="clean-"] { --icon-pick: var(--accent); --icon-pick-ink: var(--accent-ink); }
+.app-icon {
+  display: flex; width: 84px; min-height: 70px; flex-direction: column; align-items: center; gap: 4px; padding: 5px 2px 2px;
+  border: 0; background: none; color: inherit; font-size: 12px; line-height: 1.15; text-align: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.app-icon > span { display: -webkit-box; max-width: 100%; padding: 1px 3px; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.app-icon:focus { outline: none; }
+.app-icon:focus > span { background: var(--icon-pick); color: var(--icon-pick-ink); outline: 1px dotted currentColor; outline-offset: -1px; text-shadow: none; }
+.app-icon:focus > svg { filter: brightness(.75) saturate(1.4); }
+.app-icon.on-desktop { position: absolute; color: #fff; text-shadow: 1px 1px 1px #000, 0 0 3px rgb(0 0 0 / .7); touch-action: none; }
+body[data-app-theme^="clean-"] .app-icon.on-desktop { text-shadow: 1px 1px #000; }
+.app-icon.is-dragging { opacity: .4; }
+.icon-ghost.icon-ghost { position: fixed; z-index: 10001; opacity: .8; pointer-events: none; font-family: var(--app-font-sans); }
+.icon-ghost.no-drop { opacity: .45; }
+body:has(.icon-ghost) * { cursor: grabbing !important; }
+body:has(.icon-ghost.no-drop) * { cursor: no-drop !important; }
+
+.icon-menu.icon-menu { position: fixed; z-index: 10002; min-width: 160px; padding: 3px; }
+.icon-menu button { display: block; width: 100%; padding: 4px 16px; font-size: 12px; text-align: left; white-space: nowrap; }
+.icon-menu button:is(:hover, :focus) { outline: none; background: var(--icon-pick); color: var(--icon-pick-ink); }
+
+.my-computer { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 5px; margin: -4px; font-size: 12px; }
+.my-computer-bar { display: flex; gap: 5px; }
+.my-computer-address { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding: 3px 6px; white-space: nowrap; }
+.my-computer-bar input { width: 38%; min-width: 0; }
+.my-computer-files { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.my-computer-files h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid var(--line, #808080); font-weight: 700; }
+.my-computer-grid { display: grid; grid-template-columns: repeat(auto-fill, 84px); gap: 6px 4px; margin-bottom: 14px; }
+.my-computer-status { display: flex; justify-content: space-between; gap: 10px; padding: 0 14px 0 2px; white-space: nowrap; overflow: hidden; }

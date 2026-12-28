@@ -43,6 +43,7 @@ import { AccountAdmin } from './AccountAdmin';
 import { MobileSettings } from './MobileSettings';
 import { useAuth } from '../lib/auth-store';
 import { useThemeMode } from '../lib/theme';
+import { MyComputer } from './MyComputer';
 import { PixelIcon, WindowGlyph, windowIcon } from '../lib/pixel-icons';
 import { isWebAddress, shortcutPath } from '../lib/desktop-path';
 import { isFeatureHiddenFromLaunchers } from '@workspace/feature-registry';
@@ -268,7 +269,7 @@ export function Window({
 
       <div
         className={`flex-1 overflow-auto ${appOnly ? "min-h-0 min-w-0 maxnet-app-content" : "win98-inset bg-white p-2 text-black"} pointer-events-auto flex flex-col relative group`}
-        onDoubleClick={appOnly || w.type === 'flappy' || w.type === 'newcp' ? undefined : () => setIsEditing(true)}
+        onDoubleClick={appOnly || w.type === 'flappy' || w.type === 'newcp' || w.type === 'mycomputer' ? undefined : () => setIsEditing(true)}
       >
         {isEditing && (
           <div className="absolute inset-0 bg-[#c0c0c0] z-50 p-2 flex flex-col gap-2 overflow-auto text-sm">
@@ -381,6 +382,7 @@ export function Window({
         {w.type === 'userpage' && !isEditing && <UserPage username={w.username || ''} />}
         {w.type === 'browser' && !isEditing && <UserBrowser page={page} initialView={w.browserView} />}
         {w.type === 'mypage' && !isEditing && <MyPageRouter />}
+        {w.type === 'mycomputer' && !isEditing && <MyComputer page={page} />}
         {w.type === 'settings' && !isEditing && <MobileSettings onRequestLogin={() => setShowLogin(true)} />}
         {w.type === 'ranksadmin' && !isEditing && <RanksAdmin />}
         {w.type === 'sitesettings' && !isEditing && <SiteSettingsDialog />}

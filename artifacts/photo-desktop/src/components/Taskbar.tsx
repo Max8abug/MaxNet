@@ -18,6 +18,7 @@ import {
 } from '../lib/notifications';
 import { ChevronRight, MonitorUp, Power } from 'lucide-react';
 import { PixelIcon, windowIcon, type PixelIconName } from '../lib/pixel-icons';
+import { appWindow } from '../lib/desktop-apps';
 import { StartMenu, tidyMenu, type MenuList } from './StartMenu';
 import { formatLocalTime } from '../lib/dates';
 import { useServerNow } from '../lib/server-clock';
@@ -27,8 +28,8 @@ import { WindowOverview } from './WindowOverview';
 import { DesktopDownloadDialog } from './DesktopDownloadDialog';
 
 const ADMIN_ICONS: Record<string, PixelIconName> = {
-  'Pending Game Ports': 'joystick', 'Manage Ranks': 'shield', 'Manage Accounts': 'key', 'Site Settings': 'gear',
-  'Feature Archive': 'folder', 'Theme Lab': 'palette', 'Site Backup / Restore': 'floppy', Diagnostics: 'pulse',
+  'Pending Game Ports': 'pending', 'Manage Ranks': 'shield', 'Manage Accounts': 'key', 'Site Settings': 'sliders',
+  'Feature Archive': 'cabinet', 'Theme Lab': 'palette', 'Site Backup / Restore': 'floppy', Diagnostics: 'pulse',
 };
 
 export function Taskbar({ page }: { page: string }) {
@@ -316,6 +317,7 @@ export function Taskbar({ page }: { page: string }) {
   }
 
   const open = (data: any) => { addWindow(page, data); setStartOpen(false); };
+  const openApp = (type: string) => open(appWindow(type));
   type StartMenuItem = {
     label: string;
     act: () => void;
@@ -326,51 +328,51 @@ export function Taskbar({ page }: { page: string }) {
 
   const infoItems: StartMenuItem[] = [
     { label: "Open Planner", feature: 'planner', act: () => { openPlanner(); setStartOpen(false); } },
-    { label: "Open Site News", feature: 'news', act: () => open({ type: 'news', title: 'Site News', width: 520, height: 480 }) },
-    { label: "Open Photo Gallery", feature: 'sharedphotos', act: () => open({ type: 'sharedphotos', title: 'Photo Gallery', width: 460, height: 460 }) },
-    { label: "Browse Users", feature: 'userlist', act: () => open({ type: 'userlist', title: 'Users', width: 480, height: 400 }) },
-    { label: "Add Visitor Counter", feature: 'visits', act: () => open({ type: 'visits', title: 'Visitor Counter', width: 260, height: 180 }) },
-    { label: "Add Guestbook", feature: 'guestbook', act: () => open({ type: 'guestbook', title: 'Guestbook', width: 320, height: 380 }) },
+    { label: "Open Site News", feature: 'news', act: () => openApp('news') },
+    { label: "Open Photo Gallery", feature: 'sharedphotos', act: () => openApp('sharedphotos') },
+    { label: "Browse Users", feature: 'userlist', act: () => openApp('userlist') },
+    { label: "Add Visitor Counter", feature: 'visits', act: () => openApp('visits') },
+    { label: "Add Guestbook", feature: 'guestbook', act: () => openApp('guestbook') },
   ];
 
   const gameItems: StartMenuItem[] = [
-    { label: "Games Manager", feature: "gamesmanager", act: () => open({ type: 'gamesmanager', title: 'Games Manager', width: 760, height: 560 }) },
+    { label: "Games Manager", feature: "gamesmanager", act: () => openApp('gamesmanager') },
   ];
   if (user?.isAdmin) gameItems.push({
     label: "★ Pending Game Ports",
     protected: true,
-    act: () => open({ type: 'gameportreview', title: 'Pending Game Ports', width: 620, height: 560 }),
+    act: () => openApp('gameportreview'),
   });
 
   const socialItems: StartMenuItem[] = [
     { label: "My Page Editor", feature: 'mypage', act: () => open({ type: 'mypage', title: user ? `${user.username}'s page` : 'My Page', width: 760, height: 560 }) },
-    { label: "Open Forum", feature: 'forum', act: () => open({ type: 'forum', title: 'Forum', width: 460, height: 420 }) },
+    { label: "Open Forum", feature: 'forum', act: () => openApp('forum') },
     { label: "Add Chatbox", feature: 'chat', badge: 'chat', act: openChat },
-    { label: "Open DMs", feature: 'dms', badge: 'dm', act: () => open({ type: 'dms', title: 'Direct Messages', width: 460, height: 380 }) },
-    { label: "Add Synced YouTube", feature: 'youtube', act: () => open({ type: 'youtube', title: 'YouTube', width: 480, height: 320 }) },
-    { label: "the Network", feature: 'browser', act: () => open({ type: 'browser', title: 'the Network', width: 760, height: 560 }) },
-    { label: "Open Polls", feature: 'polls', act: () => open({ type: 'polls', title: 'Polls', width: 380, height: 420 }) },
-    { label: "Open Music Player", feature: 'music', act: () => open({ type: 'music', title: 'Music Player', width: 360, height: 380 }) },
+    { label: "Open DMs", feature: 'dms', badge: 'dm', act: () => openApp('dms') },
+    { label: "Add Synced YouTube", feature: 'youtube', act: () => openApp('youtube') },
+    { label: "the Network", feature: 'browser', act: () => openApp('browser') },
+    { label: "Open Polls", feature: 'polls', act: () => openApp('polls') },
+    { label: "Open Music Player", feature: 'music', act: () => openApp('music') },
     { label: "Open My Playlists", feature: 'personalplaylists', act: openPersonalPlaylists },
-    { label: "Add Drawing Pad", feature: 'drawing', act: () => open({ type: 'drawing', title: 'Visitor Drawings', width: 460, height: 440 }) },
-    { label: "Open Pixel Place", feature: 'pixelboard', act: () => open({ type: 'pixelboard', title: 'Pixel Place', width: 820, height: 700 }) },
-    { label: "Open MaxPaint", feature: 'maxpaint', act: () => open({ type: 'maxpaint', title: 'MaxPaint', width: 1180, height: 780 }) },
+    { label: "Add Drawing Pad", feature: 'drawing', act: () => openApp('drawing') },
+    { label: "Open Pixel Place", feature: 'pixelboard', act: () => openApp('pixelboard') },
+    { label: "Open MaxPaint", feature: 'maxpaint', act: () => openApp('maxpaint') },
   ];
 
   const settingsItems: StartMenuItem[] = [
-    { label: "Settings", protected: true, act: () => open({ type: 'settings', title: 'Settings', width: 420, height: 460 }) },
-    { label: "Add Link Shortcut", feature: 'link', act: () => open({ type: 'link', title: 'Shortcut', linkLabel: 'Go to About', linkTarget: '/about', width: 200, height: 150 }) },
-    { label: "Add Text Note", feature: 'text', act: () => open({ type: 'text', title: 'Notes', content: 'Write something here...', width: 300, height: 200 }) },
+    { label: "Settings", protected: true, act: () => openApp('settings') },
+    { label: "Add Link Shortcut", feature: 'link', act: () => openApp('link') },
+    { label: "Add Text Note", feature: 'text', act: () => openApp('text') },
     { label: "Reset All Desktops", protected: true, act: () => { resetState(); setStartOpen(false); } },
   ];
   if (user) settingsItems.push({ label: "🔔 Enable Notifications", protected: true, act: () => void turnOnNotifications() });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Manage Ranks", protected: true, act: () => open({ type: 'ranksadmin', title: 'Ranks Admin', width: 480, height: 500 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Manage Accounts", protected: true, act: () => open({ type: 'accountadmin', title: 'Account Admin', width: 430, height: 470 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Site Settings", protected: true, act: () => open({ type: 'sitesettings', title: 'Site Settings', width: 420, height: 400 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Feature Archive", protected: true, act: () => open({ type: 'featurearchive', title: 'Feature Archive', width: 550, height: 520 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Theme Lab", protected: true, act: () => open({ type: 'themelab', title: 'Theme Lab', width: 780, height: 640 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Site Backup / Restore", protected: true, act: () => open({ type: 'sitebackup', title: 'Site Backup', width: 480, height: 420 }) });
-  if (user?.isAdmin) settingsItems.push({ label: "★ Diagnostics", protected: true, act: () => open({ type: 'diagnostics', title: 'Server Diagnostics', width: 640, height: 460 }) });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Manage Ranks", protected: true, act: () => openApp('ranksadmin') });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Manage Accounts", protected: true, act: () => openApp('accountadmin') });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Site Settings", protected: true, act: () => openApp('sitesettings') });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Feature Archive", protected: true, act: () => openApp('featurearchive') });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Theme Lab", protected: true, act: () => openApp('themelab') });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Site Backup / Restore", protected: true, act: () => openApp('sitebackup') });
+  if (user?.isAdmin) settingsItems.push({ label: "★ Diagnostics", protected: true, act: () => openApp('diagnostics') });
 
   const downloadItems: StartMenuItem[] = [
     { label: "Download MaxNet Desktop", protected: true, act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
@@ -413,7 +415,7 @@ export function Taskbar({ page }: { page: string }) {
       { label: 'About', icon: 'info', act: go(shortcutPath('/about')) },
     ] },
     { label: 'Settings', icon: 'gear', items: [
-      { label: 'Desktop Settings', icon: 'gear', act: () => open({ type: 'settings', title: 'Settings', width: 420, height: 460 }) },
+      { label: 'Desktop Settings', icon: 'gear', act: () => openApp('settings') },
       ...(user ? [{ label: 'Enable Notifications', icon: 'bell' as const, act: () => void turnOnNotifications() }] : []),
       '-',
       { label: 'Reset All Desktops', icon: 'bomb', act: () => { resetState(); setStartOpen(false); } },

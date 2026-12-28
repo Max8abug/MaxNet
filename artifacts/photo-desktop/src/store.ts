@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 import { isFeatureHiddenFromLaunchers } from '@workspace/feature-registry';
 import type { NewGamePortId } from './lib/game-ports';
 
-export type WindowType = 'photo' | 'gallery' | 'text' | 'link' | 'youtube' | 'drawing' | 'maxpaint' | 'pixelboard' | 'chat' | 'visits' | 'guestbook' | 'sharedphotos' | 'forum' | 'blackjack' | 'flappy' | 'geometry' | 'poker' | 'music' | 'polls' | 'chess' | 'eaglercraft' | 'newcp' | 'terraria' | 'gettingoverit' | 'pvz' | 'webfishing' | 'undertale' | 'portedgame' | 'gameportreview' | 'gamesmanager' | 'cafe' | 'dms' | 'browser' | 'userpage' | 'ranksadmin' | 'userlist' | 'mypage' | 'settings' | 'sitesettings' | 'iplookup' | 'news' | 'diagnostics' | 'sitebackup' | 'accountadmin' | 'planner' | 'personalplaylists' | 'featurearchive' | 'themelab';
+export type WindowType = 'photo' | 'gallery' | 'text' | 'link' | 'youtube' | 'drawing' | 'maxpaint' | 'pixelboard' | 'chat' | 'visits' | 'guestbook' | 'sharedphotos' | 'forum' | 'blackjack' | 'flappy' | 'geometry' | 'poker' | 'music' | 'polls' | 'chess' | 'eaglercraft' | 'newcp' | 'terraria' | 'gettingoverit' | 'pvz' | 'webfishing' | 'undertale' | 'portedgame' | 'gameportreview' | 'gamesmanager' | 'cafe' | 'dms' | 'browser' | 'userpage' | 'ranksadmin' | 'userlist' | 'mypage' | 'settings' | 'sitesettings' | 'iplookup' | 'news' | 'diagnostics' | 'sitebackup' | 'accountadmin' | 'planner' | 'personalplaylists' | 'featurearchive' | 'themelab' | 'mycomputer';
 
 export type WindowState = 'normal' | 'min' | 'max';
 
@@ -39,7 +39,15 @@ export interface StringConnection {
   toId: string;
 }
 
+/** An app shortcut on the desktop, by its key in lib/desktop-apps. */
+export interface DesktopIcon {
+  key: string;
+  x: number;
+  y: number;
+}
+
 export interface DesktopState {
+  icons: DesktopIcon[];
   windows: Record<string, WindowData[]>;
   strings: Record<string, StringConnection[]>;
   activePage: string;
@@ -56,6 +64,9 @@ export interface DesktopState {
   addString: (page: string, fromId: string, toId: string) => void;
   removeString: (page: string, id: string) => void;
 
+  placeIcon: (icon: DesktopIcon) => void;
+  removeIcon: (key: string) => void;
+
   setStringMode: (active: boolean) => void;
   setStringStart: (id: string | null) => void;
   setActivePage: (page: string) => void;
@@ -65,9 +76,9 @@ export interface DesktopState {
 
 const initialWindows = {
   '/': [
-    { id: 'w1', type: 'text', x: 50, y: 50, width: 300, height: 200, zIndex: 1, title: 'readme.txt', content: '# Welcome to my desktop\nI am a photographer. This is my digital space.\n\nClick and drag windows. Resize them. Draw strings between them.' },
-    { id: 'w2', type: 'sharedphotos', x: 400, y: 80, width: 460, height: 460, zIndex: 2, title: 'Photo Gallery' },
-    { id: 'w3', type: 'link', x: 100, y: 300, width: 250, height: 150, zIndex: 3, title: 'Shortcut to Street', linkTarget: '/street', linkLabel: 'Open Street Desk' }
+    { id: 'w1', type: 'text', x: 110, y: 50, width: 300, height: 200, zIndex: 1, title: 'readme.txt', content: '# Welcome to my desktop\nI am a photographer. This is my digital space.\n\nClick and drag windows. Resize them. Draw strings between them.' },
+    { id: 'w2', type: 'sharedphotos', x: 440, y: 80, width: 460, height: 460, zIndex: 2, title: 'Photo Gallery' },
+    { id: 'w3', type: 'link', x: 110, y: 300, width: 250, height: 150, zIndex: 3, title: 'Shortcut to Street', linkTarget: '/street', linkLabel: 'Open Street Desk' }
   ],
   '/street': [
     { id: 's1', type: 'gallery', x: 100, y: 100, width: 500, height: 400, zIndex: 1, title: 'Street Gallery', images: ['/src/assets/street-1.png', '/src/assets/street-2.png', '/src/assets/street-3.png'] },
@@ -97,6 +108,7 @@ function openSpot(open: WindowData[], { width = 300, height = 200 }: Partial<Win
 export const useDesktopStore = create<DesktopState>()(
   persist(
     (set, get) => ({
+      icons: [],
       windows: initialWindows,
       strings: initialStrings,
       activePage: '/',
@@ -190,11 +202,14 @@ export const useDesktopStore = create<DesktopState>()(
         }
       })),
 
+      placeIcon: (icon) => set((state) => ({ icons: [...state.icons.filter((other) => other.key !== icon.key), icon] })),
+      removeIcon: (key) => set((state) => ({ icons: state.icons.filter((icon) => icon.key !== key) })),
+
       setStringMode: (active) => set({ isStringMode: active, stringStartId: null }),
       setStringStart: (id) => set({ stringStartId: id }),
       setActivePage: (page) => set({ activePage: page }),
 
-      resetState: () => set({ windows: initialWindows, strings: initialStrings, activePage: '/', maxZIndex: 10, isStringMode: false, stringStartId: null })
+      resetState: () => set({ icons: [], windows: initialWindows, strings: initialStrings, activePage: '/', maxZIndex: 10, isStringMode: false, stringStartId: null })
     }),
     {
       name: 'photo-desktop-storage',
