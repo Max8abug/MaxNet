@@ -206,6 +206,7 @@ export default function RoomMenu({ onEnter, onGone }: { onEnter: () => void; onG
           <div className="rm-far"><i /></div>
           <div className="rm-near"><i /></div>
         </div>
+        <div className="rm-dark" aria-hidden="true" style={{ "--rm-glass": `url(${glass})` } as CSSProperties} />
         <svg className="rm-scene" viewBox={`0 0 ${W} ${H}`}>
           <defs>
             {[...UNCONNECTED, { id: "desktop" as const, color: "#4ff0e4" }].map(({ id, color }) => (
