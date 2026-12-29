@@ -1,0 +1,20 @@
+.vs-digit, .vs-news, .vs-title { font-family: "Courier New", "Liberation Mono", monospace; font-weight: 700; }
+.vs-digit { fill: #39ff14; font-size: 112px; text-anchor: middle; }
+.vs-news { fill: #6ff3ff; font-size: 48px; }
+.vs-title { fill: #ffe45c; font-size: 92px; paint-order: stroke; stroke: #e0218a; stroke-width: 12px; stroke-linejoin: round; }
+.vs-drum { transition: transform 1.1s cubic-bezier(.3, .1, .2, 1); }
+.vs-spin { animation: vs-spin 8s steps(32) infinite; }
+.vs-marquee { animation: vs-marquee 26s linear infinite; }
+
+/* The desktop window: the same night sky as the monitor. */
+.vs-window { width: 100%; height: 100%; display: block; background: radial-gradient(#4a1c86, #1c0a44 75%); }
+.vs-star { animation: vs-twinkle 3s steps(2) infinite; }
+
+@keyframes vs-spin { to { transform: translateX(32px); } }
+@keyframes vs-marquee { to { transform: translateX(var(--vs-loop)); } }
+@keyframes vs-twinkle { 50% { opacity: .25; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-spin, .vs-marquee, .vs-star { animation: none; }
+  .vs-drum { transition: none; }
+}

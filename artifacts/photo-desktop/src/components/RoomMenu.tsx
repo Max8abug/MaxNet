@@ -5,6 +5,7 @@ import glass from "@/assets/monitor-room-glass.webp";
 import mist from "@/assets/monitor-room-mist.webp";
 import places from "@/assets/monitor-room.json";
 import { useVisitCount } from "@/lib/visits";
+import { Marquee, Odometer, PixelGlobe, Rainbow } from "./VisitorSign";
 import RoomBios from "./RoomBios";
 import { startPc, type PcSound } from "./room-sound";
 import "./RoomMenu.css";
@@ -154,7 +155,7 @@ function Static() {
   return <canvas ref={canvasRef} className="rm-static" width={W} height={H} aria-hidden="true" />;
 }
 
-/** The live number on the visitor monitor, in the gap its picture leaves (screens.cjs), left of the cable. Not a button. */
+/** The live sign on the visitor monitor. The number stays left of the cable. Not a button. */
 function Visitors() {
   const count = useVisitCount();
   const [tl, tr, br, bl] = CORNERS.visitors;
@@ -165,7 +166,14 @@ function Visitors() {
   return (
     <svg className="rm-visitors" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={count === null ? "Visitor counter" : `Visitors: ${Number(count)}`}
       style={{ "--rm-glass": `url(${glass})` } as CSSProperties}>
-      <text transform={`matrix(${matrix.join(" ")}) translate(-172 166)`} textAnchor="middle">{count ?? "-------"}</text>
+      <g transform={`matrix(${matrix.join(" ")}) translate(-512 -384)`}>
+        <text className="vs-title" x="60" y="132">YOU ARE</text>
+        <text className="vs-title" x="60" y="238">VISITOR</text>
+        <Rainbow x={48} y={290} width={928} />
+        <g transform="translate(52 396) scale(.94)"><Odometer count={count} /></g>
+        <PixelGlobe x={702} y={330} size={216} />
+        <Marquee x={40} y={620} width={944} />
+      </g>
     </svg>
   );
 }
@@ -282,13 +290,13 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideo
       <h1 className="sr-only">MaxNet: choose a glowing screen</h1>
       <div ref={stageRef} className="rm-stage" style={zoom}>
         <img className="rm-photo" src={photo} alt="" draggable={false} />
-        <Visitors />
         <Static />
         <div className="rm-fog" aria-hidden="true" style={{ "--rm-depth": `url(${depth})`, "--rm-mist": `url(${mist})` } as CSSProperties}>
           <div className="rm-haze" />
           <div className="rm-far"><i /></div>
           <div className="rm-near"><i /></div>
         </div>
+        <Visitors />
         <div className="rm-dark" aria-hidden="true" style={{ "--rm-glass": `url(${glass})` } as CSSProperties} />
         <svg className="rm-scene" viewBox={`0 0 ${W} ${H}`}>
           <defs>
