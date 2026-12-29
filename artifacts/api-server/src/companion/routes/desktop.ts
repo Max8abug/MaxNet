@@ -15,7 +15,7 @@ import { isKlipyGifUrl, newChatMediaKey, parseChatAttachment } from "../../lib/c
 import {
   registerProfile, roomsFor, createRoom, roomAccess, channelAccess, ensureRoomNotMuted, roomAvatarFor,
   setRoomModerator, moderateRoomMember,
-  upsertNotification, notificationsFor, markRead,
+  deleteRoomMessage, upsertNotification, updateNewsNotifications, notificationsFor, markRead,
 } from "../lib/companion";
 
 const router: IRouter = Router();
@@ -146,6 +146,11 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
       await moderateRoomMember(user, target, required(d.username, "Member name"), action);
       res.json({ ok: true });
       return;
+    }
+    case "deleteMessage": {
+      const mediaKey = await deleteRoomMessage(user, target, required(d.channel, "Channel"), required(d.messageId, "Message"));
+      if (mediaKey) await appStorage.delete(mediaKey, { ignoreNotFound: true });
+      break;
     }
     case "createChannel": {
       await roomAccess(user, target, true);
@@ -335,17 +340,19 @@ router.get("/desktop/state", async (req, res): Promise<void> => {
 const readPaths = [
   /^\/social\/feed(?:\?[^#]*)?$/, /^\/social\/posts\/\d+\/comments$/, /^\/social\/profile\/[^/?#]+$/,
   /^\/forum\/threads$/, /^\/forum\/threads\/\d+$/, /^\/youtube\/sync$/,
-  /^\/drawings$/, /^\/users\/[^/?#]+$/, /^\/news\/\d+\/comments$/,
+  /^\/drawings$/, /^\/users\/[^/?#]+$/, /^\/news$/, /^\/news\/\d+\/comments$/,
   /^\/moderation\/capabilities$/, /^\/bans$/, /^\/chat-mutes$/, /^\/dms\/moderation\/reports$/, /^\/audit$/, /^\/globe$/,
 ];
 const writePaths: Record<string, RegExp[]> = {
   POST: [/^\/social\/posts$/, /^\/social\/posts\/\d+\/(?:like|comments|repost)$/,
     /^\/social\/comments\/\d+\/(?:like|repost)$/, /^\/social\/follow\/[^/?#]+$/, /^\/forum\/threads$/,
-    /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news\/\d+\/comments$/,
+    /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news$/, /^\/news\/\d+\/comments$/,
     /^\/bans$/, /^\/chat-mutes$/, /^\/globe\/notes$/],
-  PATCH: [/^\/auth\/profile$/, /^\/globe\/visibility$/, /^\/dms\/moderation\/reports\/\d+$/],
+  PATCH: [/^\/auth\/profile$/, /^\/globe\/visibility$/, /^\/dms\/moderation\/reports\/\d+$/,
+    /^\/news\/\d+$/, /^\/youtube\/queue$/, /^\/forum\/threads\/\d+\/pin$/],
   DELETE: [/^\/social\/follow\/[^/?#]+$/, /^\/youtube\/queue\/[A-Za-z0-9-]+$/, /^\/chat\/\d+$/, /^\/bans\/[^/?#]+$/, /^\/chat-mutes\/[^/?#]+$/,
-    /^\/dms\/moderation\/messages\/\d+$/, /^\/globe\/notes\/\d+$/],
+    /^\/dms\/moderation\/messages\/\d+$/, /^\/globe\/notes\/\d+$/,
+    /^\/news\/(?:comments\/)?\d+$/, /^\/forum\/(?:posts|threads)\/\d+$/, /^\/drawings\/\d+$/, /^\/social\/posts\/\d+$/],
 };
 
 router.get("/desktop/site", async (req, res): Promise<void> => {
@@ -360,6 +367,12 @@ router.post("/desktop/site", async (req, res): Promise<void> => {
   if (!p.success || !writePaths[p.data.method]?.some(r => r.test(p.data.path))) throw new HttpError(400, "That site action is not supported.");
   await requireIdentity(req);
   const { data } = await siteFetch(p.data.path, siteCookie(req), p.data.method, p.data.payload);
+  // Chat and news are read through a shared cache; show this change at once.
+  if (p.data.path.startsWith("/chat/")) invalidatePublicSite("/chat?");
+  if (/^\/news(?:\/\d+)?$/.test(p.data.path)) {
+    invalidatePublicSite("/news");
+    if (p.data.method !== "POST") await updateNewsNotifications(p.data.path.slice(6), p.data.method === "DELETE" ? null : data);
+  }
   res.json(data);
 });
 

@@ -8,6 +8,7 @@ export interface ModerationCapabilities {
   canOpen: boolean;
   canBan: boolean;
   canDeleteMessages: boolean;
+  canPostNews: boolean;
   canReviewDmReports: boolean;
   canViewBans: boolean;
   canViewChatMutes: boolean;
@@ -25,6 +26,7 @@ export function getModerationCapabilities(input: ModerationAccessInput): Moderat
     canOpen: canBan || canDeleteMessages,
     canBan,
     canDeleteMessages,
+    canPostNews: input.authenticated && (input.isAdmin || input.permissions.includes("postNews")),
     canReviewDmReports,
     canViewBans,
     canViewChatMutes: canBan,

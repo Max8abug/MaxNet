@@ -120,7 +120,7 @@ export const desktopActionBodyCodeMax = 100;
 
 
 export const DesktopActionBody = zod.object({
-  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead', 'setRoomAvatar', 'setRoomModerator', 'moderateRoomMember']),
+  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead', 'setRoomAvatar', 'setRoomModerator', 'moderateRoomMember', 'deleteMessage']),
   "username": zod.string().max(desktopActionBodyUsernameMax).optional(),
   "password": zod.string().max(desktopActionBodyPasswordMax).optional(),
   "body": zod.string().max(desktopActionBodyBodyMax).optional(),
@@ -135,6 +135,7 @@ export const DesktopActionBody = zod.object({
   "remove": zod.boolean().optional(),
   "enabled": zod.boolean().optional(),
   "moderationAction": zod.enum(['kick', 'mute', 'unmute']).optional(),
+  "messageId": zod.string().regex(/^\d{1,15}$/).optional(),
   "code": zod.string().max(desktopActionBodyCodeMax).optional()
 })
 

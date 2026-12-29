@@ -10,6 +10,7 @@ export interface ModerationCapabilities {
   canOpen: boolean;
   canBan: boolean;
   canDeleteMessages: boolean;
+  canPostNews: boolean;
   canReviewDmReports: boolean;
   canViewBans: boolean;
   canViewChatMutes: boolean;
@@ -177,7 +178,7 @@ export function ModerationPane({ state, capabilities, capabilitiesLoading, capab
                 onClick={() => {
                   const id = Number(message.id);
                   if (window.confirm(`Delete this message from ${message.author}?`)) {
-                    void perform(`/chat/${id}`, "DELETE", {}, [], "The site chat message was deleted.").then(() => queryClient.invalidateQueries({ queryKey: getGetMessagesQueryKey(GLOBAL) }));
+                    void perform(`/chat/${id}`, "DELETE", {}, [], "The site chat message was deleted.");
                   }
                 }} aria-label={`Delete message from ${message.author}`}><Trash2 className="h-4 w-4" />Delete</button>
             </article>)}</div>

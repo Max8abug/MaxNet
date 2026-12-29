@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useGetSiteContent, getGetSiteContentQueryKey, type DesktopState } from "@workspace/api-client-react";
-import { MessagesSquare, ArrowLeft, Plus, Loader2, Pin, Lock } from "lucide-react";
+import { MessagesSquare, ArrowLeft, Plus, Loader2, Pin, PinOff, Lock } from "lucide-react";
 import { PaneFrame, LoadingCards, PaneError, Empty, SignInNudge } from "./pane-frame";
 import { MxAvatar } from "@/components/mx-avatar";
+import { DeleteButton, staffButton, useStaff } from "@/components/staff";
 import { useSite, errMsg, ago, str, num } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 
@@ -58,6 +59,7 @@ function ThreadView({ id, back, me, onLogin, state }: { id: string; back: () => 
   const q = useGetSiteContent({ path }, { query: { queryKey: getGetSiteContentQueryKey({ path }), refetchInterval: 15000 } });
   const site = useSite(); const { toast } = useToast();
   const [reply, setReply] = useState(""); const [err, setErr] = useState<string | null>(null);
+  const staff = useStaff(state);
   const d = q.data as { thread?: unknown; posts?: unknown[] } | undefined;
   const t = toThread(d?.thread ?? d);
   const posts = (Array.isArray(d?.posts) ? d!.posts : []).map((p) => ({ id: str(p, "id"), author: str(p, "author", "username"), body: str(p, "body", "content"), createdAt: str(p, "createdAt") }));
@@ -65,11 +67,19 @@ function ThreadView({ id, back, me, onLogin, state }: { id: string; back: () => 
     <PaneFrame title={q.data ? t.title : "Thread"} kicker="forums" icon={<MessagesSquare className="h-5 w-5" />}
       actions={<button onClick={back} className="flex items-center gap-1 rounded-xl border-2 border-foreground px-3 py-1.5 text-sm font-bold hover:bg-card" data-testid="button-back-threads"><ArrowLeft className="h-4 w-4" />All</button>}>
       <div className="mx-auto max-w-2xl space-y-3">
+        {!!q.data && (staff.canDelete || staff.isAdmin) && <div className="flex flex-wrap justify-end gap-2" data-testid="staff-thread-tools">
+          {staff.isAdmin && <button type="button" className={staffButton} disabled={site.pending} data-testid="button-pin-thread" onClick={async () => {
+            try { await site.run(path + "/pin", "PATCH", { pinned: !t.pinned }, [path, L]); toast({ title: t.pinned ? "Thread unpinned" : "Thread pinned" }); }
+            catch (x) { toast({ title: "Couldn't change the pin", description: errMsg(x), variant: "destructive" }); }
+          }}>{t.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}{t.pinned ? "Unpin" : "Pin to top"}</button>}
+          {staff.canDelete && <DeleteButton label="Delete thread" what={`the thread "${t.title}" and its replies`} onDelete={async () => { await site.run(path, "DELETE", {}, [L]); back(); }} testid="button-delete-thread" />}
+        </div>}
         {q.isLoading ? <LoadingCards n={3} /> : q.isError ? <PaneError error={q.error} retry={() => q.refetch()} /> : <>
           {t.body && <article className="rounded-2xl border-2 border-foreground bg-card p-5"><div className="mb-2 flex items-center gap-2 text-sm"><MxAvatar name={t.author || "?"} size={28} /><b>{t.author}</b><span className="font-mono text-xs text-muted-foreground">{ago(t.createdAt)}</span></div><p className="whitespace-pre-wrap">{t.body}</p></article>}
           {posts.map((p) => (
             <div key={p.id} className="ml-4 rounded-xl border-2 border-foreground/30 bg-card p-3" data-testid={"post-" + p.id}>
-              <div className="mb-1 flex items-center gap-2 text-sm"><MxAvatar name={p.author || "?"} url={state?.users.find((u) => u.username === p.author)?.avatarUrl} size={24} /><b>{p.author}</b><span className="font-mono text-xs text-muted-foreground">{ago(p.createdAt)}</span></div>
+              <div className="mb-1 flex items-center gap-2 text-sm"><MxAvatar name={p.author || "?"} url={state?.users.find((u) => u.username === p.author)?.avatarUrl} size={24} /><b>{p.author}</b><span className="font-mono text-xs text-muted-foreground">{ago(p.createdAt)}</span>
+                {staff.canDelete && <DeleteButton className="ml-auto" what={"this post from " + p.author} onDelete={() => site.run("/forum/posts/" + p.id, "DELETE", {}, [path, L])} testid={"button-delete-forum-post-" + p.id} />}</div>
               <p className="whitespace-pre-wrap text-[15px]">{p.body}</p>
             </div>
           ))}

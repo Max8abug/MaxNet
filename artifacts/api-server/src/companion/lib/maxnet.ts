@@ -181,16 +181,18 @@ const publicCache = new Map<string, { until: number; data: unknown }>();
 const publicPending = new Map<string, Promise<unknown>>();
 export function invalidatePublicSite(prefix: string) {
   for (const path of publicCache.keys()) if (path.startsWith(prefix)) publicCache.delete(path);
+  // A read already on its way may hold what was just changed, so it is not kept.
+  for (const path of publicPending.keys()) if (path.startsWith(prefix)) publicPending.delete(path);
 }
 export async function publicSite(path: string, ttl = 15000): Promise<any> {
   const cached = publicCache.get(path);
   if (cached && cached.until > Date.now()) return cached.data;
   const pending = publicPending.get(path);
   if (pending) return pending;
-  const task = siteFetch(path).then(({ data }) => {
-    publicCache.set(path, { until: Date.now() + ttl, data });
+  const task: Promise<unknown> = siteFetch(path).then(({ data }) => {
+    if (publicPending.get(path) === task) publicCache.set(path, { until: Date.now() + ttl, data });
     return data;
-  }).finally(() => publicPending.delete(path));
+  }).finally(() => { if (publicPending.get(path) === task) publicPending.delete(path); });
   publicPending.set(path, task);
   return task;
 }
