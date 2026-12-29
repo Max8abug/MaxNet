@@ -3,6 +3,7 @@ import { useGetSiteContent, getGetSiteContentQueryKey, type DesktopState } from 
 import { Radio, Heart, Loader2, Send } from "lucide-react";
 import { PaneFrame, LoadingCards, PaneError, Empty, SignInNudge } from "./pane-frame";
 import { MxAvatar } from "@/components/mx-avatar";
+import { DeleteButton } from "@/components/staff";
 import { useSite, errMsg, ago, str, num } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,8 @@ export function NetworkPane({ state, onLogin }: { state?: DesktopState; onLogin:
         ) : <SignInNudge onLogin={onLogin} what="post and like" />}
         {q.isLoading ? <LoadingCards /> : q.isError ? <PaneError error={q.error} retry={() => q.refetch()} /> : posts.length === 0 ? <Empty title="The feed is quiet." sub="Nothing posted yet." /> : posts.map((p) => (
           <article key={p.id} className="rounded-2xl border-2 border-foreground bg-card p-4 transition " data-testid={"card-post-" + p.id}>
-            <div className="flex items-center gap-2"><MxAvatar name={p.author} url={state?.users.find((u) => u.username === p.author)?.avatarUrl} size={32} /><span className="font-bold">{p.author}</span><span className="font-mono text-[11px] text-muted-foreground">{ago(p.createdAt)}</span></div>
+            <div className="flex items-center gap-2"><MxAvatar name={p.author} url={state?.users.find((u) => u.username === p.author)?.avatarUrl} size={32} /><span className="font-bold">{p.author}</span><span className="font-mono text-[11px] text-muted-foreground">{ago(p.createdAt)}</span>
+              {me && (me === p.author || state?.user?.isAdmin) && <DeleteButton className="ml-auto" what={me === p.author ? "your post" : "this post from " + p.author} onDelete={() => site.run("/social/posts/" + p.id, "DELETE", {}, [P])} testid={"button-delete-post-" + p.id} />}</div>
             <p className="mt-2 whitespace-pre-wrap break-words">{p.body}</p>
             {p.imageUrl && (p.mediaType.startsWith("video") ? <video src={p.imageUrl} controls className="mt-2 max-h-80 rounded-xl border-2 border-foreground" /> : <img src={p.imageUrl} alt="" className="mt-2 max-h-80 rounded-xl border-2 border-foreground" loading="lazy" />)}
             <button disabled={!me || liking === p.id} onClick={async () => { setLiking(p.id); try { await site.run("/social/posts/" + p.id + "/like", "POST", {}, [P]); } catch (x) { toast({ title: "Like failed", description: errMsg(x), variant: "destructive" }); } finally { setLiking(null); } }}

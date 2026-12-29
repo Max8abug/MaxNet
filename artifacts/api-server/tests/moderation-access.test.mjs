@@ -11,6 +11,7 @@ test("regular users receive no moderation capabilities", () => {
     canOpen: false,
     canBan: false,
     canDeleteMessages: false,
+    canPostNews: false,
     canReviewDmReports: false,
     canViewBans: false,
     canViewChatMutes: false,
@@ -44,6 +45,14 @@ test("staff-room access alone does not grant moderation access", () => {
   assert.equal(capabilities.canOpen, false);
   assert.equal(capabilities.canBan, false);
   assert.equal(capabilities.canDeleteMessages, false);
+});
+
+test("posting news follows its own permission and does not open the staff tools", () => {
+  const writer = getModerationCapabilities({ authenticated: true, isAdmin: false, permissions: ["postNews"] });
+  assert.equal(writer.canPostNews, true);
+  assert.equal(writer.canOpen, false);
+  assert.equal(getModerationCapabilities({ authenticated: true, isAdmin: false, permissions: ["ban", "deleteMessages"] }).canPostNews, false);
+  assert.equal(getModerationCapabilities({ authenticated: true, isAdmin: true, permissions: [] }).canPostNews, true);
 });
 
 test("admins retain admin-only lists, audit, and DM report controls", () => {

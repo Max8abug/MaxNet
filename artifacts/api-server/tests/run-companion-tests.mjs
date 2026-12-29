@@ -38,6 +38,7 @@ export { saveSiteCookie, clearSiteCookie, siteCookie } from "./src/companion/lib
           contents: `const client = {query: async () => ({rows: []}), release() {}};
 export const pool = {query: async (sql) => {
   if (sql.startsWith("INSERT INTO companion_profiles")) return {rows: []};
+  if (/^(DELETE FROM|UPDATE|INSERT INTO) companion_notifications\\b/.test(sql)) return {rows: []};
   if (/^\\s*SELECT\\b[^;]*\\bFROM companion_(rooms|members|notifications)\\b/.test(sql)) return {rows: []};
   throw Error("Unexpected database access");
 }, connect: async () => client};`,
@@ -116,7 +117,20 @@ export const pool = {query: async (sql) => {
   // Reproduce the co-hosted case without public DNS, TLS or router loopback.
   // These fixture routes mimic the website's existing session API.
   const fixtureIps = [];
-  app.get("/api/news", (_req, res) => res.json([]));
+  let fixtureNews = [];
+  app.get("/api/news", (_req, res) => res.json(fixtureNews));
+  for (const path of ["/api/news", "/api/news/:id"]) for (const method of ["post", "patch"]) {
+    app[method](path, express.json({ limit: "10mb" }), (req, res) => {
+      fixtureNews = [{ id: 123, title: req.body.title, body: "", author: "fixture-user", createdAt: new Date() }];
+      res.json({ ok: true });
+    });
+  }
+  app.delete("/api/news/:id", (_req, res) => { fixtureNews = []; res.json({ ok: true }); });
+  for (const path of ["/api/news/comments/:id", "/api/forum/posts/:id", "/api/forum/threads/:id", "/api/drawings/:id", "/api/social/posts/:id"]) {
+    app.delete(path, (_req, res) => res.json({ ok: true }));
+  }
+  app.patch("/api/forum/threads/:id/pin", express.json(), (_req, res) => res.json({ ok: true }));
+  app.patch("/api/youtube/queue", express.json(), (_req, res) => res.status(403).json({ error: "Need YouTube Master" }));
   app.get("/api/users", (_req, res) => res.json([]));
   app.get("/api/chat", (_req, res) => res.json([]));
   app.get("/api/moderation/capabilities", (_req, res) => res.json({ canOpen: false }));
@@ -242,6 +256,12 @@ export const pool = {query: async (sql) => {
       ["/social/follow/fixture-member", "POST"],
       ["/social/follow/fixture-member", "DELETE"],
       ["/news/123/comments", "POST"],
+      ["/news/comments/5", "DELETE"],
+      ["/forum/posts/5", "DELETE"],
+      ["/forum/threads/5", "DELETE"],
+      ["/forum/threads/5/pin", "PATCH"],
+      ["/drawings/5", "DELETE"],
+      ["/social/posts/5", "DELETE"],
     ]) {
       res = await request("/cohost/api/desktop/site", {
         method: "POST",
@@ -251,6 +271,19 @@ export const pool = {query: async (sql) => {
       assert.equal(res.status, 200, `${method} ${path} should reach its existing MaxNet route`);
       assert.deepEqual(await res.json(), { ok: true });
     }
+    const write = (path, method, payload = {}) => request("/cohost/api/desktop/site", {
+      method: "POST", headers: { ...bridgeHeaders, "Content-Type": "application/json" }, body: JSON.stringify({ path, method, payload }),
+    });
+    const newsTitles = async () => (await (await request("/cohost/api/desktop/state", { headers: bridgeHeaders })).json()).news.map(item => item.title);
+    assert.deepEqual(await newsTitles(), []);
+    assert.equal((await write("/news", "POST", { title: "First", images: ["x".repeat(7 * 1024 * 1024)] })).status, 200, "news can carry its pictures");
+    assert.deepEqual(await newsTitles(), ["First"], "posted news is not hidden by the shared cache");
+    assert.equal((await write("/news/123", "PATCH", { title: "Edited" })).status, 200);
+    assert.deepEqual(await newsTitles(), ["Edited"], "edits show at once");
+    assert.equal((await write("/news/123", "DELETE")).status, 200);
+    assert.deepEqual(await newsTitles(), [], "deleted news is gone at once");
+    assert.equal((await write("/youtube/queue", "PATCH", { queue: [] })).status, 403, "the website still decides who runs the player");
+    assert.equal((await write("/chat", "DELETE")).status, 400, "clearing the whole chat is not exposed");
     assert.equal(siteConnection(), undefined, "request connection context must not leak");
   } finally {
     globalThis.fetch = originalFetch;

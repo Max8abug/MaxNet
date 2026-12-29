@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useGetSiteContent, getGetSiteContentQueryKey, type DesktopState } from "@workspace/api-client-react";
-import { Tv, Plus, Loader2, SkipForward, ThumbsUp, AlertTriangle } from "lucide-react";
+import { Tv, Plus, Loader2, SkipForward, ThumbsUp, AlertTriangle, Play, ArrowUp, ArrowDown, X } from "lucide-react";
 import { PaneFrame, PaneError, SignInNudge } from "./pane-frame";
 import { Skeleton } from "@/components/ui/skeleton";
+import { staffButton } from "@/components/staff";
 import { useSite, errMsg, toMs, ago } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -98,6 +99,30 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
   const site = useSite(); const { toast } = useToast();
   const [input, setInput] = useState(""); const [err, setErr] = useState<string | null>(null);
   const me = state?.user?.username;
+  const canManage = !!me && !!sync?.canManage;
+  const queue = sync?.queue ?? [];
+  const manage = async (work: () => Promise<unknown>, done: string) => {
+    try { await work(); toast({ title: done }); }
+    catch (x) { toast({ title: "That didn't work", description: errMsg(x), variant: "destructive" }); }
+  };
+  const playNow = (it: QItem) => manage(async () => {
+    await site.run(P, "POST", { videoId: it.videoId }, []);
+    await site.run("/youtube/queue/" + it.id, "DELETE", {}, [P]);
+  }, "Now playing for everyone");
+  const move = (from: number, to: number) => {
+    const ids = queue.map((it) => it.id);
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    return manage(() => site.run("/youtube/queue", "PATCH", { queue: ids }, [P]), "Queue reordered");
+  };
+  const add = async (now: boolean) => {
+    setErr(null);
+    const id = parseId(input);
+    if (!id) { setErr("That doesn't look like a YouTube link or video ID."); return; }
+    try {
+      await site.run(now ? P : "/youtube/queue", "POST", { videoId: id }, [P]);
+      setInput(""); toast({ title: now ? "Now playing for everyone" : "Added to queue" });
+    } catch (x) { setErr(errMsg(x)); }
+  };
   const vote = async (v: "skip" | "keep") => { try { await site.run("/youtube/skip-vote", "POST", { vote: v }, [P]); toast({ title: v === "skip" ? "Voted to skip" : "Voted to keep" }); } catch (x) { toast({ title: "Vote failed", description: errMsg(x), variant: "destructive" }); } };
 
   return (
@@ -115,6 +140,7 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
               <span>Started by <b>{sync?.setBy || "someone"}</b> {sync?.startedAt && <span className="font-mono text-xs text-muted-foreground">{ago(sync.startedAt)}</span>}</span>
               <span className="ml-auto font-mono text-xs text-muted-foreground" data-testid="text-skip-votes">{sync?.skipCount ?? 0} skip / {sync?.totalVotes ?? 0} votes</span>
               {me && <>
+                {canManage && queue[0] && <button onClick={() => void playNow(queue[0])} disabled={site.pending} className="flex items-center gap-1 rounded-full border-2 border-foreground bg-accent px-3 py-0.5 font-bold text-accent-foreground" data-testid="button-play-next"><SkipForward className="h-3.5 w-3.5" />play next now</button>}
                 <button onClick={() => vote("skip")} disabled={site.pending} className={cn("flex items-center gap-1 rounded-full border-2 border-foreground px-3 py-0.5 font-bold transition ", sync?.myVote === "skip" && "bg-primary text-primary-foreground")} data-testid="button-vote-skip"><SkipForward className="h-3.5 w-3.5" />skip</button>
                 <button onClick={() => vote("keep")} disabled={site.pending} className={cn("flex items-center gap-1 rounded-full border-2 border-foreground px-3 py-0.5 font-bold transition ", sync?.myVote === "keep" && "bg-secondary text-secondary-foreground")} data-testid="button-vote-keep"><ThumbsUp className="h-3.5 w-3.5" />keep</button>
               </>}
@@ -122,10 +148,10 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
           </>
         )}
         {me ? (
-          <form className="flex gap-2" onSubmit={async (e) => { e.preventDefault(); setErr(null); const id = parseId(input); if (!id) { setErr("That doesn't look like a YouTube link or video ID."); return; }
-            try { await site.run("/youtube/queue", "POST", { videoId: id }, [P]); setInput(""); toast({ title: "Added to queue" }); } catch (x) { setErr(errMsg(x)); } }}>
-            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste a YouTube link" className="flex-1 rounded-xl border-2 border-foreground bg-card px-3 py-2 outline-none focus:" data-testid="input-video" />
+          <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void add(false); }}>
+            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Paste a YouTube link" className="min-w-0 flex-1 basis-48 rounded-xl border-2 border-foreground bg-card px-3 py-2 outline-none focus:" data-testid="input-video" />
             <button disabled={site.pending} className="sticker sticker-hover flex items-center gap-1 rounded-xl bg-accent px-4 font-bold" data-testid="button-queue">{site.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Queue</button>
+            {canManage && <button type="button" disabled={site.pending} onClick={() => void add(true)} className="sticker sticker-hover flex items-center gap-1 rounded-xl bg-primary px-4 py-2 font-bold text-primary-foreground" data-testid="button-play-for-all"><Play className="h-4 w-4" />Play for all</button>}
           </form>
         ) : <SignInNudge onLogin={onLogin} what="add videos and vote" />}
         {err && <p className="text-sm text-destructive" data-testid="text-queue-error">{err}</p>}
@@ -134,10 +160,16 @@ export function YoutubePane({ state, onLogin }: { state?: DesktopState; onLogin:
             <h3 className="mb-2 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Up next ({sync.queue?.length ?? 0})</h3>
             {(sync.queue ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Queue's empty.</p> : (
               <ol className="space-y-2">{sync.queue.map((it, i) => (
-                <li key={it.id} className="flex items-center gap-3 rounded-xl border-2 border-foreground/25 bg-card p-2" data-testid={"row-queue-" + it.id}>
+                <li key={it.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-foreground/25 bg-card p-2" data-testid={"row-queue-" + it.id}>
                   <span className="w-5 text-center font-mono text-xs font-bold">{i + 1}</span>
                   <img src={"https://i.ytimg.com/vi/" + it.videoId + "/mqdefault.jpg"} alt="" className="h-12 w-20 rounded-md border-2 border-foreground object-cover" loading="lazy" />
-                  <div className="min-w-0 text-sm"><p className="truncate font-mono">{it.videoId}</p><p className="text-xs text-muted-foreground">added by {it.addedBy} {ago(it.addedAt)}</p></div>
+                  <div className="min-w-0 flex-1 basis-32 text-sm"><p className="truncate font-mono">{it.videoId}</p><p className="text-xs text-muted-foreground">added by {it.addedBy} {ago(it.addedAt)}</p></div>
+                  {canManage && <div className="ml-auto flex gap-1">
+                    <button type="button" className={staffButton} disabled={site.pending} onClick={() => void playNow(it)} aria-label="Play now for everyone" title="Play now for everyone" data-testid={"button-play-" + it.id}><Play className="h-3.5 w-3.5" /></button>
+                    <button type="button" className={staffButton} disabled={site.pending || i === 0} onClick={() => void move(i, i - 1)} aria-label="Move up" title="Move up" data-testid={"button-up-" + it.id}><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button type="button" className={staffButton} disabled={site.pending || i === queue.length - 1} onClick={() => void move(i, i + 1)} aria-label="Move down" title="Move down" data-testid={"button-down-" + it.id}><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" className={staffButton + " text-destructive"} disabled={site.pending} onClick={() => void manage(() => site.run("/youtube/queue/" + it.id, "DELETE", {}, [P]), "Removed from the queue")} aria-label="Remove from queue" title="Remove from queue" data-testid={"button-remove-" + it.id}><X className="h-3.5 w-3.5" /></button>
+                  </div>}
                 </li>
               ))}</ol>
             )}

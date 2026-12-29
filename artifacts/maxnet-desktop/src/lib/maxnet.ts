@@ -84,7 +84,7 @@ export function useAct() {
       await qc.resetQueries({ queryKey: ["/api/desktop/site"] });
     }
     await qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
-    if (input.action === "send" || input.action === "login" || input.action === "logout") {
+    if (input.action === "send" || input.action === "deleteMessage" || input.action === "login" || input.action === "logout") {
       await qc.invalidateQueries({ queryKey: ["/api/desktop/messages"] });
     }
     if (input.action === "login" || input.action === "logout") {
@@ -102,6 +102,8 @@ export function useSite() {
   const run = async (path: string, method: SiteActionInputMethod, payload: Record<string, unknown>, refresh: string[]) => {
     const r = await m.mutateAsync({ data: { path, method, payload } });
     for (const p of refresh) await qc.invalidateQueries({ queryKey: getGetSiteContentQueryKey({ path: p }) });
+    if (path.startsWith("/chat/")) await qc.invalidateQueries({ queryKey: ["/api/desktop/messages"] });
+    if (/^\/news(\/\d+)?$/.test(path)) await qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
     if (path === "/auth/profile") {
       await qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
       announceAccountChange();

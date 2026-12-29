@@ -5,14 +5,29 @@ import {
   useGetSiteContent,
   type DesktopState,
 } from "@workspace/api-client-react";
-import { ChevronDown, ChevronUp, Loader2, MessageCircle, Newspaper, RotateCw, Send } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, MessageCircle, Newspaper, Pencil, Plus, RotateCw, Send } from "lucide-react";
 import { Empty, LoadingCards, PaneFrame, SignInNudge } from "./pane-frame";
+import { NewsEditor, type EditableNews } from "./news-editor";
+import { DeleteButton, staffButton, useStaff } from "@/components/staff";
 import { MxAvatar } from "@/components/mx-avatar";
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
 import { ago, errMsg, str, useSite } from "@/lib/maxnet";
 
-type NewsItem = DesktopState["news"][number];
+type NewsItem = EditableNews & { author: string; createdAt: string; partial?: boolean };
+
+// The state only carries the text, so the pictures come from the site's own list.
+function normalizeNews(raw: unknown): NewsItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.map((item) => {
+    const images = (item as { images?: unknown }).images;
+    return {
+      id: str(item, "id"), title: str(item, "title"), body: str(item, "body"),
+      author: str(item, "author") || "MaxNet", createdAt: str(item, "createdAt"),
+      images: Array.isArray(images) ? images.filter((src): src is string => typeof src === "string" && src.startsWith("data:image/")) : [],
+    };
+  });
+}
 type NewsComment = { id: string; author: string; body: string; createdAt: string };
 type CommentValues = { body: string };
 
@@ -52,6 +67,9 @@ function NewsCard({ news, index, state, onLogin }: {
   );
   const comments = normalizeComments(commentsQuery.data);
   const site = useSite();
+  const [editing, setEditing] = useState(false);
+  const me = state?.user;
+  const canChange = !!me && (me.isAdmin || me.username === news.author);
   const form = useForm<CommentValues>({ defaultValues: { body: "" } });
 
   const submitComment = async ({ body }: CommentValues) => {
@@ -69,12 +87,19 @@ function NewsCard({ news, index, state, onLogin }: {
     }
   };
 
+  if (editing) return <NewsEditor news={news} done={() => setEditing(false)} />;
   return (
     <article key={news.id} className="pop rounded-2xl border-2 border-foreground bg-card p-5" style={{ animationDelay: index * 50 + "ms" }} data-testid={"card-news-" + news.id}>
       {index === 0 && <span className="mb-2 inline-block rounded-full bg-primary px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground">latest</span>}
-      <h2 className="font-display text-2xl font-extrabold leading-tight">{news.title}</h2>
-      <p className="mt-2 whitespace-pre-wrap leading-relaxed">{news.body}</p>
-      <div className="mt-4 flex items-center gap-2 border-t-2 border-dashed border-foreground/20 pt-3 text-sm"><MxAvatar name={news.author} size={24} /><span className="font-semibold">{news.author}</span><span className="font-mono text-xs text-muted-foreground">{ago(news.createdAt)}</span></div>
+      <h2 className="font-display text-2xl font-extrabold leading-tight">{news.title || "Site news"}</h2>
+      {news.body && <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{news.body}</p>}
+      {news.images.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{news.images.map((src, at) => <img key={at} src={src} alt={"Picture " + (at + 1) + " from " + (news.title || "site news")} className="max-h-80 max-w-full rounded-xl border-2 border-foreground object-contain" />)}</div>}
+      <div className="mt-4 flex items-center gap-2 border-t-2 border-dashed border-foreground/20 pt-3 text-sm"><MxAvatar name={news.author} size={24} /><span className="font-semibold">{news.author}</span><span className="font-mono text-xs text-muted-foreground">{ago(news.createdAt)}</span>
+        {canChange && <span className="ml-auto flex gap-1.5">
+          {/* Saving without the pictures loaded would remove them. */}
+          <button type="button" className={staffButton} disabled={news.partial} onClick={() => setEditing(true)} data-testid={"button-edit-news-" + news.id}><Pencil className="h-3.5 w-3.5" />Edit</button>
+          <DeleteButton label="Delete" what={`the news post "${news.title || "Site news"}"`} onDelete={() => site.run("/news/" + news.id, "DELETE", {}, ["/news"])} testid={"button-delete-news-" + news.id} />
+        </span>}</div>
 
       <div className="mt-4 border-t border-foreground/15 pt-3">
         <button
@@ -117,6 +142,7 @@ function NewsCard({ news, index, state, onLogin }: {
                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           <span className="text-sm font-bold" data-testid={"text-comment-author-" + comment.id}>{comment.author}</span>
                           <time className="font-mono text-[10px] text-muted-foreground" dateTime={comment.createdAt}>{ago(comment.createdAt)}</time>
+                          {me && (me.isAdmin || me.username === comment.author) && <DeleteButton className="ml-auto self-center" what={me.username === comment.author ? "your comment" : "this comment from " + comment.author} onDelete={() => site.run("/news/comments/" + comment.id, "DELETE", {}, [path])} testid={"button-delete-comment-" + comment.id} />}
                         </div>
                         <p className="mt-1 whitespace-pre-wrap break-words text-sm" data-testid={"text-comment-body-" + comment.id}>{comment.body}</p>
                       </div>
@@ -178,10 +204,15 @@ function NewsCard({ news, index, state, onLogin }: {
 }
 
 export function NewsPane({ state, loading, onLogin }: { state?: DesktopState; loading: boolean; onLogin: () => void }) {
-  const news = [...(state?.news ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const staff = useStaff(state);
+  const [writing, setWriting] = useState(false);
+  const full = useGetSiteContent({ path: "/news" }, { query: { queryKey: getGetSiteContentQueryKey({ path: "/news" }), refetchInterval: 60_000 } });
+  const news = [...(normalizeNews(full.data) ?? (state?.news ?? []).map((item) => ({ ...item, images: [], partial: true })))].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return (
-    <PaneFrame title="Site News" kicker="from the front desk" icon={<Newspaper className="h-5 w-5" />}>
-      {loading ? <LoadingCards /> : news.length === 0 ? <Empty title="No news is good news." sub="Announcements from MaxNet admins show up here." /> : (
+    <PaneFrame title="Site News" kicker="from the front desk" icon={<Newspaper className="h-5 w-5" />}
+      actions={staff.canPostNews && !writing ? <button type="button" onClick={() => setWriting(true)} className="sticker sticker-hover flex items-center gap-1 rounded-xl bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground" data-testid="button-post-news"><Plus className="h-4 w-4" />Post news</button> : null}>
+      {writing && staff.canPostNews && <div className="mx-auto mb-5 max-w-2xl"><NewsEditor done={() => setWriting(false)} /></div>}
+      {loading || full.isLoading ? <LoadingCards /> : news.length === 0 ? <Empty title="No news is good news." sub="Announcements from MaxNet admins show up here." /> : (
         <div className="mx-auto max-w-2xl space-y-5">
           {news.map((item, index) => <NewsCard key={item.id} news={item} index={index} state={state} onLogin={onLogin} />)}
         </div>

@@ -128,6 +128,7 @@ export const DesktopActionInputAction = {
   setRoomAvatar: 'setRoomAvatar',
   setRoomModerator: 'setRoomModerator',
   moderateRoomMember: 'moderateRoomMember',
+  deleteMessage: 'deleteMessage',
 } as const;
 
 export type DesktopActionInputSource = typeof DesktopActionInputSource[keyof typeof DesktopActionInputSource];
@@ -158,6 +159,7 @@ export const DesktopActionInputModerationAction = {
 
 export interface DesktopActionInput {
   action: DesktopActionInputAction;
+  messageId?: string;
   /** @maxLength 80 */
   username?: string;
   /** @maxLength 128 */

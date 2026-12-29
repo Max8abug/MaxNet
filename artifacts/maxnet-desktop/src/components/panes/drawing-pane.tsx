@@ -3,6 +3,7 @@ import { useGetSiteContent, getGetSiteContentQueryKey, type DesktopState } from 
 import { Brush, Eraser, Download, Upload, Trash2, Loader2 } from "lucide-react";
 import { PaneFrame, PaneError, SignInNudge } from "./pane-frame";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DeleteButton, useStaff } from "@/components/staff";
 import { useSite, errMsg, ago, str } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ export function DrawingPane({ state, onLogin }: { state?: DesktopState; onLogin:
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   };
   const me = state?.user?.username;
+  const staff = useStaff(state);
   return (
     <PaneFrame title="Drawing Pad" kicker="doodle, then pin it to the wall" icon={<Brush className="h-5 w-5" />}>
       <div className="mx-auto max-w-3xl space-y-4">
@@ -59,7 +61,8 @@ export function DrawingPane({ state, onLogin }: { state?: DesktopState; onLogin:
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{items.map((d, i) => (
             <figure key={d.id || i} className="rounded-xl border-2 border-foreground bg-card p-1.5 transition hover:border-primary" data-testid={"card-drawing-" + d.id}>
               {d.url && <img src={d.url} alt={"Drawing by " + d.author} className="aspect-[8/5] w-full rounded-md object-cover" loading="lazy" />}
-              <figcaption className="flex justify-between px-1 pt-1 text-[11px]"><b>{d.author}</b><span className="font-mono text-muted-foreground">{ago(d.createdAt)}</span></figcaption>
+              <figcaption className="flex items-center gap-2 px-1 pt-1 text-[11px]"><b className="min-w-0 truncate">{d.author}</b><span className="ml-auto shrink-0 font-mono text-muted-foreground">{ago(d.createdAt)}</span>
+                {staff.canDelete && <DeleteButton what={"this drawing by " + d.author} onDelete={() => site.run(P + "/" + d.id, "DELETE", {}, [P])} testid={"button-delete-drawing-" + d.id} />}</figcaption>
             </figure>
           ))}</div>
         )}

@@ -8,7 +8,8 @@ import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { InviteDialog, ChannelDialog } from "@/components/room-dialogs";
 import { RoomManagementDialog } from "@/components/room-management-dialog";
-import { useAct, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
+import { DeleteButton, useStaff } from "@/components/staff";
+import { useAct, useSite, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import type { VoiceApi } from "@/components/voice-bar";
@@ -28,6 +29,13 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false); const [membersOpen, setMembersOpen] = useState(false);
   const { run } = useAct();
+  const site = useSite();
+  const staff = useStaff(state);
+  const canDelete = view.source === "global" ? staff.canDelete
+    : view.source === "room" && !!me && !!room && (staff.isAdmin || room.owner === me || room.moderators.includes(me));
+  const remove = (id: string) => view.source === "global"
+    ? site.run("/chat/" + id, "DELETE", {}, [])
+    : run({ action: "deleteMessage", source: "room", target: room?.id, channel: channel?.id, messageId: id });
   const { toast } = useToast();
   const scroller = useRef<HTMLDivElement>(null);
   const compact = getPrefs().compact;
@@ -180,6 +188,8 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                      {m.imageUrl && <><img src={m.imageUrl} alt="" className="mt-1 max-h-64 rounded-xl border-2 border-foreground" loading="lazy" />{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                      {m.videoUrl && <video src={m.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-64 max-w-full rounded-xl border-2 border-foreground" />}
                   </div>
+                  {canDelete && <DeleteButton what={"this message from " + m.author} onDelete={() => remove(m.id)} testid={"button-delete-message-" + m.id}
+                    className="self-start border-transparent opacity-50 focus-visible:opacity-100 group-hover:opacity-100" />}
                 </div>
               );
             })}

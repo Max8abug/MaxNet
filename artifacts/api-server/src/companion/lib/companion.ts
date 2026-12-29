@@ -180,6 +180,29 @@ export async function upsertNotification(n: {
   [n.id, n.userId, n.kind, n.title, n.body.slice(0, 280), n.source, n.target, n.channel ?? null, n.inviteCode ?? null, n.createdAt ?? null]);
 }
 
+/** Keeps members' inboxes in step when a news post is edited, or removed (null). */
+export async function updateNewsNotifications(newsId: string, news: { title?: string; body?: string } | null) {
+  const id = `news:${newsId}`;
+  try {
+    if (!news) await pool.query("DELETE FROM companion_notifications WHERE id=$1", [id]);
+    else await pool.query("UPDATE companion_notifications SET title=$2,body=$3 WHERE id=$1", [id, news.title || "Site news", (news.body || "").slice(0, 280)]);
+  } catch { /* the post itself has already been changed */ }
+}
+
+/** Removes a room message for the owner, a room moderator, or a site admin who is in the room. Returns its stored attachment. */
+export async function deleteRoomMessage(user: Identity, roomId: string, channelId: string, messageId: string): Promise<string | null> {
+  const room = await roomAccess(user, roomId);
+  await channelAccess(user, roomId, channelId);
+  if (room.owner_id !== user.id && !user.isAdmin) {
+    const { rowCount } = await pool.query("SELECT 1 FROM companion_room_moderators WHERE room_id=$1 AND user_id=$2", [roomId, user.id]);
+    if (!rowCount) throw new HttpError(403, "Only the room owner and moderators can delete messages.");
+  }
+  const { rows } = await pool.query("DELETE FROM companion_messages WHERE id=$1 AND channel_id=$2 RETURNING media_object_key", [messageId, channelId]);
+  if (!rows[0]) throw new HttpError(404, "That message is already gone.");
+  await pool.query("DELETE FROM companion_notifications WHERE id=$1", [`room:${messageId}`]);
+  return rows[0].media_object_key ?? null;
+}
+
 export async function notificationsFor(user: Identity) {
   const { rows } = await pool.query(`SELECT id,kind,title,body,source,target,channel,invite_code AS "inviteCode",
     (read_at IS NOT NULL) AS read, created_at AS "createdAt"
