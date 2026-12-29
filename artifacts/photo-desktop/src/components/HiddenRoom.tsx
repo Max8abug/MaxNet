@@ -2,15 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import embers from "@/assets/cellar.webp";
 import firelight from "@/assets/cellar-fire.webp";
 import places from "@/assets/cellar.json";
+import { at, call } from "./hidden-room";
 import { createFire, playFire, type FireSound } from "./hearth-fire";
+import LittleDoor from "./LittleDoor";
 import { formatLocalDate } from "@/lib/dates";
 import "./HiddenRoom.css";
-
-// The pictures and the positions in cellar.json are both produced by
-// scripts/monitor-room/cellar.py; re-render there rather than editing them.
-const at = ({ left, top, right, bottom }: { left: number; top: number; right: number; bottom: number }): CSSProperties => ({
-  left: `${left * 100}%`, top: `${top * 100}%`, width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%`,
-});
 
 /** Where each narrow-window button looks. The chat box is not in the picture; it floats over the left end. */
 const VIEWS = { chat: { left: 0, right: 0.29 }, board: places.board, fire: places.fire };
@@ -20,16 +16,6 @@ type Post = { id: number; name: string; body: string; createdAt: string };
 type Feed = { alias: string; canDelete: boolean; present?: number; posts: Post[] };
 const CHAT_MAX = 300;
 const PIN_MAX = 240;
-
-async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const response = await fetch(`/api/hidden-room/${path}`, {
-    method, credentials: "include",
-    ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw new Error(result?.error || "The line is dead. Try again.");
-  return result;
-}
 
 /** Keeps one of the room's two lists up to date while the page is visible. */
 function useFeed(kind: Kind, everyMs: number) {
@@ -153,7 +139,7 @@ function Corkboard() {
 
 const STOPS = [["chat", "Chat"], ["board", "Board"], ["fire", "Fire"]] as const;
 
-export default function HiddenRoom({ onQuit }: { onEnter?: () => void; onQuit?: () => void }) {
+export default function HiddenRoom({ onQuit, onDoor }: { onEnter?: () => void; onQuit?: () => void; onDoor?: () => void }) {
   const roomRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const flamesRef = useRef<HTMLCanvasElement>(null);
@@ -236,6 +222,7 @@ export default function HiddenRoom({ onQuit }: { onEnter?: () => void; onQuit?: 
         <button type="button" className="hr-poke" style={at(places.fire)} onClick={poke} aria-label="Poke the fire" title="Poke the fire" />
         {STOPS.map(([stop]) => <i key={stop} className="hr-stop" style={{ left: `${VIEWS[stop].left * 100}%`, width: `${(VIEWS[stop].right - VIEWS[stop].left) * 100}%` }} />)}
         <Corkboard />
+        <LittleDoor stage={stageRef} onOpen={() => onDoor?.()} />
         <div ref={shadeRef} className="hr-shade" style={{ ...at(places.board), opacity: 0.16 }} />
         <ChatBox />
       </div>

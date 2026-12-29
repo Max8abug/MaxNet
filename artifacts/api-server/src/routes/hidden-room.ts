@@ -57,6 +57,22 @@ async function refusal(req: Request): Promise<string | null> {
 
 const parseKind = (value: unknown): Kind | null => (value === "chat" || value === "pin" ? value : null);
 
+// The little door under the pinboard. The code is checked here, so it is not in
+// the page, and the room behind only opens for a session that got it right.
+const DOOR_CODE = "2465";
+
+router.get("/hidden-room/door", (req, res) => {
+  res.set("Cache-Control", "no-store").json({ open: !!req.session.doorOpen });
+});
+
+router.post("/hidden-room/door", (req, res) => {
+  const wait = waitFor(`door:${limitKey(getClientIp(req))}`, 10, 5 * MINUTE);
+  if (wait) { res.status(429).json({ error: `Locked out. Wait ${wait > 90 ? `${Math.ceil(wait / 60)} minutes` : `${wait}s`}.` }); return; }
+  if (req.body?.code !== DOOR_CODE) { res.status(403).json({ error: "Wrong code." }); return; }
+  req.session.doorOpen = true;
+  res.json({ open: true });
+});
+
 router.get("/hidden-room/:kind", async (req, res) => {
   const kind = parseKind(req.params.kind);
   if (!kind) { res.status(404).json({ error: "not found" }); return; }

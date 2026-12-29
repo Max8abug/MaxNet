@@ -5,6 +5,8 @@ export const ROOM_PATH = "/";
 export const DESKTOP_PATH = "/desktop";
 /** The hidden room behind the smashed monitor. Nothing else links to it. */
 export const HIDDEN_PATH = "/hearth";
+/** The room behind the little door in the hidden room. Opens only for visitors who entered the code. */
+export const VAULT_PATH = "/hearth/below";
 /** The television and tape shelf. */
 export const VIDEOS_PATH = "/videos";
 
