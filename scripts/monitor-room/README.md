@@ -19,11 +19,17 @@ line up the clickable screens, the static and the fog.
 
 `cellar.py` makes the room behind the smashed monitor (`/hearth`), using the
 same setup and the materials from `render.py`. It writes straight to the assets
-folder: the room by embers, the same view in firelight, and where the corkboard
-and fire are.
+folder: the room by embers, the same view in firelight, and where the corkboard,
+the little door and the fire are.
 
 ```bash
 venv/bin/python cellar.py out 2000 32 ../../artifacts/photo-desktop/src/assets
+```
+
+`vault.py` makes the empty room behind the little door (`/hearth/below`).
+
+```bash
+venv/bin/python vault.py out 2000 48 ../../artifacts/photo-desktop/src/assets
 ```
 
 ## TV room picture

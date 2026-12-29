@@ -12,6 +12,8 @@ declare module "express-session" {
     userId?: number;
     username?: string;
     isAdmin?: boolean;
+    /** Has opened the little door in the hidden room. */
+    doorOpen?: boolean;
   }
 }
 

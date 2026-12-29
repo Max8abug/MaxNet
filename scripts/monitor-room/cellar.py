@@ -3,8 +3,8 @@
     python cellar.py <workdir> <width> <samples> <assets folder>
 
 Writes cellar.webp (embers only), cellar-fire.webp (the same view in firelight,
-laid over it and flickered by the page) and cellar.json (where the corkboard
-and the fireplace opening land, as fractions).
+laid over it and flickered by the page) and cellar.json (where the corkboard,
+the little door and the fireplace opening land, as fractions).
 Shares the materials and shapes defined at the top of render.py.
 """
 import os, sys
@@ -163,7 +163,7 @@ IRON = Nodes("iron").set(Base_Color=(.018, .017, .016, 1), Metallic=.7, Roughnes
 for row, count in enumerate((4, 3, 2)):
     for i in range(count):
         r = .036 + rng.uniform(-.004, .004)
-        cylinder((-.07 - FX + (i - (count - 1) / 2) * .08, -.17 + rng.uniform(-.02, .02), FLOOR + .037 + row * .066), r, .26, LOG, None, "Y", 11, .004)
+        cylinder((-.40 - FX + (i - (count - 1) / 2) * .08, -.17 + rng.uniform(-.02, .02), FLOOR + .037 + row * .066), r, .26, LOG, None, "Y", 11, .004)
 cable([(-.555, -.05, .72), (-.54, -.09, .45), (-.525, -.14, FLOOR + .01)], .006, IRON); cable([(-.555, -.05, .72), (-.562, -.045, .76), (-.55, -.04, .775), (-.54, -.045, .755)], .005, IRON)
 
 # ---------------------------------------------------------------- on and above the mantel
@@ -254,6 +254,32 @@ for s in (-1, 1):
     bevel(box((PX, -.02, PZ + s * (PH / 2 + .014)), (PW + .09, .04, .045), FRAME), .004)
     bevel(box((PX + s * (PW / 2 + .014), -.021, PZ), (.045, .04, PH - .015), UPRIGHT), .004)
 
+# ---------------------------------------------------------------- the little door
+# Set in the wall under the board. The page swings a copy of the leaf open, so
+# everything that belongs to the door has to stay inside DX, DW, DZ and DH.
+DX, DW, DH = -.05, .25, .395
+DZ = FLOOR + .025 + DH / 2
+box((DX, .004, DZ), (DW + .05, .02, DH + .05), DARK)
+for s in (-1, 1): bevel(box((DX + s * (DW / 2 + .019), -.016, DZ), (.036, .05, DH + .07), STEEL), .004)
+bevel(box((DX, -.017, DZ + DH / 2 + .019), (DW + .076, .053, .036), STEEL), .004)
+bevel(box((DX, -.024, FLOOR + .010), (DW + .076, .07, .024), STONE), .004)
+bevel(box((DX, -.012, DZ), (DW - .006, .024, DH - .006), STEEL), .004)
+for z in (-1, 1): bevel(box((DX, -.026, DZ + z * DH * .36), (DW - .03, .008, .040), IRON), .002)
+for x in (-1, 1):
+    for z in (-1, 1): cylinder((DX + x * (DW / 2 - .030), -.031, DZ + z * DH * .36), .0065, .006, METAL, None, "Y", 20, .002)
+for z in (-1, 1): cylinder((DX - DW / 2 + .008, -.030, DZ + z * DH * .36), .0085, .055, IRON, None, "Z", 24, .001)
+KX, KZ = DX - .008, DZ + .004                                                   # the keypad
+bevel(box((KX, -.034, KZ), (.094, .022, .138), BEIGE[0]), .005)
+glow = lambda name, rgb, power: Nodes(name).set(Base_Color=(.01, .01, .01, 1), Emission_Color=rgb + (1,), Emission_Strength=power).mat
+box((KX, -.0455, KZ + .050), (.070, .003, .022), glow("readout", (.10, .015, .01), 1), round_=.001)
+for i in range(4): box((KX - .0225 + i * .015, -.0475, KZ + .045), (.009, .001, .0025), glow(f"dash{i}", (1, .07, .03), 5))
+for i, key in enumerate("123456789C0<"):
+    x, z = KX + (i % 3 - 1) * .024, KZ + .020 - (i // 3) * .0235
+    box((x, -.047, z), (.019, .008, .0175), BUTTON, round_=.002)
+    text(key, (x, -.0515, z), .0135, DARK, None)
+cylinder((DX + .082, -.040, DZ), .011, .030, METAL, None, "Y", 28, .002)
+bevel(box((DX + .082, -.056, DZ - .020), (.013, .010, .062), METAL), .003)
+
 # ---------------------------------------------------------------- cables and ceiling
 for x, z, end in ((-1.32, 1.9, 1.64), (-.42, 1.9, 1.52), (.24, 1.9, 1.40)): cable([(x, -.1, z), (x + .02, -.09, (z + end) / 2), (x - .015, -.1, end)], .005, RUBBER["black"])
 cable([(-1.9, -.06, 1.62), (-1.0, -.05, 1.66), (-.1, -.06, 1.61), (.32, -.10, 1.69), (FX, -.26, 1.66), (1.36, -.10, 1.70), (1.9, -.05, 1.68)], .0065, RUBBER["black"])
@@ -288,6 +314,7 @@ def place(x1, x2, z1, z2, y):
     a, b = (world_to_camera_view(scene, cam, Vector(p)) for p in ((x1, y, z2), (x2, y, z1)))
     return dict(zip(("left", "top", "right", "bottom"), (round(v, 5) for v in (a.x, 1 - a.y, b.x, 1 - b.y))))
 json.dump({"board": place(PX - PW / 2, PX + PW / 2, PZ - PH / 2, PZ + PH / 2, -.022),
+           "door": place(DX - DW / 2, DX + DW / 2, DZ - DH / 2, DZ + DH / 2, -.024),
            "fire": place(FX - OW, FX + OW, BED, SPRING + RISE, 0)}, open(f"{assets}/cellar.json", "w"), indent=1)
 
 from PIL import Image

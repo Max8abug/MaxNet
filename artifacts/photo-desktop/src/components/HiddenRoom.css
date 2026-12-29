@@ -84,3 +84,27 @@
 /* iPhones zoom the page when a smaller field is tapped. */
 @media (pointer: coarse) { .hr-room :is(input, textarea) { font-size: 16px; } .hr-room :is(.hr-chat form button, .hr-pin, .hr-write button) { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .hr-room { animation: none; } }
+
+/* The little door, its keypad and the room behind it */
+.hr-stage > .hr-door { position: absolute; perspective: calc(var(--hr-w) * .35); }
+.hr-door:hover:not(:disabled) { box-shadow: 0 0 2em rgb(255 120 40 / .22); }
+.hr-room .hr-door:disabled { opacity: 1; background: #000; }
+.hr-door i { position: absolute; inset: 0; transform-origin: 0 50%; animation: hr-swing 1.1s cubic-bezier(.4, 0, .5, 1) forwards; }
+@keyframes hr-swing { to { transform: rotateY(-108deg); filter: brightness(.35); } }
+.hr-keypad { position: fixed; inset: 0; margin: auto; width: fit-content; height: fit-content; max-height: 100%; padding: 0; border: 0; background: none; color: #ff9d7a; font: 700 17px/1.4 "Courier New", "Liberation Mono", monospace; }
+.hr-keypad::backdrop { background: rgb(5 2 6 / .74); }
+.hr-case { width: 264px; padding: 18px; border-radius: 12px; text-align: center; background: linear-gradient(160deg, #a08c66, #6d5b3d 70%, #57472e); border: 1px solid #2c2214; box-shadow: inset 0 2px 1px rgb(255 235 190 / .45), inset 0 -4px 6px rgb(0 0 0 / .4), 0 24px 60px #000; }
+.hr-readout { display: flex; justify-content: space-evenly; padding: 8px; border-radius: 5px; background: #170503; box-shadow: inset 0 2px 7px #000; font-size: 40px; line-height: 1.15; color: #ff4a2e; text-shadow: 0 0 12px rgb(255 60 30 / .8); }
+.hr-keypad-right .hr-readout { color: #6dff7c; text-shadow: 0 0 12px rgb(70 255 100 / .8); }
+.hr-keypad-wrong .hr-case { animation: hr-shake .35s; }
+.hr-case p { margin: 8px 0; min-height: 1.4em; font-size: 15px; color: #1c1206; }
+.hr-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.hr-room .hr-keys button { height: 50px; border-radius: 6px; font-size: 22px; font-weight: 700; color: #241a0d; background: linear-gradient(#dccba3, #ac9870); box-shadow: 0 4px 0 #42341e, 0 6px 7px rgb(0 0 0 / .5); touch-action: manipulation; }
+.hr-room .hr-keys button:hover { background: linear-gradient(#eadbb6, #bba77d); }
+.hr-room .hr-keys button:active { translate: 0 3px; box-shadow: 0 1px 0 #42341e; }
+.hr-room .hr-leave { width: 100%; min-height: 44px; margin-top: 12px; color: #1c1206; font-size: 15px; text-decoration: underline; }
+@keyframes hr-shake { 20%, 60% { translate: -7px 0; } 40%, 80% { translate: 7px 0; } }
+.hr-vault { overflow: hidden; animation-duration: 2.4s; }
+.hr-vault > img { width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.hr-vault .hr-bar { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .hr-door i, .hr-keypad-wrong .hr-case { animation: none; } .hr-door i { display: none; } }
