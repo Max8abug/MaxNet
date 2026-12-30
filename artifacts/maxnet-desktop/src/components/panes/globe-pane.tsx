@@ -207,7 +207,7 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
     pen.clearRect(0, 0, width, height);
     const style = getComputedStyle(element);
     const color = (name: string) => style.getPropertyValue("--globe-" + name).trim();
-    const view = drawWorld(pen, look.current, shape, width, height, { sea: color("sea"), land: color("land"), line: color("line"), grid: color("grid"), air: color("air") });
+    const view = drawWorld(pen, look.current, shape, width, height, { sea: color("sea"), land: color("land"), line: color("line"), grid: color("grid"), air: color("air"), photo: color("photo") });
     for (const dot of [...dots].sort((a, b) => Number(noted.has(a.key)) - Number(noted.has(b.key)) || Number(a.key === selected) - Number(b.key === selected))) {
       const spot = view.project(dot.lon, dot.lat, liftOf(noted.has(dot.key)));
       if (!spot) continue;

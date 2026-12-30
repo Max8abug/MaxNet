@@ -205,7 +205,7 @@ export function viewOf(look: Look, shape: Shape, width: number, height: number):
   };
 }
 
-export interface Colors { sea: string; land: string; line: string; grid: string; air: string }
+export interface Colors { sea: string; land: string; line: string; grid: string; air: string; /** One colour for satellite pictures, or empty for their own. */ photo: string }
 const parsed = new Map<string, number[]>();
 function rgb(color: string): number[] {
   let value = parsed.get(color);
@@ -215,6 +215,23 @@ function rgb(color: string): number[] {
     parsed.set(color, value = [...pen.getImageData(0, 0, 1, 1).data]);
   }
   return value;
+}
+
+/** Satellite pictures in shades of one colour, like on an old single-colour screen: the shade for every brightness. */
+const shades = new Map<string, Uint32Array>();
+function shadesOf(color: string): Uint32Array | null {
+  if (!color) return null;
+  let made = shades.get(color);
+  if (!made) {
+    const tint = rgb(color);
+    shades.set(color, made = Uint32Array.from({ length: 256 }, (_, i) => {
+      // From above the ground is mostly dark, so the dark end gets more room.
+      const light = (i / 255) ** 0.72, glare = Math.max(0, light - 0.72) / 0.28 * 0.6;
+      const [red, green, blue] = tint.map((part) => Math.round(Math.min(1, light / 0.8) * part * (1 - glare) + 255 * glare));
+      return 0xff000000 | blue! << 16 | green! << 8 | red!;
+    }));
+  }
+  return made;
 }
 
 // Towards the light, up and to the left of the viewer: right, up, out.
@@ -281,7 +298,7 @@ export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shap
   const facing = faces?.map((face) => turn(face.normal)) ?? [];
   const ball = new Path2D(), edge = new Path2D();
   if (level === 2) {
-    paintClose(image, look, shape, width, height, view, land, landColor, seaColor, airColor);
+    paintClose(image, look, shape, width, height, view, land, landColor, seaColor, airColor, shadesOf(colors.photo));
     if (shape === "globe" && around) { ball.arc(width / 2, height / 2, scale, 0, Math.PI * 2); edge.addPath(ball); }
   } else if (shape === "map") {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -371,7 +388,7 @@ export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shap
 // out, which is far quicker than working out each and just as good up close.
 const STEP = 8;
 /** The ground up close, one pixel at a time: the drawn world, then satellite pictures over it. */
-function paintClose(image: ImageData, look: Look, shape: Shape, width: number, height: number, view: View, land: Uint8Array, landColor: number[], seaColor: number[], airColor: number[]) {
+function paintClose(image: ImageData, look: Look, shape: Shape, width: number, height: number, view: View, land: Uint8Array, landColor: number[], seaColor: number[], airColor: number[], tones: Uint32Array | null) {
   const { width: w, height: h } = image, out = new Uint32Array(image.data.buffer);
   const share = satelliteShare(look.zoom);
   const wanted = Math.log2(view.scale * Math.max(0.09, Math.cos(look.lat * RAD)) * 2 * Math.PI / 256);
@@ -398,7 +415,8 @@ function paintClose(image: ImageData, look: Look, shape: Shape, width: number, h
   const put = (at: number, east: number, lat: number, v: number, shade: number, haze: number) => {
     let u = middle + east;
     if (u < 0) u += 1; else if (u >= 1) u -= 1;
-    const picture = pictures ? pictures.pixel(u, v) : 0;
+    let picture = pictures ? pictures.pixel(u, v) : 0;
+    if (picture && tones) picture = tones[((picture & 255) * 77 + (picture >> 8 & 255) * 150 + (picture >> 16 & 255) * 29) >> 8]!;
     let red = picture & 255, green = picture >> 8 & 255, blue = picture >> 16 & 255;
     if (!picture || share < 1) {
       const row = Math.min(MASK_H - 1, ((90 - lat) * MASK_H / 180) | 0);
