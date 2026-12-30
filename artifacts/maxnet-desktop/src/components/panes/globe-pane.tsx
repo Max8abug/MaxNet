@@ -5,7 +5,8 @@ import { Switch } from "@/components/ui/switch";
 import { MxAvatar } from "@/components/mx-avatar";
 import { PaneFrame, PaneError, Empty, SignInNudge } from "./pane-frame";
 import { ago, errMsg, useSite } from "@/lib/maxnet";
-import { clampLook, drawWorld, liftOf, viewOf, wrap, type Look, type Shape } from "@/lib/world-view";
+import { clampLook, drawWorld, liftOf, satelliteShare, viewOf, wrap, type Look, type Shape } from "@/lib/world-view";
+import { onSatellite, satelliteDown } from "@/lib/satellite";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -163,6 +164,8 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
   const drag = useRef({ moved: 0, at: 0 });
   const props = useRef({ shape, dots, noted, mine, selected }); props.current = { shape, dots, noted, mine, selected };
 
+  const [sky, setSky] = useState<"" | "on" | "down">(""); // satellite pictures: not in view, showing, or out of reach
+
   const move = useCallback((next: Partial<Look>) => {
     const { width, height } = size.current;
     look.current = clampLook({ ...look.current, ...next }, props.current.shape, width, height);
@@ -178,14 +181,17 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
     const { width, height } = size.current;
     let moving = false;
     if (goal.current) {
-      const step = still() ? 1 : 1 - Math.exp(-seconds * 7);
+      // Up close there is only a blur between two far-off places, so skip it.
+      const away = Math.hypot(wrap(goal.current.lon - look.current.lon), goal.current.lat - look.current.lat) * look.current.zoom;
+      const step = still() || (look.current.zoom > 6 && away > 500) ? 1 : 1 - Math.exp(-seconds * 7);
       const lon = wrap(goal.current.lon - look.current.lon), lat = goal.current.lat - look.current.lat;
       const before = look.current;
       move({ lon: before.lon + lon * step, lat: before.lat + lat * step });
       // The map cannot always centre on a place near the poles.
-      const stuck = Math.abs(lon) < 0.05 && Math.abs(look.current.lat - before.lat) < 0.01;
+      const stuck = Math.abs(lon) < 0.05 / before.zoom && Math.abs(look.current.lat - before.lat) < 0.01 / before.zoom;
+      if (stuck) move(goal.current); // the last bit matters once zoomed in
       if (stuck || step === 1) goal.current = null; else moving = true;
-    } else if (Math.abs(spin.current.lon) + Math.abs(spin.current.lat) > 1 && !pointers.current.size) {
+    } else if (Math.abs(spin.current.lon) + Math.abs(spin.current.lat) > 1 / look.current.zoom && !pointers.current.size) {
       move({ lon: look.current.lon + spin.current.lon * seconds, lat: look.current.lat + spin.current.lat * seconds });
       const slow = Math.exp(-seconds * 2.5);
       spin.current = { lon: spin.current.lon * slow, lat: spin.current.lat * slow };
@@ -233,11 +239,41 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
       if (mine.has(dot.key)) ring(radius + 3.5, 1.5, color("dot"));
       if (dot.key === selected) ring(radius + 7, 2, color("note"));
     }
+    setSky(satelliteShare(look.current.zoom) === 0 ? "" : satelliteDown() ? "down" : "on");
     if (moving) frame.current = requestAnimationFrame(draw);
   }, [move]);
   const redraw = useCallback(() => { if (!frame.current) { last.current = performance.now(); frame.current = requestAnimationFrame(draw); } }, [draw]);
   const touched = () => { idle.current = false; goal.current = null; };
-  const zoomBy = useCallback((factor: number) => { idle.current = false; move({ zoom: look.current.zoom * factor }); redraw(); }, [move, redraw]);
+  /** The dot at a point, if any. A flag counts as part of its dot. */
+  const dotAt = useCallback((x: number, y: number, reach: number): Dot | null => {
+    const { shape, dots, noted } = props.current;
+    const view = viewOf(look.current, shape, size.current.width, size.current.height);
+    let best: Dot | null = null, nearest = reach;
+    for (const dot of dots) {
+      const spot = view.project(dot.lon, dot.lat, liftOf(noted.has(dot.key)));
+      if (!spot) continue;
+      const far = Math.min(Math.hypot(x - spot.x, y - spot.y), noted.has(dot.key) ? Math.hypot(x - spot.x - 5, y - spot.y + 15) : Infinity);
+      if (far < nearest) { best = dot; nearest = far; }
+    }
+    return best;
+  }, []);
+  /** Zooms around a point, so that what is under it stays there. A dot stands above the ground, so it goes by its foot. */
+  const zoomAt = useCallback((factor: number, x: number, y: number) => {
+    const place = () => viewOf(look.current, props.current.shape, size.current.width, size.current.height).at(x, y);
+    const before = dotAt(x, y, 14) ?? place();
+    move({ zoom: look.current.zoom * factor });
+    const after = place();
+    if (before && after) move({ lon: look.current.lon + wrap(before.lon - after.lon), lat: look.current.lat + before.lat - after.lat });
+  }, [move, dotAt]);
+  /** Zooms on the middle, or on the place that is picked. */
+  const zoomBy = useCallback((factor: number) => {
+    idle.current = false;
+    move({ zoom: look.current.zoom * factor });
+    const { dots, selected } = props.current;
+    if (factor > 1) goal.current = dots.find((dot) => dot.key === selected) ?? goal.current;
+    redraw();
+  }, [move, redraw]);
+  useEffect(() => onSatellite(redraw), [redraw]);
 
   const started = useRef(false);
   useEffect(() => { // open facing whoever is looking
@@ -254,12 +290,17 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
     const themes = new MutationObserver(redraw);
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ["data-screen"] });
     // React listens passively, which cannot stop the page from scrolling too.
-    const wheel = (event: WheelEvent) => { event.preventDefault(); zoomBy(Math.exp(-Math.max(-80, Math.min(80, event.deltaY * (event.deltaMode ? 30 : 1))) / 300)); };
+    const wheel = (event: WheelEvent) => { 
+      event.preventDefault();
+      const box = element.getBoundingClientRect();
+      touched();
+      zoomAt(Math.exp(-Math.max(-100, Math.min(100, event.deltaY * (event.deltaMode ? 30 : 1))) / 260), event.clientX - box.left, event.clientY - box.top);
+      redraw();
+    };
     element.addEventListener("wheel", wheel, { passive: false });
     return () => { resize.disconnect(); themes.disconnect(); element.removeEventListener("wheel", wheel); cancelAnimationFrame(frame.current); frame.current = 0; };
-  }, [move, redraw, zoomBy]);
+  }, [move, redraw, zoomAt]);
 
-  const degrees = () => 180 / Math.PI / viewOf(look.current, shape, size.current.width, size.current.height).scale;
   const down = (event: React.PointerEvent) => {
     touched(); spin.current = { lon: 0, lat: 0 };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -273,16 +314,17 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
     const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
     if (other) {
       const before = Math.hypot(from.x - other.x, from.y - other.y), after = Math.hypot(to.x - other.x, to.y - other.y);
-      if (before > 10) move({ zoom: look.current.zoom * after / before });
+      const box = event.currentTarget.getBoundingClientRect();
+      if (before > 10) zoomAt(after / before, (to.x + other.x) / 2 - box.left, (to.y + other.y) / 2 - box.top);
       drag.current.moved = 100;
     }
-    const share = other ? 0.5 : 1, turn = degrees() * share;
-    const lon = -(to.x - from.x) * turn, lat = (to.y - from.y) * turn;
+    const share = other ? 0.5 : 1, turn = viewOf(look.current, shape, size.current.width, size.current.height).drag;
+    const lon = -(to.x - from.x) * turn.lon * share, lat = (to.y - from.y) * turn.lat * share;
     move({ lon: look.current.lon + lon, lat: look.current.lat + lat });
     drag.current.moved += Math.hypot(to.x - from.x, to.y - from.y);
     const seconds = Math.max(0.008, (event.timeStamp - drag.current.at) / 1000);
     drag.current.at = event.timeStamp;
-    const cap = (speed: number) => Math.max(-240, Math.min(240, speed));
+    const cap = (speed: number) => Math.max(-240, Math.min(240, speed)); // degrees a second
     if (!still() && !other) spin.current = { lon: cap(spin.current.lon * 0.6 + lon / seconds * 0.4), lat: cap(spin.current.lat * 0.6 + lat / seconds * 0.4) };
     pointers.current.set(event.pointerId, to);
     redraw();
@@ -292,17 +334,7 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
     if (event.timeStamp - drag.current.at > 80 || drag.current.moved < 6) spin.current = { lon: 0, lat: 0 };
     if (event.type === "pointerup" && drag.current.moved < 6) {
       const box = canvas.current!.getBoundingClientRect();
-      const view = viewOf(look.current, shape, size.current.width, size.current.height);
-      let best: { key: string; far: number } | null = null;
-      for (const dot of dots) {
-        const spot = view.project(dot.lon, dot.lat, liftOf(noted.has(dot.key)));
-        if (!spot) continue;
-        const x = event.clientX - box.left - spot.x, y = event.clientY - box.top - spot.y;
-        // The flag counts as part of its dot.
-        const far = Math.min(Math.hypot(x, y), noted.has(dot.key) ? Math.hypot(x - 5, y + 15) : Infinity);
-        if (far < (event.pointerType === "mouse" ? 14 : 24) && (!best || far < best.far)) best = { key: dot.key, far };
-      }
-      onSelect(best?.key ?? null);
+      onSelect(dotAt(event.clientX - box.left, event.clientY - box.top, event.pointerType === "mouse" ? 14 : 24)?.key ?? null);
     }
     redraw();
   };
@@ -320,9 +352,12 @@ function World({ shape, dots, noted, mine, selected, onSelect, target, home }: {
       className="globe block h-full w-full cursor-grab touch-none outline-offset-[-4px] active:cursor-grabbing" data-testid="canvas-globe"
       onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up} onKeyDown={keys} />
     <div className="absolute right-2 top-2 flex flex-col gap-1.5">
-      {([["Zoom in", Plus, 1.5], ["Zoom out", Minus, 1 / 1.5]] as const).map(([label, Icon, factor]) => (
+      {([["Zoom in", Plus, 1.8], ["Zoom out", Minus, 1 / 1.8]] as const).map(([label, Icon, factor]) => (
         <button key={label} onClick={() => zoomBy(factor)} title={label} aria-label={label} className="sticker sticker-hover grid h-10 w-10 place-items-center bg-card" data-testid={"button-" + label.toLowerCase().replace(" ", "-")}><Icon className="h-4 w-4" /></button>
       ))}
     </div>
+    {sky && <p className="absolute left-0 top-0 max-w-[calc(100%-4rem)] bg-black/70 px-1.5 py-0.5 text-[10px] leading-tight text-white" role="status" data-testid="text-satellite">
+      {sky === "down" ? "Satellite pictures can't be reached right now." : <><a href="https://s2maps.eu" target="_blank" rel="noreferrer" className="underline">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 &amp; 2017)</>}
+    </p>}
   </>);
 }

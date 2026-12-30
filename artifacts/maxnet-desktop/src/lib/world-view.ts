@@ -1,3 +1,4 @@
+import { DEEPEST, satelliteFrame } from "./satellite";
 import world from "./world.json";
 
 /** Where the globe or map is looking. Longitudes and latitudes are in degrees. */
@@ -7,10 +8,14 @@ export interface Spot { x: number; y: number }
 export interface View {
   /** Pixels on screen, or null when behind the globe. lift is a height above the ground, in globe radii; the map is flat. */
   project(lon: number, lat: number, lift?: number): Spot | null;
+  /** The place under a pixel, or null beside the globe. */
+  at(x: number, y: number): { lon: number; lat: number } | null;
+  /** Degrees to turn for each pixel dragged. */
+  drag: { lon: number; lat: number };
   /** Radius of the globe, or pixels per radian on the map. */
   scale: number;
 }
-const MAX_ZOOM = 8;
+const MAX_SCALE = 700_000; // as close as the satellite pictures stay sharp
 const RAD = Math.PI / 180;
 export const wrap = (lon: number) => ((lon + 180) % 360 + 360) % 360 - 180;
 
@@ -22,9 +27,16 @@ const lines: [number, number][][] = world.arcs.map((arc) => {
   });
 });
 
-// The globe is a low-poly ball: an icosahedron with every side cut into
-// DETAIL by DETAIL triangles. Fewer makes it chunkier and less round.
-const DETAIL = 3;
+// Coming closer brings out more: a low-poly ball, then one with more sides and
+// every bend in the coast, then a smooth one with satellite pictures.
+type Level = 0 | 1 | 2;
+const levelOf = (zoom: number): Level => (zoom < 1.8 ? 0 : zoom < 3 ? 1 : 2);
+const ramp = (from: number, to: number, value: number) => Math.min(1, Math.max(0, Math.log(value / from) / Math.log(to / from)));
+/** How much of the satellite pictures shows, from none to all. */
+export const satelliteShare = (zoom: number) => ramp(3, 5, zoom);
+
+// The low-poly ball is an icosahedron with every side cut into detail by detail
+// triangles. Fewer makes it chunkier and less round.
 type Vec = readonly [number, number, number];
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (v: Vec): Vec => { const size = Math.hypot(...v); return [v[0] / size, v[1] / size, v[2] / size]; };
@@ -34,7 +46,7 @@ const onSphere = (lon: number, lat: number): Vec => {
 };
 /** A flat side: its corners, the way it faces, and how far it is from the middle. */
 interface Face { corners: [Vec, Vec, Vec]; normal: Vec; depth: number }
-const faces: Face[] = (() => {
+function ballOf(detail: number): Face[] {
   const tip = Math.atan(0.5) / RAD;
   const top = onSphere(0, 90), bottom = onSphere(0, -90);
   const upper = (i: number) => onSphere(i * 72, tip), lower = (i: number) => onSphere(i * 72 + 36, -tip);
@@ -44,7 +56,7 @@ const faces: Face[] = (() => {
   ] as [Vec, Vec, Vec][]);
   return sides.flatMap(([a, b, c]) => {
     const at = (i: number, j: number) => {
-      const k = DETAIL - i - j;
+      const k = detail - i - j;
       return unit([0, 1, 2].map((axis) => a[axis]! * k + b[axis]! * i + c[axis]! * j) as unknown as Vec);
     };
     const cut: Face[] = [];
@@ -54,24 +66,26 @@ const faces: Face[] = (() => {
       const normal = unit([u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]);
       cut.push({ corners, normal, depth: dot(normal, p) });
     };
-    for (let i = 0; i < DETAIL; i++) for (let j = 0; i + j < DETAIL; j++) {
+    for (let i = 0; i < detail; i++) for (let j = 0; i + j < detail; j++) {
       add(at(i, j), at(i + 1, j), at(i, j + 1));
-      if (i + j < DETAIL - 1) add(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+      if (i + j < detail - 1) add(at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
     }
     return cut;
   });
-})();
+}
+const balls = [ballOf(3), ballOf(6)];
 
 /** Where a place is on the ball's flat sides. */
-interface Ground { at: Vec; radius: number; face: number }
-function groundAt(lon: number, lat: number): Ground {
-  const at = onSphere(lon, lat);
+interface Ground { at: Vec; radius: number; normal: Vec }
+function groundAt(lon: number, lat: number, level: Level): Ground {
+  const at = onSphere(lon, lat), faces = balls[level];
+  if (!faces) return { at, radius: 1, normal: at };
   let radius = Infinity, face = 0;
   for (let i = 0; i < faces.length; i++) {
     const towards = dot(faces[i]!.normal, at);
     if (towards > 0 && faces[i]!.depth / towards < radius) { radius = faces[i]!.depth / towards; face = i; }
   }
-  return { at, radius, face };
+  return { at, radius, normal: faces[face]!.normal };
 }
 
 /** Turns the world so that a look faces the viewer: right, up, out. */
@@ -83,7 +97,7 @@ function turner(look: Look) {
   };
 }
 
-// The globe's coasts have fewer corners, to match. The map keeps them all.
+// From afar the globe's coasts have fewer corners, to match. The map keeps them all.
 const COARSE = 1.1; // degrees a coast may move
 function simplify(line: [number, number][]): [number, number][] {
   const keep = new Set([0, line.length - 1]);
@@ -105,19 +119,22 @@ function simplify(line: [number, number][]): [number, number][] {
   split(0, line.length - 1, closed);
   return line.filter((_, i) => keep.has(i));
 }
-const coarseLines = lines.map((line) => {
-  let last = line[0]![0]; // carries on past 180 instead of jumping to the other side
-  return simplify(line.map(([lon, lat]) => [last += wrap(lon - last), lat]));
-});
+/** Carries on past 180 instead of jumping to the other side. */
+const unbroken = (line: [number, number][]) => {
+  let last = line[0]![0];
+  return line.map(([lon, lat]): [number, number] => [last += wrap(lon - last), lat]);
+};
+const coarseLines = lines.map((line) => simplify(unbroken(line)));
 
 // Land as a picture of the whole world, three pixels to the degree, read back
 // for every block that is drawn.
 const MASK_W = 1080, MASK_H = 540;
-const masks: Partial<Record<Shape, Uint8Array>> = {};
-function landMask(shape: Shape): Uint8Array {
-  const made = masks[shape];
+type Coast = "coarse" | "full";
+const masks: Partial<Record<Coast, Uint8Array>> = {};
+function landMask(coast: Coast): Uint8Array {
+  const made = masks[coast];
   if (made) return made;
-  const coasts = shape === "globe" ? coarseLines : lines;
+  const coasts = coast === "coarse" ? coarseLines : lines;
   const canvas = document.createElement("canvas");
   canvas.width = MASK_W; canvas.height = MASK_H;
   const pen = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -136,7 +153,7 @@ function landMask(shape: Shape): Uint8Array {
   // The lines stop short of the South Pole.
   pen.fillRect(0, (90 + 84) * MASK_H / 180, MASK_W, MASK_H);
   const { data } = pen.getImageData(0, 0, MASK_W, MASK_H);
-  const mask = masks[shape] = new Uint8Array(MASK_W * MASK_H);
+  const mask = masks[coast] = new Uint8Array(MASK_W * MASK_H);
   for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3]! > 127 ? 1 : 0;
   return mask;
 }
@@ -149,25 +166,42 @@ export function baseScale(shape: Shape, width: number, height: number): number {
 }
 
 export function clampLook(look: Look, shape: Shape, width: number, height: number): Look {
-  const zoom = Math.min(MAX_ZOOM, Math.max(1, look.zoom));
+  const zoom = Math.min(MAX_SCALE / baseScale(shape, width, height), Math.max(1, look.zoom));
   const edge = shape === "globe" ? 85 : Math.max(0, 90 - height / 2 / (baseScale(shape, width, height) * zoom) / RAD);
   return { lon: wrap(look.lon), lat: Math.min(edge, Math.max(-edge, look.lat)), zoom };
 }
 
+/** The whole map is as wide everywhere; up close it narrows away from the equator, so that places keep their shape. */
+const squeeze = (look: Look) => 1 + (Math.max(0.05, Math.cos(look.lat * RAD)) - 1) * ramp(3, 12, look.zoom);
+
 export function viewOf(look: Look, shape: Shape, width: number, height: number): View {
-  const scale = baseScale(shape, width, height) * look.zoom;
-  const turn = turner(look);
+  const scale = baseScale(shape, width, height) * look.zoom, level = levelOf(look.zoom);
+  const degree = 1 / scale / RAD;
+  if (shape === "map") {
+    const narrow = squeeze(look);
+    return {
+      scale, drag: { lon: degree / narrow, lat: degree },
+      project: (lon, lat) => ({ x: width / 2 + wrap(lon - look.lon) * RAD * scale * narrow, y: height / 2 - (lat - look.lat) * RAD * scale }),
+      at: (x, y) => ({ lon: look.lon + (x - width / 2) * degree / narrow, lat: look.lat - (y - height / 2) * degree }),
+    };
+  }
+  const turn = turner(look), sin = Math.sin(look.lat * RAD), cos = Math.cos(look.lat * RAD);
   return {
-    scale,
-    project: shape === "map"
-      ? (lon, lat) => ({ x: width / 2 + wrap(lon - look.lon) * RAD * scale, y: height / 2 - (lat - look.lat) * RAD * scale })
-      : (lon, lat, lift = 0) => {
-        const { at, radius, face } = groundAt(lon, lat);
-        const [x, y] = turn(at).map((part) => part * (radius + lift)) as [number, number, number];
-        // Something tall still shows over the horizon.
-        if (turn(faces[face]!.normal)[2] <= 0 && x * x + y * y < 1) return null;
-        return { x: width / 2 + scale * x, y: height / 2 - scale * y };
-      },
+    // Up close the ground has to stay under the finger, also far from the equator.
+    scale, drag: { lon: degree / (1 + (Math.max(0.08, cos) - 1) * ramp(1.8, 4, look.zoom)), lat: degree },
+    project: (lon, lat, lift = 0) => {
+      const { at, radius, normal } = groundAt(lon, lat, level);
+      const [x, y] = turn(at).map((part) => part * (radius + lift)) as [number, number, number];
+      // Something tall still shows over the horizon.
+      if (turn(normal)[2] <= 0 && (x * x + y * y < 1 || look.zoom > 8)) return null;
+      return { x: width / 2 + scale * x, y: height / 2 - scale * y };
+    },
+    at: (px, py) => {
+      const x = (px - width / 2) / scale, y = (height / 2 - py) / scale, far = x * x + y * y;
+      if (far > 0.97) return null;
+      const z = Math.sqrt(1 - far);
+      return { lon: look.lon + Math.atan2(x, z * cos - y * sin) / RAD, lat: Math.asin(y * cos + z * sin) / RAD };
+    },
   };
 }
 
@@ -186,14 +220,14 @@ function rgb(color: string): number[] {
 // Towards the light, up and to the left of the viewer: right, up, out.
 const LIGHT = [-0.51, 0.56, 0.65] as const;
 const HALF = [-0.281, 0.308, 0.909] as const; // between the light and the viewer, for the shine
-const BLOCK = 3; // land is drawn in chunky squares this many pixels wide
+const BLOCKS = [3, 2, 1] as const; // land is drawn in chunky squares this many pixels wide, finer up close
 let blocks: HTMLCanvasElement | null = null;
 
-/** A line over the ground. Its place on the globe never changes, so it is worked out once. */
-interface Line { points: [number, number][]; ground?: Ground[] }
+/** A line over the ground. Its place on each ball never changes, so it is worked out once. */
+interface Line { points: [number, number][]; ground: Partial<Record<Level, Ground[]>> }
 const gridLines: Line[] = [
-  ...Array.from({ length: 12 }, (_, n) => ({ points: Array.from({ length: 41 }, (_, i) => [n * 30 - 180, i * 4 - 80] as [number, number]) })),
-  ...Array.from({ length: 5 }, (_, n) => ({ points: Array.from({ length: 91 }, (_, i) => [i * 4 - 180, n * 30 - 60] as [number, number]) })),
+  ...Array.from({ length: 12 }, (_, n) => ({ points: Array.from({ length: 41 }, (_, i) => [n * 30 - 180, i * 4 - 80] as [number, number]), ground: {} })),
+  ...Array.from({ length: 5 }, (_, n) => ({ points: Array.from({ length: 91 }, (_, i) => [i * 4 - 180, n * 30 - 60] as [number, number]), ground: {} })),
 ];
 // Not the cuts the data makes along the date line and the South Pole.
 const drawn = (_: unknown, i: number) => !lines[i]!.every(([lon]) => Math.abs(lon) > 179.9) && !lines[i]!.every(([, lat]) => lat < -84);
@@ -203,23 +237,26 @@ const follow = (line: [number, number][]) => line.flatMap(([lon, lat], i): [numb
   const steps = Math.max(1, Math.ceil(Math.hypot(toLon - lon, toLat - lat) / 2));
   return Array.from({ length: steps }, (_, step) => [lon + (toLon - lon) * step / steps, lat + (toLat - lat) * step / steps]);
 });
-const borders: Record<Shape, Line[]> = {
-  map: lines.filter(drawn).map((points) => ({ points })),
-  globe: coarseLines.filter(drawn).map((points) => ({ points: follow(points) })),
+const borders: Record<Coast, Line[]> = {
+  full: lines.filter(drawn).map((points) => ({ points: follow(unbroken(points)), ground: {} })),
+  coarse: coarseLines.filter(drawn).map((points) => ({ points: follow(points), ground: {} })),
 };
 
 /** Draws the sea, land, grid and borders. Dots go on top. */
 export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shape, width: number, height: number, colors: Colors) {
   const view = viewOf(look, shape, width, height);
   const { scale } = view;
-  const land = landMask(shape), landColor = rgb(colors.land), seaColor = rgb(colors.sea);
+  const level = levelOf(look.zoom), BLOCK = BLOCKS[level], faces = balls[level];
+  const coast: Coast = shape === "globe" && level === 0 ? "coarse" : "full";
+  const land = landMask(coast), landColor = rgb(colors.land), seaColor = rgb(colors.sea);
   const w = Math.ceil(width / BLOCK), h = Math.ceil(height / BLOCK);
   blocks ??= document.createElement("canvas");
   if (blocks.width !== w || blocks.height !== h) { blocks.width = w; blocks.height = h; }
   const brush = blocks.getContext("2d")!;
   const airColor = rgb(colors.air);
   const air = (alpha: number) => `rgb(${airColor[0]} ${airColor[1]} ${airColor[2]} / ${alpha})`;
-  if (shape === "globe") { // the atmosphere, brightest on the lit side
+  const around = look.zoom < 12; // the edge of the globe can be in view
+  if (shape === "globe" && around) { // the atmosphere, brightest on the lit side
     const x = width / 2 + scale * LIGHT[0] * 0.08, y = height / 2 - scale * LIGHT[1] * 0.08;
     const haze = pen.createRadialGradient(x, y, scale * 0.94, x, y, scale * 1.22);
     haze.addColorStop(0, air(0.75)); haze.addColorStop(0.25, air(0.32)); haze.addColorStop(0.6, air(0.09)); haze.addColorStop(1, air(0));
@@ -241,9 +278,12 @@ export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shap
     image.data[at + 3] = 255;
   };
   const turn = turner(look);
-  const facing = faces.map((face) => turn(face.normal));
+  const facing = faces?.map((face) => turn(face.normal)) ?? [];
   const ball = new Path2D(), edge = new Path2D();
-  if (shape === "map") {
+  if (level === 2) {
+    paintClose(image, look, shape, width, height, view, land, landColor, seaColor, airColor);
+    if (shape === "globe" && around) { ball.arc(width / 2, height / 2, scale, 0, Math.PI * 2); edge.addPath(ball); }
+  } else if (shape === "map") {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const lat = look.lat + (height / 2 - (j + 0.5) * BLOCK) / scale / RAD, x = ((i + 0.5) * BLOCK - width / 2) / scale;
       if (Math.abs(lat) <= 90 && Math.abs(x) <= Math.PI) paint(i, j, look.lon + x / RAD, lat);
@@ -251,7 +291,7 @@ export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shap
   } else {
     const sin = Math.sin(look.lat * RAD), cos = Math.cos(look.lat * RAD);
     const rims = new Map<string, [Spot, Spot]>(); // edges with only one side in view
-    faces.forEach(({ corners, depth }, index) => {
+    faces!.forEach(({ corners, depth }, index) => {
       const normal = facing[index]!;
       if (normal[2] <= 0) return;
       const spots = corners.map((corner) => { const [x, y] = turn(corner); return { x: width / 2 + scale * x, y: height / 2 - scale * y }; });
@@ -291,22 +331,28 @@ export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shap
       last = spot;
     };
     if (shape === "map") for (const [lon, lat] of line.points) next(view.project(lon, lat));
-    else for (const { at, radius, face } of line.ground ??= line.points.map(([lon, lat]) => groundAt(lon, lat))) {
-      if (facing[face]![2] <= 0) { next(null); continue; }
+    else for (const { at, radius, normal } of line.ground[level] ??= line.points.map(([lon, lat]) => groundAt(lon, lat, level))) {
+      if (turn(normal)[2] <= 0) { next(null); continue; }
       const [x, y] = turn(at);
       next({ x: width / 2 + scale * radius * x, y: height / 2 - scale * radius * y });
     }
   };
-  pen.lineWidth = 1;
-  pen.strokeStyle = colors.grid;
-  pen.beginPath();
-  gridLines.forEach(stroke);
-  pen.stroke();
-  pen.strokeStyle = colors.line;
-  pen.beginPath();
-  borders[shape].forEach(stroke);
-  pen.stroke();
-  if (shape === "globe") {
+  // The lines are too rough to lie on a close picture, so they make way for it.
+  const faint = 1 - ramp(4, 11, look.zoom);
+  if (faint) {
+    pen.globalAlpha = faint;
+    pen.lineWidth = 1;
+    pen.strokeStyle = colors.grid;
+    pen.beginPath();
+    gridLines.forEach(stroke);
+    pen.stroke();
+    pen.strokeStyle = colors.line;
+    pen.beginPath();
+    borders[coast].forEach(stroke);
+    pen.stroke();
+    pen.globalAlpha = 1;
+  }
+  if (shape === "globe" && around) {
     // Night falls over the borders too, and the edge catches the light.
     const x = width / 2 + scale * LIGHT[0] * 0.7, y = height / 2 - scale * LIGHT[1] * 0.7;
     const dark = pen.createRadialGradient(x, y, scale * 0.5, x, y, scale * 1.75);
@@ -319,4 +365,72 @@ export function drawWorld(pen: CanvasRenderingContext2D, look: Look, shape: Shap
     pen.stroke(edge);
   }
   return view;
+}
+
+// Places are worked out for every STEP pixels and the ones between are shared
+// out, which is far quicker than working out each and just as good up close.
+const STEP = 8;
+/** The ground up close, one pixel at a time: the drawn world, then satellite pictures over it. */
+function paintClose(image: ImageData, look: Look, shape: Shape, width: number, height: number, view: View, land: Uint8Array, landColor: number[], seaColor: number[], airColor: number[]) {
+  const { width: w, height: h } = image, out = new Uint32Array(image.data.buffer);
+  const share = satelliteShare(look.zoom);
+  const wanted = Math.log2(view.scale * Math.max(0.09, Math.cos(look.lat * RAD)) * 2 * Math.PI / 256);
+  const pictures = share > 0 ? satelliteFrame(Math.min(DEEPEST, Math.max(1, Math.round(wanted)))) : null;
+  const columns = Math.ceil(w / STEP) + 1;
+  // Per corner: how far round the world (0 to 1, relative to the look), latitude,
+  // how far down the square world, light, and haze.
+  type Corner = [number, number, number, number, number];
+  const middle = (look.lon + 180) / 360;
+  const corner = (x: number, y: number): Corner | null => {
+    const place = view.at(x + 0.5, y + 0.5);
+    if (!place || Math.abs(place.lat) > 90 || (shape === "map" && Math.abs(place.lon - look.lon) > 180)) return null;
+    const p = Math.max(-85.05, Math.min(85.05, place.lat)) * RAD;
+    let shade = 1, haze = 0;
+    if (shape === "globe") {
+      const a = (x + 0.5 - width / 2) / view.scale, b = (height / 2 - y - 0.5) / view.scale, c = Math.sqrt(Math.max(0, 1 - a * a - b * b));
+      shade = 0.34 + 0.95 * Math.max(0, a * LIGHT[0] + b * LIGHT[1] + c * LIGHT[2]);
+      haze = (1 - c) ** 3 * shade * 0.6;
+    }
+    const east = shape === "map" ? place.lon - look.lon : wrap(place.lon - look.lon);
+    return [east / 360, place.lat, 0.5 - Math.log(Math.tan(Math.PI / 4 + p / 2)) / (2 * Math.PI), shade, haze];
+  };
+  const [airRed, airGreen, airBlue] = airColor as [number, number, number];
+  const put = (at: number, east: number, lat: number, v: number, shade: number, haze: number) => {
+    let u = middle + east;
+    if (u < 0) u += 1; else if (u >= 1) u -= 1;
+    const picture = pictures ? pictures.pixel(u, v) : 0;
+    let red = picture & 255, green = picture >> 8 & 255, blue = picture >> 16 & 255;
+    if (!picture || share < 1) {
+      const row = Math.min(MASK_H - 1, ((90 - lat) * MASK_H / 180) | 0);
+      const color = land[row * MASK_W + Math.min(MASK_W - 1, (u * MASK_W) | 0)] ? landColor : seaColor, part = picture ? share : 0;
+      red = color[0]! + (red - color[0]!) * part; green = color[1]! + (green - color[1]!) * part; blue = color[2]! + (blue - color[2]!) * part;
+    }
+    red = red * shade + airRed * haze; green = green * shade + airGreen * haze; blue = blue * shade + airBlue * haze;
+    out[at] = 0xff000000 | (blue > 255 ? 255 : blue) << 16 | (green > 255 ? 255 : green) << 8 | (red > 255 ? 255 : red);
+  };
+  let above: (Corner | null)[] = [];
+  for (let top = 0; top < h + STEP; top += STEP) {
+    const below = Array.from({ length: columns }, (_, i) => corner(i * STEP, top));
+    if (top) for (let i = 0; i < columns - 1; i++) {
+      const a = above[i], b = above[i + 1], c = below[i], d = below[i + 1];
+      const left = i * STEP, right = Math.min(w, left + STEP), upper = top - STEP;
+      const even = a && b && c && d && Math.max(Math.abs(b[0] - a[0]), Math.abs(d[0] - c[0]), Math.abs(c[0] - a[0]), Math.abs(d[0] - b[0])) < 0.011;
+      for (let y = upper; y < Math.min(h, top); y++) {
+        if (!even) {
+          for (let x = left; x < right; x++) { const exact = corner(x, y); if (exact) put(y * w + x, ...exact); }
+          continue;
+        }
+        const t = (y - upper) / STEP;
+        let east = a[0] + (c[0] - a[0]) * t, lat = a[1] + (c[1] - a[1]) * t, v = a[2] + (c[2] - a[2]) * t, shade = a[3] + (c[3] - a[3]) * t, haze = a[4] + (c[4] - a[4]) * t;
+        const eastBy = (b[0] + (d[0] - b[0]) * t - east) / STEP, latBy = (b[1] + (d[1] - b[1]) * t - lat) / STEP, vBy = (b[2] + (d[2] - b[2]) * t - v) / STEP;
+        const shadeBy = (b[3] + (d[3] - b[3]) * t - shade) / STEP, hazeBy = (b[4] + (d[4] - b[4]) * t - haze) / STEP;
+        for (let x = left; x < right; x++) {
+          put(y * w + x, east, lat, v, shade, haze);
+          east += eastBy; lat += latBy; v += vBy; shade += shadeBy; haze += hazeBy;
+        }
+      }
+    }
+    above = below;
+  }
+  pictures?.done();
 }
