@@ -376,8 +376,16 @@ try {
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
   // The first tap installs the driver's helper on the phone, which can take longer than a tap may.
   const began = Date.now();
-  shell("am start -W -a android.settings.SETTINGS");
-  await device.wait({ pkg: "com.android.settings" }, { timeout: 180_000 });
+  for (let turn = 1; ; turn++) {
+    shell("am start -W -a android.settings.SETTINGS");
+    try { await device.wait({ pkg: "com.android.settings" }, { timeout: 60_000 }); break; }
+    catch (error) {
+      console.log("      no settings yet, in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
+      await picture(`fail-settings-${turn}`).catch(() => {});
+      if (turn === 4) throw error;
+      press("HOME");
+    }
+  }
   console.log(`      the helper took ${Math.round((Date.now() - began) / 1000)} s to start`);
   press("HOME");
   for (const [name, run] of tests) {
