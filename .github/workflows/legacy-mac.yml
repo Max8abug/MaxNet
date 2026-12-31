@@ -33,6 +33,14 @@ jobs:
           name: old-mac-app
           path: legacy-mac/out/**/*.zip
           retention-days: 7
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Get a browser engine from 2011
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/phantom.tar.bz2" https://github.com/Medium/phantomjs/releases/download/v1.9.19/phantomjs-1.9.8-linux-x86_64.tar.bz2

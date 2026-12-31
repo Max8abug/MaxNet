@@ -23,7 +23,7 @@ export async function setUp(site) {
   await act("friend", { action: "send", source: "global", body: "MaxNet for old Macs says hi \ud83d\ude02 https://example.com/page" });
   const roomName = `Rec room ${stamp}`, room = { ...await act("friend", { action: "createRoom", name: roomName }), name: roomName };
   const state = await ask("friend", "GET", "/companion/api/desktop/state");
-  const channel = state.rooms.find((one) => one.id === room.id).channels[0];
+  const channel = state.rooms.find((one) => one.id === room.id).channels.find((one) => one.kind !== "voice");
   await act("friend", { action: "send", source: "room", target: room.id, channel: channel.id, body: "welcome to the room" });
   await ask("user", "GET", "/companion/api/desktop/state"); // introduces this person to Social
   const invite = await act("friend", { action: "invite", target: room.id });
