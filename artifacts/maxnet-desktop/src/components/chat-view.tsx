@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGetMessages, getGetMessagesQueryKey, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
-import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff, Users } from "lucide-react";
+import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff, Users, Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
-import { InviteDialog, ChannelDialog } from "@/components/room-dialogs";
+import { InviteDialog, ChannelDialog, RenameRoomDialog } from "@/components/room-dialogs";
 import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { DeleteButton, useStaff } from "@/components/staff";
 import { useAct, useSite, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
@@ -27,7 +27,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const msgs = useGetMessages(params, { query: { queryKey: getGetMessagesQueryKey(params), enabled, refetchInterval: 4000 } });
   const [search, setSearch] = useState(""); const [searchOpen, setSearchOpen] = useState(false);
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
-  const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false); const [membersOpen, setMembersOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false); const [chanOpen, setChanOpen] = useState(false); const [leaveOpen, setLeaveOpen] = useState(false); const [membersOpen, setMembersOpen] = useState(false); const [renameOpen, setRenameOpen] = useState(false);
   const { run } = useAct();
   const site = useSite();
   const staff = useStaff(state);
@@ -77,7 +77,10 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
           : view.source === "dm" ? <MxAvatar name={view.target} url={dmUser?.avatarUrl} online={dmUser?.online} size={40} />
           : <MxAvatar name={title} url={room?.avatarUrl} size={40} />}
         <div className="min-w-0 flex-1">
-          <h1 className="font-display truncate text-2xl font-extrabold leading-tight" data-testid="text-chat-title">{title}</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="font-display truncate text-2xl font-extrabold leading-tight" title={title} data-testid="text-chat-title">{title}</h1>
+            {room && room.owner === me && <button type="button" onClick={() => setRenameOpen(true)} title="Rename room" aria-label="Rename room" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:text-foreground" data-testid="button-rename-room"><Pencil className="h-4 w-4" /></button>}
+          </div>
           <p className="truncate text-xs text-muted-foreground">
             {view.source === "global" ? "Shared with the whole MaxNet site, live." : view.source === "dm" ? (dmUser?.online ? "online now" : "private conversation") : room?.description || ("owned by " + room?.owner)}
           </p>
@@ -210,6 +213,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
 
       {room && <>
         <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} roomId={room.id} roomName={room.name} />
+        {room.owner === me && <RenameRoomDialog open={renameOpen} onOpenChange={setRenameOpen} roomId={room.id} roomName={room.name} />}
         <ChannelDialog open={chanOpen} onOpenChange={setChanOpen} roomId={room.id} />
         {me && <RoomManagementDialog open={membersOpen} onOpenChange={setMembersOpen} room={room} me={me} />}
         <AlertDialog open={leaveOpen} onOpenChange={setLeaveOpen}>

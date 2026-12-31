@@ -40,6 +40,28 @@ export function CreateRoomDialog({ open, onOpenChange, onCreated }: { open: bool
   );
 }
 
+export function RenameRoomDialog({ open, onOpenChange, roomId, roomName }: { open: boolean; onOpenChange: (o: boolean) => void; roomId: string; roomName: string }) {
+  return (
+    <Shell open={open} onOpenChange={onOpenChange} title="Rename room" desc="Everyone in the room sees the new name.">
+      <RenameForm roomId={roomId} roomName={roomName} done={() => onOpenChange(false)} />
+    </Shell>
+  );
+}
+// Mounted each time the dialog opens, so it starts from the name the room has now.
+function RenameForm({ roomId, roomName, done }: { roomId: string; roomName: string; done: () => void }) {
+  const [name, setName] = useState(roomName); const [e, setE] = useState<string | null>(null);
+  const { run, pending } = useAct(); const { toast } = useToast();
+  const next = name.trim();
+  return (
+    <form className="space-y-3" onSubmit={async (ev) => { ev.preventDefault(); setE(null);
+      try { await run({ action: "renameRoom", target: roomId, name: next }); toast({ title: "Room renamed", description: next }); done(); } catch (x) { setE(errMsg(x)); } }}>
+      <Input aria-label="Room name" value={name} maxLength={80} onFocus={(ev) => ev.target.select()} onChange={(ev) => setName(ev.target.value)} className={field} data-testid="input-rename-room" />
+      <Err e={e} />
+      <Button type="submit" disabled={pending || !next || next === roomName} className="sticker sticker-hover w-full rounded-xl font-bold" data-testid="button-save-room-name">{pending && <Loader2 className="h-4 w-4 animate-spin" />}Save name</Button>
+    </form>
+  );
+}
+
 export function JoinRoomDialog({ open, onOpenChange, initialCode = "" }: { open: boolean; onOpenChange: (o: boolean) => void; initialCode?: string }) {
   const [code, setCode] = useState(initialCode); const [e, setE] = useState<string | null>(null);
   const { run, pending } = useAct(); const { toast } = useToast();
