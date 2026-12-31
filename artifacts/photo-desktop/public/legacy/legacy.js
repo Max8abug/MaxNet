@@ -997,11 +997,11 @@
 
   /* ---- keeping up to date ---- */
 
-  var refreshing = false, then = [];
+  var refreshing = false, again = false, then = [];
   function refresh(done) {
     if (typeof done === "function") then.push(done);
-    if (refreshing) return;
-    refreshing = true;
+    if (refreshing) { again = true; return; } // the answer on its way may be from before the change
+    refreshing = true; again = false;
     var waiting = then; then = [];
     call("GET", "state", null, function (problem, answer) {
       var i, before = state;
@@ -1019,7 +1019,7 @@
       else if (/^(news|users|room|settings|moderation)$/.test(view.kind)) page();
       if (!problem && drawn) read(opened);
       for (i = 0; i < waiting.length; i++) waiting[i]();
-      if (then.length) refresh();
+      if (again || then.length) refresh();
     });
   }
   var hands = null;

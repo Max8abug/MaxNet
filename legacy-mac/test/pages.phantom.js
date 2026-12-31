@@ -1,4 +1,5 @@
 /* Runs in PhantomJS 1.9.8, whose engine is about as old as Safari 5.1. Started by pages.mjs. */
+var looks = 0; // requests for what is new
 var system = require("system"), given = JSON.parse(system.args[1]), web = require("webpage"), fs = require("fs");
 var page, said = [], asked = [], failed = 0, now = null;
 function open(cookies) {
@@ -74,6 +75,7 @@ var steps = [
   ["starts a room", function () { click("#chats .heading span[title='Start a room']"); type("#field-name", "Beige " + given.user); type("#field-about", "For old machines"); click("#page button.main"); }, function () { return has("Beige " + given.user, "#title") && has("Beige " + given.user, "#chats") && has("For old machines", "#about"); }],
   ["renames it, gives it a picture and another channel", function () { click("#tools button[title^='Members']"); type("#field-name", "Beiger " + given.user); clickIn("#page form", "Room name", "button.main"); }, function () { return has("Beiger " + given.user, "#title") && has("Beiger " + given.user, "#looks"); }],
   ["", function () { type("#field-channel", "repairs"); clickIn("#page form", "New channel", "button.main"); click("#looks button"); }, function () { return has("repairs", "#roomchannels") && count("#looks .face img") === 1; }],
+  ["looks again when something changed while it was looking", function () { looks = 0; page.onResourceRequested = function (request) { if (/desktop\/state/.test((request || {}).url)) looks++; }; page.evaluate(function () { window.legacyTest.refresh(); window.legacyTest.refresh(); window.legacyTest.refresh(); }); }, function () { return looks === 2; }],
   ["invites by name and by code", function () { type("#field-guest", given.friend); clickIn("#page form", "Invite someone", "button.main"); }, function () { return has("Invite sent to " + given.friend, "#page"); }],
   ["", function () { click("#page button", "Make a code"); }, function () { return page.evaluate(function () { return document.querySelector(".code").textContent; }).length > 15; }, "14-room"],
   ["looks after its members", function () { console.log("DO join"); }, function () { page.evaluate(function () { window.legacyTest.refresh(); }); return has(given.friend, "#members"); }],
