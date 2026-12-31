@@ -8,6 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+process.env.DEBUG ??= "pw:android"; // when the driver's helper on the phone starts
 const { _android } = createRequire(import.meta.url)("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", ".."), output = path.join(here, "output");
@@ -242,8 +243,10 @@ try {
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
   // The first tap installs the driver's helper on the phone, which can take longer than a tap may.
   const began = Date.now();
-  await device.wait({ text: "not on the screen" }, { state: "gone", timeout: 180_000 });
+  shell("am start -W -a android.settings.SETTINGS");
+  await device.wait({ pkg: "com.android.settings" }, { timeout: 180_000 });
   console.log(`      the helper took ${Math.round((Date.now() - began) / 1000)} s to start`);
+  press("HOME");
   for (const [name, run] of tests) {
     try { await run(); console.log(`ok    ${name}`); }
     catch (error) {
