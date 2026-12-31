@@ -203,12 +203,18 @@ test("signing out stops the notifications", async () => {
   await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));
 });
 
+test("never crashed or stopped responding", async () => {
+  assert.equal(shell(`logcat -d -b crash,events | grep -E 'am_crash|am_anr|FATAL' | grep ${APP} || true`).trim(), "");
+});
+
 let failed = 0;
 try {
   await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
   await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
   await ask("admin", "GET", "/api/ranks"); // makes the standard ranks on a new site
   await ask("admin", "POST", "/api/ranks/assign", { username: ANN, rank: "vip" }); // direct messages need a rank
+  // A slow emulator's home screen can stop responding, and the box about it covers the app.
+  shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
   for (const [name, run] of tests) {
