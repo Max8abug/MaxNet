@@ -34,4 +34,4 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout k.pem -out roots.pem 2>/dev/null
           export MAXNET_PORT=9 MAXNET_ROOTS=$PWD/roots.pem MAXNET_TEST_DIR=$PWD
           for v in test; do (cd app/$v && unzip -q *.zip); B=app/$v/MaxNet.app/Contents/MacOS/MaxNet
-            echo "== test"; lldb -b -o run -k 'disassemble -n WTF::Config::initialize -c 50' -k 'expr (void*)_NSGetMachExecuteHeader()' -k 'expr (long)_dyld_get_image_vmaddr_slide(0)' -k 'expr (void*)_dyld_get_image_header(0)' -k 'target modules dump sections MaxNet' -k 'memory read -f x -s 8 -c 5 0x'$(nm $B | awk '/ values$|_values$/{print $1}') -k 'image lookup -a 0x100000000' $B 2>&1 | head -170; done
+            echo "== test"; lldb -b -o run -k 'disassemble -n WTF::Config::initialize -c 50' -k 'expr (void*)_NSGetMachExecuteHeader()' -k 'expr (long)_dyld_get_image_vmaddr_slide(0)' -k 'expr (void*)_dyld_get_image_header(0)' -k 'target modules dump sections MaxNet' -k "memory read -f x -s 8 -c 5 0x$(nm $B | grep '_values$' | head -1 | cut -c1-16)" -k 'image lookup -a 0x100000000' $B 2>&1 | head -170; done
