@@ -42,6 +42,7 @@ export function useAndroidApp(page: Page) {
         else if (view.kind !== "chat" || view.source !== "global") setView({ kind: "chat", source: "global" });
         else port?.postMessage('{"type":"leaveApp"}');
       } else if (message.type === "open") {
+        port?.postMessage('{"type":"opened"}');
         const { source, target, channel, id } = message;
         if (source === "news") setView({ kind: "pane", pane: "news" });
         else if (source === "dm" && target) setView({ kind: "chat", source, target });
@@ -49,7 +50,10 @@ export function useAndroidApp(page: Page) {
         else if (source === "global") setView({ kind: "chat", source });
         // An invitation waits in the Pinboard, where it is accepted.
         if (source === "invite") document.querySelector("[data-testid=column-notifications]")?.scrollIntoView();
-        else if (id) markRead(id);
+        else {
+          document.querySelector("main")?.scrollIntoView();
+          if (id) markRead(id);
+        }
       }
     };
     return () => { hear = null; };

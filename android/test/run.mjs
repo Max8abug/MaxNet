@@ -157,7 +157,7 @@ test("voice asks for the microphone and goes on in the background", async () => 
 });
 test("its notification leaves the call", async () => {
   shell("cmd statusbar expand-notifications"); await wait(1500); await picture("6-call-notification");
-  await device.tap({ text: /^leave$/i }, { timeout: 15_000 });
+  await device.tap({ text: "Leave" }, { timeout: 15_000 });
   await until("the call to end", () => !calling());
   await until("the app", inFront);
   await id("button-voice-join").waitFor();
@@ -192,7 +192,7 @@ test("says when the site is down, recovers, and stays signed in", async () => {
   await device.wait({ text: "NO SIGNAL" }, { timeout: 30_000 });
   await picture("10-offline");
   cut = false;
-  await device.tap({ text: /try again/i });
+  await device.tap({ text: /^(Try again|TRY AGAIN)$/ });
   await attach();
   await id("button-me").waitFor();
 });
@@ -220,7 +220,8 @@ try {
       shell("cmd statusbar collapse"); launch(); await attach().catch(() => {});
     }
   }
-  if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium|maxnet' | tail -60 || true"));
+  console.log(shell("logcat -d -s maxnet:I | tail -80"));
+  if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
 } finally {
   relay.close();
   site.stdin.write("q\n");

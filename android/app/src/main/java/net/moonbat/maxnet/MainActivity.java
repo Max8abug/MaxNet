@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
     /** The private line to the page. Only the page itself gets it, never a video or advert inside it. */
     private WebMessagePort line;
     private boolean lineReady, failed, inCall;
+    /** Whether someone is signed in on the page, so it can open their conversations. */
+    private boolean signedInPage;
     private JSONObject opening;
 
     @Override protected void onCreate(Bundle saved) {
@@ -250,11 +252,13 @@ public class MainActivity extends Activity {
         if (line != null) line.close();
         line = null;
         lineReady = false;
+        signedInPage = false;
     }
 
     private boolean tell(JSONObject message) {
         if (!lineReady) return false;
         line.postMessage(new WebMessage(message.toString()));
+        note("to the page: " + message);
         return true;
     }
 
@@ -263,6 +267,7 @@ public class MainActivity extends Activity {
     }
 
     private void hear(JSONObject message) {
+        note("from the page: " + message);
         switch (message.optString("type")) {
             case "ready":
                 lineReady = true;
@@ -277,7 +282,11 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATIONS);
                 }
                 // Only now does the page know whose conversations it may open.
-                if (opening != null && tell(opening)) opening = null;
+                signedInPage = true;
+                showOpening(5);
+                break;
+            case "opened":
+                opening = null;
                 break;
             case "voice":
                 setInCall(message.optBoolean("on"));
@@ -342,7 +351,15 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         if (intent.getBooleanExtra(LEAVE_CALL, false)) { tell(message("leaveVoice")); return; }
         remember(intent);
-        if (opening != null && tell(opening)) opening = null;
+        showOpening(5);
+    }
+
+    /** Opens the conversation of a tapped notification. Kept until the page says it did. */
+    private void showOpening(int tries) {
+        if (opening == null || tries == 0 || !signedInPage) return;
+        tell(opening);
+        JSONObject sent = opening;
+        main.postDelayed(() -> { if (opening == sent) showOpening(tries - 1); }, 1500);
     }
 
     /** What a tapped notification was about. */
@@ -441,5 +458,6 @@ public class MainActivity extends Activity {
     }
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+    private static void note(String text) { if (BuildConfig.DEBUG) android.util.Log.i("maxnet", text); }
     private void say(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 }
