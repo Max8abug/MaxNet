@@ -1,37 +1,90 @@
 name: Check old Mac app
 on:
+  workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["legacy-mac/**", ".github/workflows/legacy-mac.yml"]
+    paths: ["legacy-mac/**", "artifacts/photo-desktop/public/legacy/**", ".github/workflows/legacy-mac.yml"]
+  pull_request:
+    paths: ["legacy-mac/**", "artifacts/photo-desktop/public/legacy/**", "artifacts/api-server/src/companion/**", ".github/workflows/legacy-mac.yml"]
 permissions:
   contents: read
+concurrency:
+  group: legacy-mac-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: sudo apt-get update && sudo apt-get install -y clang lld zip
-      - run: |
+      - name: Build
+        run: |
+          node legacy-mac/build.mjs
           node legacy-mac/build.mjs --test
+          node legacy-mac/build.mjs --bridge
+      - name: Check the secure connection
+        run: BRIDGE="$PWD/legacy-mac/.build/bridge-alone" node --test legacy-mac/test/bridge.test.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: old-mac-app
           path: legacy-mac/out/**/*.zip
+          retention-days: 7
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Get a browser engine from 2011
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/phantom.tar.bz2" https://github.com/Medium/phantomjs/releases/download/v1.9.19/phantomjs-1.9.8-linux-x86_64.tar.bz2
+          echo "a1d9628118e270f26c4ddd1d7f3502a93b48ede334b8585d11c1c3ae7bc7163a  $RUNNER_TEMP/phantom.tar.bz2" | sha256sum -c
+          tar xf "$RUNNER_TEMP/phantom.tar.bz2" -C "$RUNNER_TEMP"
+          sudo apt-get update && sudo apt-get install -y clang libfontconfig1 libfreetype6
+      - name: Check the pages in it, through the app's connection
+        run: |
+          bash local/start.sh --no-open > site.log 2>&1 &
+          timeout 900 sh -c 'until grep -q "Ready:" site.log; do sleep 2; done' || { cat site.log; exit 1; }
+          export SITE="$(grep -o 'http://localhost:[0-9]*' site.log | head -1)"
+          node legacy-mac/build.mjs --bridge
+          node legacy-mac/test/front.mjs "$RUNNER_TEMP" > front.txt &
+          sleep 3
+          legacy-mac/.build/bridge-alone localhost "$(cat front.txt)" "$RUNNER_TEMP/front.pem" > bridge.txt &
+          sleep 1
+          THROUGH="http://127.0.0.1:$(cut -d' ' -f1 bridge.txt)" PHANTOMJS="$RUNNER_TEMP/phantomjs-1.9.8-linux-x86_64/bin/phantomjs" node legacy-mac/test/pages.mjs
   run:
     needs: build
     runs-on: macos-15-intel
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: actions/download-artifact@v4
         with:
           name: old-mac-app
           path: app
-      - run: |
-          set +e
-          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout k.pem -out roots.pem 2>/dev/null
-          export MAXNET_PORT=9 MAXNET_ROOTS=$PWD/roots.pem MAXNET_TEST_DIR=$PWD
-          for v in test; do (cd app/$v && unzip -q *.zip); B=app/$v/MaxNet.app/Contents/MacOS/MaxNet
-            echo "== test"; lldb -b -o run -k 'disassemble -n WTF::Config::initialize -c 50' -k 'expr (void*)_NSGetMachExecuteHeader()' -k 'expr (long)_dyld_get_image_vmaddr_slide(0)' -k 'expr (void*)_dyld_get_image_header(0)' -k 'target modules dump sections MaxNet' -k "memory read -f x -s 8 -c 5 0x$(nm $B | grep '_values$' | head -1 | cut -c1-16)" -k 'image lookup -a 0x100000000' $B 2>&1 | head -170; done
+      - name: Use the app
+        run: |
+          (cd app/test && unzip -q SnowLeopard-MaxNet.zip)
+          bash local/start.sh --no-open > site.log 2>&1 &
+          n=0; until grep -q "Ready:" site.log; do sleep 2; n=$((n + 1)); [ $n -lt 450 ] || { cat site.log; exit 1; }; done
+          SITE="$(grep -o 'http://localhost:[0-9]*' site.log | head -1)" node legacy-mac/test/app.mjs app/test/MaxNet.app
+      - if: always()
+        name: Pictures
+        run: |
+          cd legacy-mac/test/output || exit 0
+          for f in *.png; do sips -s format jpeg -s formatOptions 45 -Z 1000 "$f" --out "${f%.png}.jpg" >/dev/null; echo "PICTURE $f"; base64 -b 3000 -i "${f%.png}.jpg"; echo "END"; done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: old-mac-pictures
+          path: legacy-mac/test/output
+          retention-days: 7

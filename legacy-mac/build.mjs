@@ -99,6 +99,7 @@ if (flag("--bridge")) {
   mkdirSync(inside("MacOS"), { recursive: true });
   mkdirSync(inside("Resources"));
   execFileSync("clang", [...mac, "-fuse-ld=lld", "-nostartfiles", "-Wl,-e,start", "-Wl,-no_pie", "-Wl,-headerpad,0x400", "-Wl,-dead_strip", "-Wl,-no_function_starts",
+    "-Wl,-unexported_symbol,__mh_execute_header", // lld gives it a wrong value, which newer Macs' WebKit would trust
     ...made, ...["Cocoa", "WebKit", "IOKit"].flatMap((name) => ["-framework", name]), "-o", inside("MacOS", "MaxNet")], { stdio: "inherit" });
   startTheOldWay(inside("MacOS", "MaxNet"));
   writeFileSync(inside("Resources", "roots.pem"), rootCertificates.join("\n") + "\n");
