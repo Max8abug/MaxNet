@@ -249,7 +249,7 @@ async function main() {
         env: {
           DATABASE_URL: `postgresql://maxnet:${databasePassword}@127.0.0.1:${databasePort}/postgres`,
           SESSION_SECRET: sessionSecret, PORT: String(serverPort), BIND_HOST: "127.0.0.1", NODE_ENV: "production",
-          SERVE_STATIC: "1", STORAGE_BACKEND: "local", COOKIE_SECURE: "false",
+          SERVE_STATIC: "1", ANDROID_APP: "off", STORAGE_BACKEND: "local", COOKIE_SECURE: "false",
           UPLOAD_STORAGE_DIR: path.join(data, "uploads"), GAME_PORT_DATA_DIR: path.join(data, "game-files"), GAME_SAVE_DATA_DIR: path.join(data, "game-saves"),
         },
       });

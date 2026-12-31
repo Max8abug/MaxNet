@@ -25,6 +25,7 @@ jobs:
       - run: pnpm run typecheck:libs
       - run: pnpm --filter @workspace/api-server run typecheck
       - run: pnpm --filter @workspace/maxnet-desktop run typecheck
+      - run: pnpm --filter @workspace/api-server run test:android-app
       - run: pnpm --filter @workspace/api-server run build
       - run: pnpm --filter @workspace/maxnet-desktop run build
         env:

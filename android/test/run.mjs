@@ -67,6 +67,11 @@ const id = (name) => page.getByTestId(name);
 const signedIn = () => page.locator("[data-testid=phone-layout]:not(:has([data-testid=button-open-login]))", { hasText: "online" }).waitFor();
 const onTab = (name) => page.locator(`[data-testid=tab-${name}][aria-current=page]`).waitFor();
 const tests = [];
+if (process.env.SIGNED_APK) tests.push(["a phone accepts the app as the site signs it", async () => {
+  adb("install", process.env.SIGNED_APK);
+  assert.match(shell("pm path net.moonbat.maxnet"), /base\.apk/); // not opened: that would visit the real site
+  adb("uninstall", "net.moonbat.maxnet");
+}]);
 const test = (name, run) => tests.push([name, run]);
 
 test("opens Social, without a way to the monitor room", async () => {

@@ -16,6 +16,7 @@
     "test:storage-report": "node ./tests/run-storage-report-tests.mjs",
     "test:feature-archives": "node ./tests/run-feature-archives-tests.mjs",
     "test:login-limit": "node --experimental-strip-types --test ./tests/login-limit.test.mjs",
+    "test:android-app": "node --experimental-strip-types --test ./tests/android-app.test.mjs",
     "test:backup": "node ./tests/run-backup-tests.mjs",
     "test:chat-attachments": "node --experimental-strip-types --test ./tests/chat-attachments.test.mjs",
     "test:moderation": "node --experimental-strip-types --test ./tests/moderation-rules.test.mjs && node ./tests/run-rename-tests.mjs moderation",

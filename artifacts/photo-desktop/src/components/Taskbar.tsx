@@ -389,7 +389,7 @@ export function Taskbar({ page }: { page: string }) {
   };
   const go = (path: string) => () => { setLocation(path); setStartOpen(false); };
   const startMenu = tidyMenu([
-    { label: 'Get MaxNet Desktop', icon: 'download', act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
+    { label: 'Get the MaxNet apps', icon: 'download', act: () => { setStartOpen(false); setDesktopDownloadOpen(true); } },
     '-',
     { label: 'Programs', icon: 'programs', items: [
       { label: 'Accessories', icon: 'folder', items: [

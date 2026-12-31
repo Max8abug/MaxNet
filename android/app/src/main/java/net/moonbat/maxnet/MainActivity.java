@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
 
     private static final int MICROPHONE = 1, NOTIFICATIONS = 2, FILES = 3;
     private static final int OLDEST_WEBVIEW = 111; // what the pages' styling needs
-    private static final String RELEASE = "https://github.com/Max8abug/MaxNet/releases/download/android/";
+    private static final String DOWNLOAD = BuildConfig.SITE + "/api/android"; // the site signs and offers the app
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -439,19 +439,20 @@ public class MainActivity extends Activity {
         if (System.currentTimeMillis() - prefs().getLong("updateChecked", 0) < 24 * 60 * 60_000L) return;
         new Thread(() -> {
             try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(RELEASE + "version.txt").openConnection();
+                HttpURLConnection connection = (HttpURLConnection) new URL(DOWNLOAD).openConnection();
                 connection.setConnectTimeout(15_000);
                 connection.setReadTimeout(15_000);
-                String line;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) { line = reader.readLine(); }
+                String text;
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) { text = reader.readLine(); }
                 finally { connection.disconnect(); }
-                String[] found = line.trim().split(" "); // "102 0.1.2"
                 prefs().edit().putLong("updateChecked", System.currentTimeMillis()).apply();
-                if (Integer.parseInt(found[0]) <= BuildConfig.VERSION_CODE) return;
+                JSONObject newest = new JSONObject(text).optJSONObject("app");
+                if (newest == null || newest.getInt("code") <= BuildConfig.VERSION_CODE) return;
+                String version = newest.getString("version");
                 main.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    new AlertDialog.Builder(this).setTitle(R.string.update_title).setMessage(getString(R.string.update_body, found[1]))
-                        .setPositiveButton(R.string.update_get, (dialog, which) -> openOutside(Uri.parse(RELEASE + "MaxNet.apk")))
+                    new AlertDialog.Builder(this).setTitle(R.string.update_title).setMessage(getString(R.string.update_body, version))
+                        .setPositiveButton(R.string.update_get, (dialog, which) -> openOutside(Uri.parse(DOWNLOAD + "/MaxNet.apk")))
                         .setNegativeButton(R.string.later, null).show();
                 });
             } catch (Exception error) { /* try again next time */ }

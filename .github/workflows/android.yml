@@ -9,6 +9,7 @@ on:
       - "android/**"
       - "artifacts/maxnet-desktop/src/lib/android.ts"
       - "artifacts/api-server/src/companion/**"
+      - "artifacts/api-server/src/lib/apk-signing.ts"
       - ".github/workflows/android.yml"
 permissions:
   contents: read
@@ -37,6 +38,11 @@ jobs:
       - name: Build an unsigned release
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
+      - name: Sign it as the site does, and let Android's own tool judge
+        run: |
+          openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 12000 -subj "/CN=MaxNet" -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/certificate.pem"
+          node --experimental-strip-types android/test/sign.mjs android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/certificate.pem"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/signed.apk"
       - name: Get the test driver
         run: |
           npm install --prefix "$RUNNER_TEMP/driver" --no-save --ignore-scripts playwright@1.56.1
@@ -54,7 +60,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: NODE_PATH="$RUNNER_TEMP/driver/node_modules" node android/test/run.mjs
+          script: NODE_PATH="$RUNNER_TEMP/driver/node_modules" SIGNED_APK="$RUNNER_TEMP/signed.apk" node android/test/run.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with:

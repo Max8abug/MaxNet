@@ -44,6 +44,7 @@ import { useMobileUnread } from '../lib/use-mobile-unread';
 import { useProfileDialogStore } from '../lib/profile-dialog-store';
 import { ImageViewerHost } from './ImageViewer';
 import { LoginDialog } from './LoginDialog';
+import { DesktopDownloadDialog } from './DesktopDownloadDialog';
 import type { NewGamePortId } from '../lib/game-ports';
 import type { WindowType } from '../store';
 
@@ -158,6 +159,7 @@ export function MobileShell({ page }: { page: string }) {
   const lastTop = useRef<{ page: string; zIndex: number } | null>(null);
   const openWindowId = stack[stack.length - 1] ?? null;
   const [loginOpen, setLoginOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(false);
   const [plannerDue, setPlannerDue] = useState(0);
   const user = useAuth((state) => state.user);
   const logout = useAuth((state) => state.logout);
@@ -456,6 +458,12 @@ export function MobileShell({ page }: { page: string }) {
           )}
         </section>
 
+        {/Android/.test(navigator.userAgent) && (
+          <button type="button" className="win98-button mt-2 flex min-h-11 w-full items-center justify-center gap-2 px-4 font-bold" onClick={() => setDownloadOpen(true)} data-testid="button-mobile-get-app">
+            <PixelIcon name="download" size={20} />Get the Android app
+          </button>
+        )}
+
         {(Object.keys(GROUPS) as GroupId[]).map((group) => {
           const items = apps.filter((app) => app.group === group);
           if (items.length === 0) return null;
@@ -480,6 +488,7 @@ export function MobileShell({ page }: { page: string }) {
       </main>
       {dock}
       {loginOpen && <LoginDialog onClose={() => setLoginOpen(false)} />}
+      {downloadOpen && <DesktopDownloadDialog onClose={() => setDownloadOpen(false)} />}
     </div>
   );
 }
