@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS companion_invites (
   code text PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
   recipient text, created_by integer NOT NULL, expires_at timestamptz NOT NULL
 );
+ALTER TABLE companion_invites ADD COLUMN IF NOT EXISTS dm_id integer;
 CREATE TABLE IF NOT EXISTS companion_notifications (
   id text NOT NULL, user_id integer NOT NULL, kind text NOT NULL, title text NOT NULL,
   body text NOT NULL, source text NOT NULL, target text NOT NULL, channel text,

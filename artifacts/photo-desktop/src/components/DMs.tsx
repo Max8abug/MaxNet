@@ -8,6 +8,7 @@ import {
   fetchDMGroupMessages,
   fetchDMGroups,
   fetchDMs,
+  isRoomInvite,
   fetchDMReports,
   markDMGroupRead,
   markDMsRead,
@@ -150,7 +151,18 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   }
 
   if (!user) return <div className="p-2 text-xs">Log in to use DMs.</div>;
-  if (!hasPermission(user, "dm", ranks)) return <div className="p-2 text-xs">DMs require VIP rank or higher. Ask an admin.</div>;
+  if (!hasPermission(user, "dm", ranks)) return (
+    <div className="p-2 text-xs">
+      {/* Anyone can be invited to a room, also those who can't chat here. */}
+      {convos.filter((conversation) => isRoomInvite(conversation.lastBody)).map((conversation) => (
+        <div key={conversation.partner} className="win98-inset bg-white p-2 mb-2">
+          <p className="mb-2 break-words"><b>{conversation.partner}:</b> {conversation.lastBody}</p>
+          <a className="win98-button inline-block px-2 text-black no-underline" href={`/companion/?dm=${encodeURIComponent(conversation.partner)}`}>Open Social</a>
+        </div>
+      ))}
+      DMs require VIP rank or higher. Ask an admin.
+    </div>
+  );
 
   const totalUnread = convos.reduce((sum, item) => sum + (item.unread || 0), 0)
     + groups.reduce((sum, item) => sum + (item.unread || 0), 0);
@@ -249,7 +261,8 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
             <div ref={scroll} className="flex-1 win98-inset bg-white p-1 overflow-auto">
               {!selection ? <div className="text-gray-500">Select a conversation from the inbox.</div> : !msgs.length ? <div className="text-gray-500">No messages yet — say hi!</div> : msgs.map((message) => (
                 <div key={message.id} className={`mb-1 group ${message.fromUser === user.username ? "text-right" : ""}`}>
-                  <span className="font-bold">{message.fromUser === user.username ? "you" : message.fromUser}:</span> {message.body}
+                  <span className="font-bold">{message.fromUser === user.username ? "you" : message.fromUser}:</span> {message.roomInvite && message.fromUser === user.username ? `Invite to the room "${message.roomInvite.roomName}" in Social${message.roomInvite.state === "joined" ? " (accepted)" : ""}` : message.body}
+                  {message.roomInvite && message.roomInvite.state !== "over" && message.fromUser !== user.username && <a className="win98-button inline-block px-2 ml-1 text-black no-underline" href={`/companion/?dm=${encodeURIComponent(message.fromUser)}`}>Open Social</a>}
                   <button className="ml-1 opacity-0 group-hover:opacity-100 text-[10px] text-red-700" onClick={() => void handleReport(message)} title="Report this message">report</button>
                 </div>
               ))}

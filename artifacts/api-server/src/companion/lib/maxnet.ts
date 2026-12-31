@@ -215,4 +215,5 @@ export const normalizedMessage = (m: any) => ({
   createdAt: new Date(m.createdAt).toISOString(),
   imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : null,
   videoUrl: typeof m.videoUrl === "string" ? m.videoUrl : null,
+  ...(m.roomInvite ? { roomInvite: m.roomInvite } : {}),
 });

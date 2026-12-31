@@ -7,7 +7,7 @@ import { LoginDialog } from './LoginDialog';
 import { useProfileDialogStore } from '../lib/profile-dialog-store';
 import { useThemeMode } from '../lib/theme';
 import { Toaster } from './Toaster';
-import { fetchDMConversations, fetchChat, fetchNews, fetchNotificationSettings } from '../lib/api';
+import { isRoomInvite, fetchDMConversations, fetchChat, fetchNews, fetchNotificationSettings } from '../lib/api';
 import { isFeatureHiddenFromLaunchers } from '@workspace/feature-registry';
 import {
   enablePushNotifications,
@@ -177,7 +177,7 @@ export function Taskbar({ page }: { page: string }) {
             if ((c.unread || 0) > 0 && c.lastAt && c.lastAt > prev) {
               dmAlertedRef.current[c.partner] = c.lastAt;
               if ((!dmsOpen || tabHidden) && notificationPrefsRef.current.push.directMessages !== false) {
-                pushToast({ title: `${c.partner} sent you a message`, body: c.lastBody || "", kind: "dm" });
+                pushToast({ title: isRoomInvite(c.lastBody) ? `${c.partner} invited you to a room` : `${c.partner} sent you a message`, body: c.lastBody || "", kind: "dm" });
                 showBrowserNotification(`New message from ${c.partner}`, c.lastBody || "", { tag: `dm:${c.partner}` });
               }
             } else if (!prev && c.lastAt) {

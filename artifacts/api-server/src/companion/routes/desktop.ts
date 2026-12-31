@@ -18,6 +18,7 @@ import {
   setRoomModerator, moderateRoomMember,
   deleteRoomMessage, upsertNotification, updateNewsNotifications, notificationsFor, markRead,
 } from "../lib/companion";
+import { INVITE_TEXT, invitePerson, inviteText } from "../../lib/room-invites";
 
 const router: IRouter = Router();
 const required = (s: string | undefined, label: string) => {
@@ -120,6 +121,7 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
       await pool.query("UPDATE companion_rooms SET name=$1 WHERE id=$2", [name, target]);
       // Invitations still waiting in someone's inbox name the room too.
       await pool.query("UPDATE companion_notifications SET title=$1 WHERE kind='invite' AND target=$2", [`Invitation to ${name}`, target]);
+      await pool.query("UPDATE dms SET body=$1 FROM companion_invites i WHERE i.dm_id=dms.id AND i.room_id=$2", [inviteText(name), target]);
       break;
     }
     case "setRoomAvatar": {
@@ -174,17 +176,15 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
     case "invite": {
       const room = await roomAccess(user, target);
       const code = randomBytes(18).toString("base64url");
-      let recipient: { user_id: number; username: string } | undefined;
-      if (d.username?.trim()) {
-        const found = await pool.query("SELECT user_id,username FROM companion_profiles WHERE lower(username)=lower($1)", [d.username.trim()]);
-        recipient = found.rows[0];
-        if (!recipient) throw new HttpError(400, "That member must sign in to the companion app once before receiving an invitation.");
-        const member = await pool.query("SELECT 1 FROM companion_members WHERE room_id=$1 AND user_id=$2", [target, recipient.user_id]);
-        if (member.rowCount) throw new HttpError(400, "That person is already in this room.");
+      const name = d.username?.trim();
+      if (name) {
+        const person = await invitePerson(user, name, { id: target, name: room.name }, code);
+        if ("error" in person) throw new HttpError(400, person.error);
+        await upsertNotification({ id: `invite:${code}`, userId: person.id, kind: "invite", title: `Invitation to ${room.name}`, body: `${user.username} invited you to join their room.`, source: "room", target, inviteCode: code });
+        res.json({ ok: true, id: person.username });
+        return;
       }
-      await pool.query(`INSERT INTO companion_invites (code,room_id,recipient,created_by,expires_at)
-        VALUES ($1,$2,$3,$4,now()+interval '7 days')`, [code, target, recipient?.username ?? null, user.id]);
-      if (recipient) await upsertNotification({ id: `invite:${code}`, userId: recipient.user_id, kind: "invite", title: `Invitation to ${room.name}`, body: `${user.username} invited you to join their room.`, source: "room", target, inviteCode: code });
+      await pool.query("INSERT INTO companion_invites (code,room_id,created_by,expires_at) VALUES ($1,$2,$3,now()+interval '7 days')", [code, target, user.id]);
       res.json({ ok: true, code });
       return;
     }
@@ -202,7 +202,9 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
         const count = await client.query("SELECT count(*)::int AS n FROM companion_members WHERE room_id=$1", [roomId]);
         if (count.rows[0].n >= 100) throw new HttpError(400, "This room has reached its 100-member limit.");
         await client.query("INSERT INTO companion_members (room_id,user_id,username) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [roomId, user.id, user.username]);
-        await client.query("UPDATE companion_notifications SET read_at=now() WHERE user_id=$1 AND invite_code=$2", [user.id, code]);
+        // One sent to a person works once, so someone removed from the room needs a new one.
+        if (invite.recipient) await client.query("UPDATE companion_invites SET expires_at=now() WHERE code=$1", [code]);
+        await client.query("UPDATE companion_notifications SET read_at=now(),invite_code=NULL WHERE user_id=$1 AND invite_code=$2", [user.id, code]);
         await client.query("COMMIT");
       } catch (e) { await client.query("ROLLBACK"); throw e; }
       finally { client.release(); }
@@ -312,6 +314,7 @@ async function fillInbox(user: Identity, news: ReturnType<typeof newsItem>[], co
   // Materialize inbox entries once; conflict keys preserve read state across polling and devices.
   await Promise.all(news.slice(0, 20).map(n => upsertNotification({ id: `news:${n.id}`, userId: user.id, kind: "news", title: n.title, body: n.body, source: "news", target: n.id, createdAt: n.createdAt })));
   for (const d of conversations.filter((c: any) => c.unread > 0)) {
+    if (d.lastBody.startsWith(INVITE_TEXT)) continue; // has a note of its own, with a button
     await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
   }
   const escaped = user.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

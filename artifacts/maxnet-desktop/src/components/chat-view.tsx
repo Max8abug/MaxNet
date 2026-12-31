@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useGetMessages, getGetMessagesQueryKey, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useGetMessages, getGetMessagesQueryKey, type DesktopState, type GetMessagesParams, type RoomInvite } from "@workspace/api-client-react";
 import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff, Users, Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -191,7 +192,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                    <div className="w-9 shrink-0">{!grouped && <button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-label={`Open ${m.author || "member"} profile`} aria-haspopup="dialog" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={"button-member-avatar-" + m.id}><MxAvatar name={m.author} url={u?.avatarUrl} size={36} /></button>}</div>
                   <div className="min-w-0 flex-1">
                      {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
-                    {m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
+                    {m.roomInvite ? <InviteCard invite={m.roomInvite} mine={mine} other={"target" in view ? view.target : ""} setView={setView} /> : m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
                      {m.imageUrl && <><FullscreenImage src={m.imageUrl} alt={"picture from " + m.author} className="mt-1"><img src={m.imageUrl} alt="" className="max-h-64 rounded-xl border-2 border-foreground" loading="lazy" /></FullscreenImage>{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                      {m.videoUrl && <video src={m.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-64 max-w-full rounded-xl border-2 border-foreground" />}
                   </div>
@@ -234,6 +235,32 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
         </AlertDialog>
       </>}
       <MemberProfileDialog username={profileUsername} open={profileUsername !== null} onOpenChange={(open) => { if (!open) setProfileUsername(null); }} />
+    </div>
+  );
+}
+
+function InviteCard({ invite, mine, other, setView }: { invite: RoomInvite; mine: boolean; other: string; setView: (v: View) => void }) {
+  const { run, pending } = useAct();
+  const { toast } = useToast();
+  const refresh = useQueryClient();
+  const enter = () => setView({ kind: "chat", source: "room", target: invite.room });
+  const accept = async () => {
+    try {
+      await run({ action: "joinRoom", code: invite.code });
+      toast({ title: "You joined " + invite.roomName });
+      enter();
+    } catch (problem) {
+      toast({ title: "Couldn't join", description: errMsg(problem), variant: "destructive" });
+      void refresh.invalidateQueries({ queryKey: getGetMessagesQueryKey({ source: "dm", target: other }) });
+    }
+  };
+  return (
+    <div className="mt-1 max-w-sm rounded-xl border-2 border-foreground bg-card p-3" data-testid="card-room-invite">
+      <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Room invite</p>
+      <p className="mt-0.5 break-words text-[15px]">{mine ? <>You invited {other} to <b>{invite.roomName}</b>.</> : <>You're invited to <b>{invite.roomName}</b>.</>}</p>
+      {!mine && invite.state === "waiting" && <button type="button" onClick={() => void accept()} disabled={pending} className="sticker sticker-hover mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 font-bold text-primary-foreground disabled:opacity-60" data-testid="button-accept-room-invite">{pending && <Loader2 className="h-4 w-4 animate-spin" />}Accept invite</button>}
+      {!mine && invite.state === "joined" && <button type="button" onClick={enter} className="sticker sticker-hover mt-2 w-full rounded-xl bg-background px-4 py-2.5 font-bold" data-testid="button-open-invited-room">Open room</button>}
+      {(mine || invite.state === "over") && <p className="mt-1 text-xs text-muted-foreground">{invite.state === "joined" ? "Accepted." : invite.state === "waiting" ? "Waiting for an answer." : "This invite is no longer valid."}</p>}
     </div>
   );
 }

@@ -10,9 +10,15 @@ import { sendPushToUser } from "../lib/push";
 import { expandEmojiShortcodes } from "../lib/emoji-shortcodes";
 import { appStorage } from "../lib/app-storage";
 import { chatMediaId, chatMediaMime, newChatMediaKey, parseChatAttachment } from "../lib/chat-attachments";
+import { invitesIn, onInviteSent } from "../lib/room-invites";
 import { normalizeGifUrl } from "../lib/gif-links";
 
 const router: IRouter = Router();
+
+onInviteSent((from, to, text) => {
+  void audit("dm", "send", from, to, text);
+  void sendPushToUser(to, { title: `${from} invited you to a room`, body: text, tag: `dm:${from}`, kind: "dm", url: "/desktop" }).catch(() => {});
+});
 
 function dmsWithMediaUrl<T extends { imageObjectKey?: string | null; videoObjectKey?: string | null; imageUrl?: string | null; videoUrl?: string | null }>(row: T) {
   const { imageObjectKey, videoObjectKey, ...publicRow } = row;
@@ -238,7 +244,8 @@ router.get("/dms/:other", requireAuth, async (req, res) => {
       and(eq(dmsTable.fromUser, other), eq(dmsTable.toUser, me)),
     )
   ).orderBy(desc(dmsTable.createdAt)).limit(200);
-  res.json(rows.reverse().map(dmsWithMediaUrl));
+  const invites = await invitesIn(rows.map((row) => row.id), me);
+  res.json(rows.reverse().map((row) => ({ ...dmsWithMediaUrl(row), roomInvite: invites.get(row.id) })));
 });
 
 router.post("/dms/:other", requireAuth, async (req, res) => {

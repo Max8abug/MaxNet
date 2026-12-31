@@ -70,6 +70,7 @@ export const appInvites = pgTable("companion_invites", {
   recipient: text("recipient"),
   createdBy: integer("created_by").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  dmId: integer("dm_id"), // the direct message that brought it
 });
 
 export const appNotifications = pgTable("companion_notifications", {

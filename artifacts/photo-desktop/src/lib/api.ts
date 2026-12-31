@@ -842,8 +842,10 @@ export async function unlockThread(id: number, password: string): Promise<void> 
 }
 
 // ----- DMs -----
+/** How the message that brings an invitation to a Social room begins (api-server/src/lib/room-invites.ts). */
+export const isRoomInvite = (body?: string) => !!body?.startsWith("You're invited to the room ");
 export interface DMContact { username: string; avatarUrl: string | null; rank: string | null; isAdmin: boolean; }
-export interface DMMessage { id: number; fromUser: string; toUser: string; groupId?: number | null; body: string; createdAt: string; }
+export interface DMMessage { id: number; fromUser: string; toUser: string; groupId?: number | null; body: string; createdAt: string; roomInvite?: { roomName: string; state: "waiting" | "joined" | "over" }; }
 export interface DMConversation { partner: string; lastBody: string; lastAt: string; unread: number; }
 export async function fetchDMContacts(): Promise<DMContact[]> { return jsonOrThrow(await fetch(`${BASE}/dms/contacts`, opts)); }
 export async function fetchDMConversations(): Promise<DMConversation[]> { return jsonOrThrow(await fetch(`${BASE}/dms`, opts)); }

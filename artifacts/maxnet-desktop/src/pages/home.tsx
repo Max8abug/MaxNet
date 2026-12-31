@@ -40,9 +40,12 @@ const TOP: { id: PaneId; label: string; icon: typeof Newspaper }[] = [
 
 
 export default function Home() {
-  const [view, setViewOnly] = useState<View>({ kind: "chat", source: "global" });
+  // The desktop's messages link here for a room invite.
+  const [linked] = useState(() => new URLSearchParams(location.search).get("dm"));
+  useEffect(() => { if (linked) history.replaceState(history.state, "", location.pathname); }, [linked]);
+  const [view, setViewOnly] = useState<View>(linked ? { kind: "chat", source: "dm", target: linked } : { kind: "chat", source: "global" });
   const narrow = useNarrow();
-  const [screen, setScreen] = useState<PhoneScreen>("chats");
+  const [screen, setScreen] = useState<PhoneScreen>(linked ? "view" : "chats");
   const [tab, setTab] = useState<"chats" | "explore" | "pinboard">("chats"); // where Back leads to
   const setView = (next: View) => {
     setViewOnly(next);
