@@ -4,6 +4,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
+#include "mbedtls/base64.h"
 #include "bridge.h"
 
 #define HOST "moonbat.ddns.net"
@@ -76,8 +77,11 @@ static NSColor *green(CGFloat bright, CGFloat alpha) {
     NSMutableArray *notes;
     NSRect before;
     IOPMAssertionID awake;
-    BOOL full, showingProblem;
+    BOOL full, showingProblem, choosing;
     int port;
+#ifdef MAXNET_TEST
+    NSString *testPicture;
+#endif
 }
 - (void)load;
 - (void)notify:(NSString *)title body:(NSString *)body link:(NSString *)link;
@@ -256,6 +260,7 @@ static NSColor *green(CGFloat bright, CGFloat alpha) {
 + (NSString *)webScriptNameForSelector:(SEL)action {
     if (action == @selector(notify:body:link:)) return @"notify";
     if (action == @selector(badge:)) return @"badge";
+    if (action == @selector(picture:most:square:)) return @"picture";
     return nil;
 }
 + (BOOL)isSelectorExcludedFromWebScript:(SEL)action { return [self webScriptNameForSelector:action] == nil; }
@@ -269,6 +274,95 @@ static NSString *words(id given, NSUInteger most) {
 - (void)badge:(id)count {
     int many = [count respondsToSelector:@selector(intValue)] ? [count intValue] : 0;
     [[NSApp dockTile] setBadgeLabel:many > 0 ? [NSString stringWithFormat:@"%d", many] : nil];
+}
+
+/* ---- choosing a picture ---- */
+
+/* The page can't read files in an engine this old, so this does it, and makes the picture small enough to send. */
+static NSString *address_of(NSData *data, NSString *kind) {
+    size_t room = [data length] / 3 * 4 + 8, length = 0;
+    unsigned char *text = malloc(room);
+    NSString *all = nil;
+    if (text && !mbedtls_base64_encode(text, room, &length, [data bytes], [data length]))
+        all = [NSString stringWithFormat:@"data:%@;base64,%@", kind, [[[NSString alloc] initWithBytes:text length:length encoding:NSASCIIStringEncoding] autorelease]];
+    free(text);
+    return all;
+}
+/* A JPEG at most `size` across, the right way up. A square one keeps the middle. */
+static NSData *drawn(CGImageSourceRef source, double wide, double high, int size, BOOL square) {
+    double shape = square && MIN(wide, high) >= 1 ? MAX(wide, high) / MIN(wide, high) : 1;
+    NSDictionary *how = [NSDictionary dictionaryWithObjectsAndKeys:(id) kCFBooleanTrue, (id) kCGImageSourceCreateThumbnailFromImageAlways,
+        (id) kCFBooleanTrue, (id) kCGImageSourceCreateThumbnailWithTransform, [NSNumber numberWithInt:(int) (size * MIN(shape, 8))], (id) kCGImageSourceThumbnailMaxPixelSize, nil];
+    CGImageRef small = CGImageSourceCreateThumbnailAtIndex(source, 0, (CFDictionaryRef) how), flat = NULL;
+    CGColorSpaceRef colours = CGColorSpaceCreateDeviceRGB();
+    CGContextRef paper = NULL;
+    NSData *made = nil;
+    if (small) {
+        size_t w = CGImageGetWidth(small), h = CGImageGetHeight(small), side = MIN(w, h);
+        if (square) paper = CGBitmapContextCreate(NULL, side, side, 8, 0, colours, kCGImageAlphaNoneSkipLast);
+        else paper = CGBitmapContextCreate(NULL, w, h, 8, 0, colours, kCGImageAlphaNoneSkipLast);
+        if (paper) {
+            CGContextSetRGBFillColor(paper, 1, 1, 1, 1); /* a JPEG can't be see-through */
+            CGContextFillRect(paper, CGRectMake(0, 0, w, h));
+            CGContextDrawImage(paper, square ? CGRectMake(((double) side - w) / 2, ((double) side - h) / 2, w, h) : CGRectMake(0, 0, w, h), small);
+            flat = CGBitmapContextCreateImage(paper);
+        }
+    }
+    if (flat) {
+        NSBitmapImageRep *image = [[[NSBitmapImageRep alloc] initWithCGImage:flat] autorelease];
+        made = [image representationUsingType:NSJPEGFileType properties:[NSDictionary dictionaryWithObject:[NSNumber numberWithDouble:0.85] forKey:NSImageCompressionFactor]];
+    }
+    CGImageRelease(flat); CGContextRelease(paper); CGColorSpaceRelease(colours); CGImageRelease(small);
+    return made;
+}
+static NSString *prepared(NSString *file, int longest, int most, BOOL square, NSString **problem) {
+    NSData *data = [NSData dataWithContentsOfFile:file];
+    CGImageSourceRef source = data ? CGImageSourceCreateWithData((CFDataRef) data, NULL) : NULL;
+    NSString *type = source ? (NSString *) CGImageSourceGetType(source) : nil, *made = nil;
+    NSDictionary *about = source ? [(NSDictionary *) CGImageSourceCopyPropertiesAtIndex(source, 0, NULL) autorelease] : nil;
+    double wide = [[about objectForKey:(id) kCGImagePropertyPixelWidth] doubleValue], high = [[about objectForKey:(id) kCGImagePropertyPixelHeight] doubleValue];
+    BOOL gif = [type isEqualToString:@"com.compuserve.gif"];
+    NSString *kind = gif ? @"image/gif" : [type isEqualToString:@"public.png"] ? @"image/png" : [type isEqualToString:@"public.jpeg"] ? @"image/jpeg" : nil;
+    if (wide < 1 || high < 1) *problem = @"This Mac can't read that picture. Try a JPEG or PNG.";
+    else {
+        /* As it is when it fits. An animation would stop moving, so those are never drawn again. */
+        BOOL fits = [data length] / 3.0 * 4 + 40 <= most, upright = [[about objectForKey:(id) kCGImagePropertyOrientation] intValue] <= 1;
+        if (kind && fits && (gif || (upright && MAX(wide, high) <= longest && (!square || wide == high)))) made = address_of(data, kind);
+        else if (gif && CGImageSourceGetCount(source) > 1) *problem = @"That GIF is too large to send. Choose a smaller one.";
+        else {
+            int size;
+            for (size = longest; !made && size >= 100; size = size * 3 / 4) {
+                NSData *jpeg = drawn(source, wide, high, size, square);
+                if (!jpeg) break;
+                if ([jpeg length] / 3.0 * 4 + 40 <= most) made = address_of(jpeg, @"image/jpeg");
+            }
+        }
+        if (!made && !*problem) *problem = @"That picture could not be made ready to send.";
+    }
+    if (source) CFRelease(source);
+    return made;
+}
+- (void)picture:(id)longest most:(id)most square:(id)square {
+    if (choosing) return;
+    choosing = YES;
+    [self performSelector:@selector(choosePicture:) withObject:[NSArray arrayWithObjects:[NSNumber numberWithInt:[longest intValue]], [NSNumber numberWithInt:[most intValue]],
+        [NSNumber numberWithBool:[square boolValue]], nil] afterDelay:0]; /* after the page's own work, which waits meanwhile */
+}
+- (void)choosePicture:(NSArray *)how {
+    NSString *file = nil, *made = nil, *problem = nil;
+#ifdef MAXNET_TEST
+    file = testPicture;
+#else
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    [panel setTitle:@"Choose a picture"];
+    [panel setPrompt:@"Choose"];
+    [panel setAllowedFileTypes:[NSArray arrayWithObjects:@"jpg", @"jpeg", @"png", @"gif", @"tif", @"tiff", @"bmp", @"heic", nil]];
+    if ([panel runModal] == NSFileHandlingPanelOKButton) file = [[panel URL] path];
+    [window makeKeyAndOrderFront:nil];
+#endif
+    if (file) made = prepared(file, [[how objectAtIndex:0] intValue], [[how objectAtIndex:1] intValue], [[how objectAtIndex:2] boolValue], &problem);
+    choosing = NO;
+    [[web windowScriptObject] callWebScriptMethod:@"takePicture" withArguments:[NSArray arrayWithObjects:made ? made : @"", problem ? problem : @"", nil]];
 }
 
 /* ---- notifications ---- */
@@ -369,6 +463,7 @@ static NSString *words(id given, NSUInteger most) {
     if (!step) return;
     [[NSFileManager defaultManager] removeItemAtPath:file error:NULL];
     if ([step hasPrefix:@"js:"]) said = [web stringByEvaluatingJavaScriptFromString:[step substringFromIndex:3]];
+    if ([step hasPrefix:@"choose:"]) { [testPicture release]; testPicture = [[step substringFromIndex:7] copy]; }
     if ([step hasPrefix:@"picture:"]) [self picture:web name:[step substringFromIndex:8]];
     if ([step hasPrefix:@"note:"] && [notes count]) [self picture:[[notes lastObject] contentView] name:[step substringFromIndex:5]];
     if ([step isEqualToString:@"open"] && [notes count]) [self openNote:[notes lastObject]];

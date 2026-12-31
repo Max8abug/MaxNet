@@ -1,5 +1,6 @@
 // Two people, a room, and something to read, on a throwaway copy of the site.
 import assert from "node:assert/strict";
+import { crc32, deflateSync } from "node:zlib";
 export async function setUp(site) {
   assert(site && ["localhost", "127.0.0.1"].includes(new URL(site).hostname), "SITE must be a copy on this computer.");
   const stamp = Date.now().toString(36).slice(-5), password = "old-mac-password-1", names = { admin: "Max8abug", user: `imac_${stamp}`, friend: `pal_${stamp}` }, cookies = {};
@@ -29,5 +30,13 @@ export async function setUp(site) {
   const invite = await act("friend", { action: "invite", target: room.id });
   await act("user", { action: "joinRoom", code: invite.code });
   await act("friend", { action: "send", source: "dm", target: names.user, body: "are you around?" });
-  return { ...names, password, room, ask, act };
+  return { ...names, password, adminPassword, room, ask, act };
+}
+/** A PNG larger than the site accepts, so that it has to be made smaller first. */
+export function largePicture(wide, high) {
+  const rows = Buffer.alloc((wide * 3 + 1) * high);
+  for (let y = 0, at = 0; y < high; y++) { at++; for (let x = 0; x < wide; x++, at += 3) { rows[at] = x * 255 / wide; rows[at + 1] = y * 255 / high; rows[at + 2] = (x * 7919 ^ y * 104729) & 255; } }
+  const part = (kind, data) => { const all = Buffer.concat([Buffer.from(kind), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(all)); return Buffer.concat([size, all, sum]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(wide, 0); head.writeUInt32BE(high, 4); head.set([8, 2], 8);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", head), part("IDAT", deflateSync(rows, { level: 1 })), part("IEND", Buffer.alloc(0))]);
 }

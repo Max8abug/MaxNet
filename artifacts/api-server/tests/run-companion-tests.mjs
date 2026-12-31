@@ -73,6 +73,19 @@ export const pool = {query: async (sql) => {
   assert.equal(res.headers.get("x-maxnet-service"), "companion");
   res = await request("/companion/api/desktop/gif-config");
   assert.deepEqual(await res.json(), { enabled: false, appKey: null });
+  // GIFs for old Macs: only for members, and only from KLIPY.
+  assert.equal((await request("/companion/api/desktop/gifs?q=cat")).status, 401);
+  for (const url of ["https://evil.example/a.gif", "http://static.klipy.com/a.gif", "https://static.klipy.com/a.html", "http://127.0.0.1/a.gif"])
+    assert.equal((await request("/companion/api/desktop/gif?url=" + encodeURIComponent(url))).status, 400);
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = (url, options) => String(url).startsWith("https://static.klipy.com/")
+      ? Promise.resolve(new Response(String(url).includes("page") ? "<html>" : "GIF89a", { headers: { "content-type": String(url).includes("page") ? "text/html" : "image/gif" } })) : realFetch(url, options);
+    res = await request("/companion/api/desktop/gif?url=" + encodeURIComponent("https://static.klipy.com/a.gif"));
+    assert.equal(res.headers.get("content-type"), "image/gif");
+    assert.equal(await res.text(), "GIF89a");
+    assert.equal((await request("/companion/api/desktop/gif?url=" + encodeURIComponent("https://static.klipy.com/page.gif"))).status, 502);
+  } finally { globalThis.fetch = realFetch; }
   assert.deepEqual(await (await request("/api/healthz")).json(), { website: true });
   assert.equal(await (await request("/")).text(), "Original website");
   res = await request("/companion/api/unknown");

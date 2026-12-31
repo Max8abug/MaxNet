@@ -19,7 +19,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-
 #day { position: absolute; left: 128px; top: 53px; font-size: 18px; line-height: 22px; letter-spacing: -.5px; }
 #date { position: absolute; left: 128px; top: 75px; font-size: 12px; line-height: 16px; white-space: nowrap; }
 #menu { padding: 8px; }
-#menu .item { float: left; width: 20%; height: 76px; padding: 8px 2px; text-align: center; font-size: 11px; line-height: 14px; }
+#menu .item { float: left; height: 76px; padding: 8px 2px; text-align: center; font-size: 11px; line-height: 14px; }
 #menu .icon { display: block; margin: 0 auto 4px; }
 .icon { display: inline-block; width: 40px; height: 40px; padding: 8px; border: 2px solid; }
 .icon svg { width: 20px; height: 20px; }
@@ -31,7 +31,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-
 #me { position: absolute; right: 14px; top: 0; bottom: 0; white-space: nowrap; }
 #me button { float: right; height: 54px; margin: 33px 0 0 8px; padding: 6px 4px; font-size: 11px; line-height: 14px; }
 #me button svg { width: 20px; height: 20px; margin: 0 auto 2px; }
-#me .who { float: right; width: 66px; padding-top: 30px; text-align: center; font-size: 11px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+#me .me { float: right; width: 66px; padding-top: 30px; text-align: center; font-size: 11px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; }
 
 /* conversations */
 #chats { top: 0; bottom: 0; padding: 10px 8px; }
@@ -63,10 +63,12 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-
 .pane #about { top: 12px; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; }
 .tooled #title, .tooled #about { right: 190px; }
 #tools { position: absolute; right: 16px; top: 18px; z-index: 1; }
+#tools button { float: left; margin-left: 6px; }
 #channels { display: none; position: absolute; left: 20px; right: 12px; top: 66px; height: 34px; overflow-x: auto; overflow-y: hidden; white-space: nowrap; }
 .roomy #head { height: 104px; } .roomy #channels { display: block; }
 #channels::-webkit-scrollbar { height: 4px; }
 .pill { display: inline-block; margin-right: 6px; padding: 1px 10px; border: 2px solid; font-size: 13px; line-height: 20px; cursor: pointer; }
+.pill.still { cursor: default; margin-bottom: 6px; }
 .pill svg { float: left; width: 14px; height: 14px; margin: 3px 4px 0 0; }
 #page { top: 72px; bottom: 0; padding: 20px; }
 .roomy #page { top: 104px; }
@@ -77,8 +79,18 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-
 #writer { position: absolute; left: 0; right: 0; bottom: 0; height: 90px; border-top: 2px solid; }
 #box { position: absolute; left: 16px; right: 16px; top: 15px; bottom: 15px; border: 2px solid; }
 #words { position: absolute; left: 0; top: 0; right: 54px; width: auto; height: 100%; padding: 5px 12px; border: 0; background: transparent; line-height: 22px; outline: none; }
-#box button { position: absolute; right: 6px; top: 7px; width: 40px; height: 40px; padding: 8px; }
-#box button svg { width: 20px; height: 20px; }
+#box > button { position: absolute; right: 6px; top: 7px; width: 40px; height: 40px; padding: 8px; }
+#box > button svg { width: 20px; height: 20px; }
+#extras { position: absolute; right: 52px; top: 11px; }
+#extras button { float: left; margin-left: 5px; } #extras .gif { width: 40px; padding: 4px 0; font-size: 12px; }
+.extras1 #words { right: 92px; } .extras2 #words { right: 138px; }
+#attached { display: none; position: absolute; left: 0; right: 0; bottom: 90px; height: 76px; padding: 8px 16px; border-top: 2px solid; line-height: 58px; overflow: hidden; white-space: nowrap; }
+#attached img { float: left; height: 58px; max-width: 160px; margin-right: 12px; } #attached button { float: right; margin-top: 13px; }
+.attaching #attached { display: block; } .attaching.writing #page { bottom: 166px; }
+#sheet { top: 72px; bottom: 90px; padding: 16px 20px; z-index: 3; display: none; }
+#sheet .row { margin: 0 0 14px; } #sheet .row button { height: 42px; } #sheet .empty { padding: 30px; }
+.gifs { overflow: hidden; margin-bottom: 10px; } .gifs img { float: left; height: 110px; min-width: 60px; margin: 0 8px 8px 0; border: 2px solid; cursor: pointer; }
+#find { position: absolute; left: 72px; right: 70px; top: 14px; display: none; }
 
 /* the Pinboard */
 #right .bar { height: 46px; padding: 7px 12px; }
@@ -116,7 +128,7 @@ label { display: block; margin: 14px 0 5px; font-size: 12px; letter-spacing: 1px
 small { font-size: 11px; font-weight: bold; }
 .row { margin-top: 12px; overflow: hidden; }
 .row button { float: right; margin-left: 8px; }
-.row button.start { float: left; margin: 0; }
+.row button.start { float: left; margin: 0 8px 0 0; }
 .like { font-size: 13px; padding: 2px 10px; } .like svg { float: left; width: 14px; height: 14px; margin: 3px 6px 0 0; }
 .message { position: relative; padding: 2px 8px 2px 56px; min-height: 26px; }
 .message.first { margin-top: 12px; padding-top: 5px; min-height: 48px; }
@@ -132,6 +144,19 @@ small { font-size: 11px; font-weight: bold; }
 .empty h2 { font-size: 24px; margin-bottom: 6px; }
 #pins .empty { padding: 20px; margin-top: 20px; border: 2px dashed; font-size: 12px; }
 .error { margin: 10px 0; }
+.good { opacity: .8; } .who { cursor: pointer; } .who:hover { text-decoration: underline; }
+button.small { width: 34px; height: 34px; padding: 7px; } button.small.gif { letter-spacing: 0; }
+.bin { float: right; } .card .bin { margin-left: 8px; }
+.message .bin { width: 24px; height: 24px; padding: 2px; margin-left: 6px; opacity: .45; } .message .bin svg { width: 14px; height: 14px; margin: 1px; } .message .bin:hover { opacity: 1; }
+.said { line-height: 34px; } .said .bin, .said button.small { float: right; }
+.talk { margin-top: 12px; } .comments { margin-top: 10px; } .write { padding-top: 12px; border-top: 2px dashed; } .write .row { margin-top: 8px; }
+.face.big { width: 84px; height: 84px; line-height: 80px; font-size: 28px; } .face.open { cursor: pointer; }
+.person .face { float: left; margin-right: 18px; } .person .what { overflow: hidden; } .card .person { overflow: hidden; margin: -16px -20px 0; padding: 16px 20px; }
+.code { word-wrap: break-word; font-size: 17px; } .code { margin-top: 12px; padding: 10px 14px; border: 2px dashed; }
+.thumbs { overflow: hidden; } .thumb { float: left; margin: 12px 12px 0 0; } .thumb img { display: block; height: 80px; border: 2px solid; } .thumb button { margin-top: 4px; }
+.option:first-child { border-top: 0; } .option.flagged { border: 2px solid; padding: 12px; }
+.member { line-height: 34px; } .member .set { margin: 0; } .member .set button { padding: 3px 10px; font-size: 12px; }
+select { width: 100%; height: 42px; padding: 0 30px 0 12px; }
 .lamp { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 1px solid; -webkit-border-radius: 5px; border-radius: 5px; vertical-align: -1px; }
 .asked { max-width: 380px; margin: 4px 0; padding: 12px 16px; border: 2px solid; }
 .asked button { width: 100%; margin-top: 8px; }
@@ -156,14 +181,18 @@ small { font-size: 11px; font-weight: bold; }
   #menu, #middle { left: 264px; right: 286px; }
   #dial { left: 8px; top: 22px; width: 76px; height: 76px; } #time, #day, #date { left: 94px; }
   #name { left: 12px; font-size: 24px; } #name span { width: 11px; height: 18px; } #kind, #status { left: 12px; } #me { right: 8px; }
-  #me .who { width: 60px; } #me button { margin-left: 4px; }
+  #me .me { width: 60px; } #me button { margin-left: 4px; }
+  #extras { right: 52px; top: 3px; width: 34px; } #extras button { float: none; display: block; width: 32px; height: 24px; margin: 0 0 2px; padding: 2px; } #extras .gif { width: 32px; padding: 0; font-size: 11px; line-height: 18px; } #extras svg { margin: 0 auto; }
+  .extras1 #words, .extras2 #words { right: 88px; }
+  #menu .tight { white-space: normal; height: 92px; }
   .someone { float: none; width: auto; margin-right: 0; }
   .chat .what small { display: none; }
   #right .bar { padding: 7px 8px; } #board svg { margin-right: 6px; } #board h1 { font-size: 18px; } #board .count { margin-left: 5px; padding: 0 4px; }
 }
 @media (max-width: 960px) {
-  #menu { padding: 6px 2px; } #menu .item { white-space: normal; font-size: 10px; letter-spacing: -.5px; line-height: 12px; padding: 4px 0; } #menu .icon { width: 34px; height: 34px; padding: 5px; }
-  #badge { left: 10px; } #title, #about { left: 60px; right: 8px; } .tooled #title, .tooled #about { right: 116px; } #tools { top: 20px; right: 8px; } #tools button { padding: 4px 6px; font-size: 12px; }
+  #menu { padding: 6px 2px; } #menu .item { white-space: normal; font-size: 10px; letter-spacing: -.5px; line-height: 12px; padding: 4px 0; } #menu .tight { font-size: 9px; letter-spacing: -1px; } #menu .icon { width: 34px; height: 34px; padding: 5px; }
+  #badge { left: 10px; } #title, #about { left: 60px; right: 8px; } .tooled #title, .tooled #about { right: 116px; } #tools { top: 20px; right: 8px; } #tools button { padding: 4px 6px; font-size: 12px; margin-left: 3px; } #tools button.small { width: 30px; height: 30px; padding: 5px; } #find { left: 60px; right: 50px; }
+  .face.big { width: 60px; height: 60px; line-height: 56px; font-size: 20px; } .member .set { float: none; overflow: hidden; } .member .set button { margin: 0 6px 6px 0; }
 }
 
 /* green */
@@ -188,6 +217,7 @@ small { font-size: 11px; font-weight: bold; }
 .green a { color: hsl(135,90%,80%); }
 .green .lamp { background: #0c3318; } .green .lamp.lit { background: #3cff6e; }
 .green .error, .green #notice, .green #me .leave svg { color: hsl(4,85%,62%); text-shadow: none; }
+.green #sheet, .green #attached { background-color: hsl(140,55%,5%); border-color: hsl(135,85%,68%); } .green .code, .green .write, .green .thumb img, .green .gifs img, .green .option.flagged { border-color: hsl(135,85%,68%); } .green .bad, .green .bin, .green .urgent h2 { color: hsl(4,85%,62%); } .green .error.good { color: hsl(135,90%,60%); }
 .green .face.dim { border-color: hsl(136,40%,28%); } .green .face.lit { border-color: #3cff6e; }
 .green .scroll::-webkit-scrollbar-thumb, .green #channels::-webkit-scrollbar-thumb { background: hsl(136,50%,30%); }
 .green .rim { fill: hsl(140,55%,5%); stroke: hsl(135,85%,68%); } .green .plate { fill: rgba(15,61,29,.35); } .green .mark { stroke: hsl(135,85%,68%); } .green .minute { stroke: hsl(138,60%,36%); } .green .second-hand { stroke: hsl(135,90%,60%); }
@@ -215,6 +245,7 @@ small { font-size: 11px; font-weight: bold; }
 .grey b.new, .grey .mine, .grey a { color: #000080; }
 .grey .lamp { background: #808080; } .grey .lamp.lit { background: #3cff6e; }
 .grey .error, .grey #notice, .grey #me .leave svg { color: #a80000; }
+.grey #sheet, .grey #attached { background-color: #c0c0c0; border-color: #000; } .grey .code, .grey .write, .grey .thumb img, .grey .gifs img, .grey .option.flagged { border-color: #000; } .grey .bad, .grey .bin, .grey .urgent h2 { color: #a80000; } .grey .error.good { color: #005500; }
 .grey .face.dim { border-color: #808080; } .grey .face.lit { border-color: #00b844; -webkit-box-shadow: 0 0 0 2px #00d050, 0 0 8px 2px rgba(0,208,80,.6); box-shadow: 0 0 0 2px #00d050, 0 0 8px 2px rgba(0,208,80,.6); }
 .grey .scroll::-webkit-scrollbar-thumb, .grey #channels::-webkit-scrollbar-thumb { background: #808080; }
 .grey .rim { fill: #c0c0c0; stroke: #000; } .grey .plate { fill: rgba(255,243,163,.35); } .grey .mark { stroke: #000; } .grey .minute { stroke: #007070; } .grey .second-hand { stroke: #000080; }
@@ -241,8 +272,10 @@ small { font-size: 11px; font-weight: bold; }
 .dark b.new, .dark .mine, .dark a { color: #f08cc4; }
 .dark .lamp { background: #55606c; } .dark .lamp.lit { background: #3cff6e; }
 .dark .error, .dark #notice, .dark #me .leave svg { color: #f58079; }
+.dark #sheet, .dark #attached { background-color: #2b333d; border-color: #8b96a3; } .dark .code, .dark .write, .dark .thumb img, .dark .gifs img, .dark .option.flagged { border-color: #8b96a3; } .dark .bad, .dark .bin, .dark .urgent h2 { color: #f58079; } .dark .error.good { color: #7fe0b0; }
 .dark .face.dim { border-color: #56616d; } .dark .face.lit { border-color: #3cff6e; }
 .dark .scroll::-webkit-scrollbar-thumb, .dark #channels::-webkit-scrollbar-thumb { background: #6d7885; }
 .dark .rim { fill: #2b333d; stroke: #e6ecf2; } .dark .plate { fill: rgba(84,26,92,.35); } .dark .mark { stroke: #e6ecf2; } .dark .minute { stroke: #3f9a97; } .dark .second-hand { stroke: #f08cc4; }
 /* after the screens, whose panels and buttons have colours of their own */
 #words { background: transparent !important; } #allread button { background: transparent !important; border-color: transparent !important; }
+select { background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23909090' stroke-width='2'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: 97% 50% !important; }
