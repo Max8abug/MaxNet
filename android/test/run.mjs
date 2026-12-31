@@ -173,13 +173,16 @@ test("attaching opens the phone's picker", async () => {
 test("other sites open in the browser, not in the app", async () => {
   await page.evaluate(() => { location.href = "https://example.com/"; });
   await until("another app", () => !inFront());
-  launch();
+  await wait(6000); // a new phone's browser shows a welcome page first
+  await picture("8-browser");
+  press("HOME"); launch();
+  await until("the app", inFront);
   assert.match(page.url(), /\/companion\/$/);
 });
 test("turns with the phone", async () => {
   shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1");
   await until("landscape", () => page.evaluate(() => innerWidth > innerHeight));
-  await wait(1000); await picture("8-landscape");
+  await wait(1000); await picture("9-landscape");
   shell("settings put system user_rotation 0");
   await until("portrait", () => page.evaluate(() => innerWidth < innerHeight));
 });
@@ -187,7 +190,7 @@ test("says when the site is down, recovers, and stays signed in", async () => {
   cut = true; for (const socket of open) socket.destroy();
   shell(`am force-stop ${APP}`); launch();
   await device.wait({ text: "NO SIGNAL" }, { timeout: 30_000 });
-  await picture("9-offline");
+  await picture("10-offline");
   cut = false;
   await device.tap({ text: /try again/i });
   await attach();
