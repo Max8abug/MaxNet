@@ -54,11 +54,13 @@ async function objects(name, clang, list) {
 function startTheOldWay(file) {
   const app = readFileSync(file);
   const commands = [];
-  let text;
+  let text, vars;
   for (let at = 32, left = app.readUInt32LE(16); left--; at += app.readUInt32LE(at + 4)) commands.push(app.subarray(at, at + app.readUInt32LE(at + 4)));
   const first = Math.min(...commands.filter((one) => one.readUInt32LE(0) === 0x19).flatMap((segment) => {
     if (segment.toString("latin1", 8, 14) === "__TEXT") text = segment.readBigUInt64LE(24);
-    return Array.from({ length: segment.readUInt32LE(64) }, (_, i) => segment.readUInt32LE(72 + i * 80 + 48)).filter(Boolean);
+    const parts = Array.from({ length: segment.readUInt32LE(64) }, (_, i) => 72 + i * 80);
+    for (const at of parts) if (segment.toString("latin1", at, at + 14) === "__program_vars") vars = segment.readUInt32LE(at + 48);
+    return parts.map((at) => segment.readUInt32LE(at + 48)).filter(Boolean);
   }));
   const changed = commands.map((one) => {
     if (one.readUInt32LE(0) !== 0x80000028) return Buffer.from(one);
@@ -67,6 +69,7 @@ function startTheOldWay(file) {
     thread.writeBigUInt64LE(text + one.readBigUInt64LE(8), 16 + 16 * 8); // the instruction to begin at
     return thread;
   });
+  if (!vars || app.readBigUInt64LE(vars) !== text) throw new Error("The app would tell the system a wrong address for itself (start.c).");
   const all = Buffer.concat(changed);
   if (changed.filter((one) => one.readUInt32LE(0) === 5).length !== 1 || 32 + all.length > first) throw new Error("The start of the app could not be changed.");
   app.fill(0, 32, first);
@@ -97,7 +100,7 @@ if (flag("--bridge")) {
   mkdirSync(inside("Resources"));
   execFileSync("clang", [...mac, "-fuse-ld=lld", "-nostartfiles", "-Wl,-e,start", "-Wl,-no_pie", "-Wl,-headerpad,0x400", "-Wl,-dead_strip", "-Wl,-no_function_starts",
     ...made, ...["Cocoa", "WebKit", "IOKit"].flatMap((name) => ["-framework", name]), "-o", inside("MacOS", "MaxNet")], { stdio: "inherit" });
-  if (!flag("--diag")) startTheOldWay(inside("MacOS", "MaxNet"));
+  startTheOldWay(inside("MacOS", "MaxNet"));
   writeFileSync(inside("Resources", "roots.pem"), rootCertificates.join("\n") + "\n");
   writeFileSync(inside("Resources", "MaxNet.icns"), readFileSync(src("MaxNet.icns")));
   writeFileSync(inside("PkgInfo"), "APPL????");
