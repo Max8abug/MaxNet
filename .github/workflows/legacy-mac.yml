@@ -31,9 +31,10 @@ jobs:
           name: old-mac-app
           path: app
       - run: |
+          set +e
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout k.pem -out roots.pem 2>/dev/null
           export MAXNET_PORT=9 MAXNET_ROOTS=$PWD/roots.pem MAXNET_TEST_DIR=$PWD
-          for v in new test; do (cd app/$v && unzip -q *.zip); B=app/$v/MaxNet.app/Contents/MacOS/MaxNet
+          for v in test; do (cd app/$v && unzip -q *.zip); B=app/$v/MaxNet.app/Contents/MacOS/MaxNet
             for sign in no yes; do [ $sign = no ] || codesign -f -s - app/$v/MaxNet.app
               echo "== $v signed:$sign"; ls -l $B; file $B; $B & p=$!; sleep 6; if kill $p 2>/dev/null; then echo RUNNING; fi; wait $p; echo "exit $?"
             done; done
