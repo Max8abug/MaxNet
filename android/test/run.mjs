@@ -279,21 +279,33 @@ test("signing out stops the notifications", async () => {
 if (process.env.NEWER_APKS) {
   const installed = () => shell(`dumpsys package ${APP}`).match(/versionName=(\S+)/)?.[1];
   const offer = (version) => { offered = { version, code: Number(version.split(".")[1]) * 100, file: path.join(process.env.NEWER_APKS, `${version}.apk`) }; };
-  test("a newer version is offered, and installs after Android asks", async () => {
-    shell(`am force-stop ${APP}`); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); shell(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
-    offer("0.2.0"); launch();
-    await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture("11-update");
-    await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
-    await until("Android's question", () => /packageinstaller/i.test(front()), 40); await wait(1500); await picture("11a-android-asks");
-    await device.tap({ text: /^(Update|UPDATE|Install|INSTALL)$/ }, { timeout: 15_000 });
-    await until("the new version", () => installed() === "0.2.0", 60);
-    await until("a notification to open it again", () => notes().join().includes("now version 0.2.0"));
+  /** Agrees in the app, then to whatever Android itself wants to know. Returns what that was. */
+  const update = async (version) => {
+    shell(`am force-stop ${APP}`); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); // as if an hour had passed
+    offer(version); launch();
+    await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture(`11-update-${version}`);
+    await device.tap({ text: /^update$/i, clazz: "android.widget.Button" }, { timeout: 15_000 });
+    const asked = [];
+    await until(version, async () => {
+      if (installed() === version) return true;
+      const now = front();
+      if (!/packageinstaller|com\.android\.settings/i.test(now)) return false;
+      await wait(1000); await picture(`11-asks-${version}-${asked.length}`);
+      if (now.includes("com.android.settings")) { asked.push("allow"); await device.tap({ clazz: "android.widget.Switch" }, { timeout: 5000 }).catch(() => {}); await wait(1000); press("BACK"); }
+      else { const button = await Promise.any([/^settings$/i, /^(update|install)$/i].map((text) => device.tap({ text }, { timeout: 5000 }).then(() => text.source))).catch(() => "nothing"); asked.push(button); }
+      await wait(1500);
+      return false;
+    }, 90);
+    console.log(`      ${version}: Android asked ${asked.join(", ") || "nothing"}`);
+    return asked;
+  };
+  test("a newer version is offered and installs", async () => {
+    await update("0.2.0");
+    await until("a notification to open it again", () => notes().join().includes("now version 0.2.0")); await picture("11-updated");
   });
-  test("later ones install as soon as someone agrees", async () => {
+  test("the next one installs without a question from Android", async () => {
     await wait(31_000); // Android wants half a minute between two
-    offer("0.3.0"); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); launch();
-    await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 30_000 });
-    await until("the newest version", () => installed() === "0.3.0", 60);
+    assert.deepEqual(await update("0.3.0"), []);
     launch(); await attach(); await id("text-app-title").waitFor();
   });
 }
