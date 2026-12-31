@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useGetDesktopState, getGetDesktopStateQueryKey, useGetSiteContent, getGetSiteContentQueryKey, useHealthCheck, getHealthCheckQueryKey } from "@workspace/api-client-react";
 import { Newspaper, Radio, Tv, MessagesSquare, Brush, Users, Globe, Settings2, LogIn, Power, Bell, LayoutGrid, CircleUserRound, AlertTriangle, RotateCw, ShieldCheck } from "lucide-react";
+import { CallContext, useCalls } from "@/lib/use-calls";
+import { IncomingCall } from "@/components/incoming-call";
 import { useVoice } from "@/lib/use-voice";
 import { AnalogClock } from "@/components/clock";
 import { ConversationPicker } from "@/components/conversation-picker";
@@ -77,11 +79,14 @@ export default function Home() {
   }, [view, capabilityQuery.isLoading, capabilities?.canOpen, user?.username]);
   useSharedAccount(user?.username, !st.isLoading);
   const voice = useVoice(user?.username);
+  const calls = useCalls(user?.username, voice);
+  const { start } = calls;
+  const caller = useMemo(() => user && { me: user.username, start: (name: string) => void start(name) }, [user?.username, start]);
   const { run } = useAct();
   const onYou = view.kind === "pane" && view.pane === "settings";
   useAndroidApp({
     username: user?.username, loaded: !!state?.connected && (!!user || !state.notice) && !st.isError, inCall: !!voice.active, setView,
-    leaveVoice: () => void voice.leave(),
+    leaveVoice: () => void (calls.current ? calls.hangUp() : voice.leave()),
     back: () => {
       if (narrow ? screen === "chats" : view.kind === "chat" && view.source === "global") return false;
       if (narrow && screen === "view" && !onYou) setScreen(tab); else goHome();
@@ -124,6 +129,7 @@ export default function Home() {
           </div>
         );
   const dialogs = <>
+      <IncomingCall calls={calls} avatarUrl={state?.users.find((one) => one.username === calls.incoming?.from)?.avatarUrl} onAccept={(name) => setView({ kind: "chat", source: "dm", target: name })} />
       <LoginDialog open={loginOpen} onOpenChange={setLoginOpen} siteUrl={state?.siteUrl} />
       <CreateRoomDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={(id) => setView({ kind: "chat", source: "room", target: id })} />
       <JoinRoomDialog open={joinOpen} onOpenChange={setJoinOpen} />
@@ -140,7 +146,7 @@ export default function Home() {
     const inChat = screen === "view" && view.kind === "chat";
     const atCall = inChat && view.source === "room" && !!voice.active && view.target === voice.active.room && view.channel === voice.active.channel;
     return (
-      <div className="flex h-[100dvh] flex-col overflow-hidden bg-card" data-testid="phone-layout">
+      <CallContext.Provider value={caller}><div className="flex h-[100dvh] flex-col overflow-hidden bg-card" data-testid="phone-layout">
         {screen !== "view" && (
           <header className="titlebar flex shrink-0 items-center gap-3 border-b-2 border-foreground px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -174,7 +180,7 @@ export default function Home() {
               </PhoneBack.Provider>
             )}
         </div>
-        {!atCall && <div className="shrink-0 empty:hidden [&>*]:mt-2"><VoiceBar voice={voice} state={state} setView={setView} /></div>}
+        {!atCall && <div className="shrink-0 empty:hidden [&>*]:mt-2"><VoiceBar voice={voice} calls={calls} state={state} setView={setView} /></div>}
         {/* A conversation gets the whole screen, above all with the keyboard open. */}
         {!inChat && (
           <nav className="grid shrink-0 grid-cols-4 border-t-2 border-foreground bg-card" aria-label="Main">
@@ -189,12 +195,12 @@ export default function Home() {
           </nav>
         )}
         {dialogs}
-      </div>
+      </div></CallContext.Provider>
     );
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col gap-3 p-3 lg:grid lg:h-[100dvh] lg:grid-cols-[272px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
+    <CallContext.Provider value={caller}><div className="flex min-h-[100dvh] flex-col gap-3 p-3 lg:grid lg:h-[100dvh] lg:grid-cols-[272px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
       {/* clock, upper left */}
       <section className="sticker rounded-2xl bg-card px-4 py-3">
         <AnalogClock timeZone={user?.timeZone ?? undefined} />
@@ -238,7 +244,7 @@ export default function Home() {
       {/* conversation picker */}
       <aside className="sticker order-3 flex max-h-[45vh] min-h-0 flex-col rounded-2xl bg-sidebar pt-2 lg:order-none lg:max-h-none">
         {picker}
-        <VoiceBar voice={voice} state={state} setView={setView} />
+        <VoiceBar voice={voice} calls={calls} state={state} setView={setView} />
       </aside>
 
       {/* main box */}
@@ -253,6 +259,6 @@ export default function Home() {
       </aside>
 
       {dialogs}
-    </div>
+    </div></CallContext.Provider>
   );
 }

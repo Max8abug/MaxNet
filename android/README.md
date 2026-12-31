@@ -56,3 +56,6 @@ GitHub runs it for every change here and keeps the test app and screenshots
   MaxNet needs no camera permission. Social shrinks photos over 3 MB before it sends them.
 - The app asks the site for a newer version when it opens, once an hour at most, and in the background while someone is
   signed in (`Updates.java`). It installs the update itself. Android asks before the first one.
+- After someone allows notifications, the app asks once to be exempt from Android's battery saving. Otherwise Android checks
+  for messages ever more rarely in apps that are seldom opened.
+- Calls ring while MaxNet is open. While it is closed, a missed call is announced with the next check.

@@ -96,6 +96,11 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await id("input-username").fill(ANN); await id("input-password").fill(PASSWORD);
   await id("button-login").click();
   await allow("permission_allow_button");
+  await device.wait({ text: "Get messages on time?" }, { timeout: 20_000 }); await picture("2-on-time");
+  await device.tap({ text: /^(Continue|CONTINUE)$/ }, { timeout: 15_000 });
+  await device.tap({ text: /^(Allow|ALLOW)$/ }, { timeout: 20_000 });
+  await until("the exemption", () => shell("dumpsys deviceidle whitelist").includes(APP));
+  await until("the app", inFront);
   await signedIn();
   await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
   await wait(1500); await picture("2-signed-in");
@@ -193,6 +198,23 @@ test("its notification leaves the call", async () => {
   await until("the app", inFront);
   await id("button-voice-join").waitFor();
 });
+test("someone calls, and answering starts the call", async () => {
+  const ring = async (reply) => {
+    const call = await ask("admin", "POST", "/companion/api/desktop/call", { action: "start", to: ANN });
+    await id("incoming-call").waitFor({ timeout: 15_000 });
+    if (reply === "accept") await picture("6a-called");
+    await id(`button-${reply}-call`).click();
+    return call.id;
+  };
+  const state = async (call) => (await ask("admin", "GET", `/companion/api/desktop/call?id=${call}`)).state;
+  const declined = await ring("decline");
+  await until("declined", async () => (await state(declined)) === "declined");
+  const call = await ring("accept");
+  await until("the call", calling); assert.equal(await state(call), "answered");
+  await id("text-call-with").waitFor(); await picture("6b-on-a-call");
+  await id("button-voice-disconnect").click();
+  await until("the end", async () => !calling() && (await state(call)) === "ended");
+});
 test("attaching opens the phone's picker", async () => {
   await id("button-phone-back").click();
   await id("button-conversation-global").click();
@@ -277,6 +299,26 @@ test("says when the site is down, recovers, and stays signed in", async () => {
   await attach();
   await signedIn();
 });
+test("an invite, a missed call and a newer version are announced while it is closed", async () => {
+  press("HOME"); await wait(3000);
+  offered = { version: "9.9.9", code: 999999, file: "" };
+  const { id: den } = await ask("admin", "POST", "/companion/api/desktop/action", { action: "createRoom", name: "The Den" });
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "invite", target: den, username: ANN });
+  const { id: call } = await ask("admin", "POST", "/companion/api/desktop/call", { action: "start", to: ANN });
+  await ask("admin", "POST", "/companion/api/desktop/call", { action: "end", id: call });
+  await until("all three", async () => {
+    shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000);
+    const all = notes().join(); return all.includes("Invitation to The Den") && all.includes(`Missed call from ${ADMIN}`) && all.includes("MaxNet 9.9.9 is out");
+  }, 90);
+  shell("cmd statusbar expand-notifications"); await wait(1500); await picture("8-announced"); shell("cmd statusbar collapse"); await wait(1000);
+  offered = null;
+  launch(); await attach();
+  await page.locator("[data-testid=button-phone-back], [data-testid=tab-chats]").first().click(); await id("tab-chats").click();
+  await page.locator("button", { hasText: ADMIN }).first().click();
+  await id("button-accept-room-invite").click();
+  await until("the room", async () => (await id("text-chat-title").textContent()).includes("The Den")); await picture("8a-joined");
+  await id("button-phone-back").click();
+});
 test("signing out stops the notifications", async () => {
   await id("tab-you").click();
   await id("button-logout").click();
@@ -325,8 +367,6 @@ let failed = 0;
 try {
   await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
   await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
-  await ask("admin", "GET", "/api/ranks"); // makes the standard ranks on a new site
-  await ask("admin", "POST", "/api/ranks/assign", { username: ANN, rank: "vip" }); // direct messages need a rank
   // A slow emulator's home screen can stop responding, and the box about it covers the app.
   shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);

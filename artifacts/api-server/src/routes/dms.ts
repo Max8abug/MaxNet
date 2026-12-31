@@ -3,21 +3,20 @@ import {
   db, dmsTable, usersTable, dmGroupsTable, dmGroupMembersTable, dmReportsTable,
 } from "@workspace/db";
 import { and, eq, or, desc, isNull, sql, inArray } from "drizzle-orm";
-import { requireAuth, requireAdmin, isAdminUsername } from "../lib/auth";
+import { requireAuth, requireAdmin } from "../lib/auth";
 import { isBanned, audit } from "./social";
-import { getUserPermissions } from "./ranks";
 import { sendPushToUser } from "../lib/push";
 import { expandEmojiShortcodes } from "../lib/emoji-shortcodes";
 import { appStorage } from "../lib/app-storage";
 import { chatMediaId, chatMediaMime, newChatMediaKey, parseChatAttachment } from "../lib/chat-attachments";
-import { invitesIn, onInviteSent } from "../lib/room-invites";
+import { invitesIn, onMessageSent } from "../lib/room-invites";
 import { normalizeGifUrl } from "../lib/gif-links";
 
 const router: IRouter = Router();
 
-onInviteSent((from, to, text) => {
+onMessageSent((from, to, text, title, url) => {
   void audit("dm", "send", from, to, text);
-  void sendPushToUser(to, { title: `${from} invited you to a room`, body: text, tag: `dm:${from}`, kind: "dm", url: "/desktop" }).catch(() => {});
+  void sendPushToUser(to, { title, body: text, tag: `dm:${from}`, kind: "dm", url }).catch(() => {});
 });
 
 function dmsWithMediaUrl<T extends { imageObjectKey?: string | null; videoObjectKey?: string | null; imageUrl?: string | null; videoUrl?: string | null }>(row: T) {
@@ -31,24 +30,13 @@ function dmsWithMediaUrl<T extends { imageObjectKey?: string | null; videoObject
   };
 }
 
-async function canReceiveDMs(username: string): Promise<boolean> {
-  if (isAdminUsername(username)) return true;
-  const perms = await getUserPermissions(username);
-  return perms.includes("dm");
-}
-
 router.get("/dms/contacts", requireAuth, async (_req, res) => {
-  const all = await db.select({
+  res.json(await db.select({
     username: usersTable.username,
     avatarUrl: usersTable.avatarUrl,
     rank: usersTable.rank,
     isAdmin: usersTable.isAdmin,
-  }).from(usersTable);
-  const contacts: any[] = [];
-  for (const u of all) {
-    if (await canReceiveDMs(u.username)) contacts.push(u);
-  }
-  res.json(contacts);
+  }).from(usersTable));
 });
 
 async function groupForUser(id: number, username: string) {
@@ -103,9 +91,6 @@ router.post("/dms/groups", requireAuth, async (req, res) => {
     const [exists] = await db.select({ username: usersTable.username })
       .from(usersTable).where(eq(usersTable.username, member)).limit(1);
     if (!exists) { res.status(400).json({ error: `User not found: ${member}` }); return; }
-    if (member !== me && !(await canReceiveDMs(member))) {
-      res.status(403).json({ error: `${member} does not accept DMs` }); return;
-    }
   }
   const result = await db.transaction(async (tx) => {
     const [group] = await tx.insert(dmGroupsTable).values({ name, createdBy: me }).returning();
@@ -270,7 +255,8 @@ router.post("/dms/:other", requireAuth, async (req, res) => {
     if (!imageMedia && !normalizedImageUrl) { res.status(400).json({ error: "Choose an image attachment or valid GIF URL." }); return; }
   }
   if (await isBanned(me)) { res.status(403).json({ error: "You are banned." }); return; }
-  if (!(await canReceiveDMs(other))) { res.status(403).json({ error: "User does not accept DMs" }); return; }
+  const [person] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.username, other)).limit(1);
+  if (!person) { res.status(404).json({ error: "User not found" }); return; }
   const trimmed = expandEmojiShortcodes(rawBody);
   let imageObjectKey: string | null = null;
   let videoObjectKey: string | null = null;

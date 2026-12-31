@@ -8,7 +8,6 @@ import {
   fetchDMGroupMessages,
   fetchDMGroups,
   fetchDMs,
-  isRoomInvite,
   fetchDMReports,
   markDMGroupRead,
   markDMsRead,
@@ -22,7 +21,7 @@ import {
   type DMMessage,
   type DMReport,
 } from "../lib/api";
-import { useAuth, hasPermission } from "../lib/auth-store";
+import { useAuth } from "../lib/auth-store";
 import { Avatar } from "./Avatar";
 import { formatLocalDate, formatLocalTime, parseServerDate, siteDateKey } from "../lib/dates";
 import { getServerNow } from "../lib/server-clock";
@@ -44,8 +43,6 @@ type Selection = { kind: "direct"; username: string } | { kind: "group"; id: num
 
 export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   const user = useAuth((s) => s.user);
-  const ranks = useAuth((s) => s.ranks);
-  const refreshRanks = useAuth((s) => s.refreshRanks);
   const [convos, setConvos] = useState<DMConversation[]>([]);
   const [groups, setGroups] = useState<DMGroup[]>([]);
   const [contacts, setContacts] = useState<DMContact[]>([]);
@@ -62,7 +59,6 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   const scroll = useRef<HTMLDivElement>(null);
 
   useEffect(() => { if (initialPeer) setSelection({ kind: "direct", username: initialPeer }); }, [initialPeer]);
-  useEffect(() => { void refreshRanks(); }, [refreshRanks]);
 
   async function loadConversations() {
     try {
@@ -151,18 +147,6 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   }
 
   if (!user) return <div className="p-2 text-xs">Log in to use DMs.</div>;
-  if (!hasPermission(user, "dm", ranks)) return (
-    <div className="p-2 text-xs">
-      {/* Anyone can be invited to a room, also those who can't chat here. */}
-      {convos.filter((conversation) => isRoomInvite(conversation.lastBody)).map((conversation) => (
-        <div key={conversation.partner} className="win98-inset bg-white p-2 mb-2">
-          <p className="mb-2 break-words"><b>{conversation.partner}:</b> {conversation.lastBody}</p>
-          <a className="win98-button inline-block px-2 text-black no-underline" href={`/companion/?dm=${encodeURIComponent(conversation.partner)}`}>Open Social</a>
-        </div>
-      ))}
-      DMs require VIP rank or higher. Ask an admin.
-    </div>
-  );
 
   const totalUnread = convos.reduce((sum, item) => sum + (item.unread || 0), 0)
     + groups.reduce((sum, item) => sum + (item.unread || 0), 0);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useGetMessages, getGetMessagesQueryKey, type DesktopState, type GetMessagesParams, type RoomInvite } from "@workspace/api-client-react";
-import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, PhoneOff, ScreenShare, ScreenShareOff, Users, Pencil } from "lucide-react";
+import { Globe2, Hash, Volume2, Search, Loader2, UserPlus, LogOut, Plus, X, RotateCw, Lock, Mic, Phone, PhoneOff, ScreenShare, ScreenShareOff, Users, Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -11,6 +11,7 @@ import { InviteDialog, ChannelDialog, RenameRoomDialog } from "@/components/room
 import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { DeleteButton, useStaff } from "@/components/staff";
 import { useAct, useSite, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
+import { useCall } from "@/lib/use-calls";
 import { useToast } from "@/hooks/use-toast";
 import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const { run } = useAct();
   const site = useSite();
   const staff = useStaff(state);
+  const call = useCall();
   const canDelete = view.source === "global" ? staff.canDelete
     : view.source === "room" && !!me && !!room && (staff.isAdmin || room.owner === me || room.moderators.includes(me));
   const remove = (id: string) => view.source === "global"
@@ -92,6 +94,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
         </div>
         <div className="flex items-center gap-1">
           {!isVoice && <IconBtn onClick={() => { setSearchOpen((o) => !o); setSearch(""); }} label="Search messages" testid="button-toggle-search" active={searchOpen}><Search className="h-4 w-4" /></IconBtn>}
+          {view.source === "dm" && call && view.target !== me && <IconBtn onClick={() => call.start(view.target)} label={"Call " + view.target} testid="button-call"><Phone className="h-4 w-4" /></IconBtn>}
           {room && <IconBtn onClick={() => setInviteOpen(true)} label="Invite" testid="button-invite"><UserPlus className="h-4 w-4" /></IconBtn>}
           {room && me && <IconBtn onClick={() => setMembersOpen(true)} label="Room members and moderation" testid="button-room-members"><Users className="h-4 w-4" /></IconBtn>}
           {room && <IconBtn onClick={() => setLeaveOpen(true)} label="Leave room" testid="button-leave-room"><LogOut className="h-4 w-4" /></IconBtn>}

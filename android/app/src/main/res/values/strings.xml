@@ -16,6 +16,10 @@
     <string name="channel_news">Site news</string>
     <string name="update_title">Update available</string>
     <string name="update_body">MaxNet %1$s is out. Install it now? The app closes for a moment, and you stay signed in.</string>
+    <string name="awake_title">Get messages on time?</string>
+    <string name="awake_body">Android stops looking for new messages in apps you don\'t open often. Allow MaxNet to run in the background, and it keeps checking about every 15 minutes.</string>
+    <string name="awake_yes">Continue</string>
+    <string name="awake_no">Not now</string>
     <string name="update_get">Update</string>
     <string name="update_loading">Getting the update…</string>
     <string name="update_failed">The update didn\'t work. The app will offer it again later.</string>

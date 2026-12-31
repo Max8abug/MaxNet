@@ -6,10 +6,11 @@ export type RoomInvite = { room: string; roomName: string; state: "waiting" | "j
 export const INVITE_TEXT = "You're invited to the room ";
 export const inviteText = (room: string) => `${INVITE_TEXT}"${room}" in Social. Open Social and press Accept invite.`;
 
-type Sent = (from: string, to: string, text: string) => void;
+type Sent = (from: string, to: string, text: string, title: string, url: string) => void;
 let tell: Sent = () => {};
-/** The website's messages announce it, like any other. */
-export const onInviteSent = (listener: Sent) => { tell = listener; };
+/** Lets the website announce what Social sends someone, like its own messages. */
+export const onMessageSent = (listener: Sent) => { tell = listener; };
+export const announceMessage = (from: string, to: string, text: string, title: string, url = "/desktop") => tell(from, to, text, title, url);
 
 /** Invites one person by sending them a direct message. Says why not if that can't be done. */
 export async function invitePerson(from: { id: number; username: string }, name: string, room: { id: string; name: string }, code: string): Promise<{ error: string } | { id: number; username: string }> {
@@ -30,7 +31,7 @@ export async function invitePerson(from: { id: number; username: string }, name:
     await client.query(`INSERT INTO companion_invites (code,room_id,recipient,created_by,expires_at,dm_id)
       VALUES ($1,$2,$3,$4,now()+interval '7 days',$5)`, [code, room.id, person.username, from.id, message.rows[0].id]);
     await client.query("COMMIT");
-    tell(from.username, person.username, text);
+    announceMessage(from.username, person.username, text, `${from.username} invited you to a room`);
     return person;
   } catch (error) { await client.query("ROLLBACK"); throw error; }
   finally { client.release(); }

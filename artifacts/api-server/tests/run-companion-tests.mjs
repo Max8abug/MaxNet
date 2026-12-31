@@ -308,7 +308,7 @@ export const pool = {query: async (sql) => {
   const psql = ["-h", directory, "-p", "55487", "-U", "companion_test", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"];
   command("psql", psql, `CREATE TABLE website_sentinel (value text); INSERT INTO website_sentinel VALUES ('preserved');\nBEGIN;\n${companionSchema}\nCOMMIT;\nBEGIN;\n${companionSchema}\nCOMMIT;`);
   const rows = command("psql", psql, "SELECT value FROM website_sentinel; SELECT count(*) FROM pg_tables WHERE tablename LIKE 'companion_%';");
-  assert.equal(rows.trim(), "preserved\n12");
+  assert.equal(rows.trim(), "preserved\n13");
   command("psql", psql, `INSERT INTO companion_rooms (id,name,owner_id,owner,avatar_media_key,avatar_media_type)
     VALUES ('room-test','Test room',1,'owner','companion-room-avatar/test.png','image/png');
     INSERT INTO companion_members (room_id,user_id,username) VALUES

@@ -18,6 +18,7 @@ import {
   setRoomModerator, moderateRoomMember,
   deleteRoomMessage, upsertNotification, updateNewsNotifications, notificationsFor, markRead,
 } from "../lib/companion";
+import { MISSED_TEXT } from "../lib/calls";
 import { INVITE_TEXT, invitePerson, inviteText } from "../../lib/room-invites";
 
 const router: IRouter = Router();
@@ -315,7 +316,7 @@ async function fillInbox(user: Identity, news: ReturnType<typeof newsItem>[], co
   await Promise.all(news.slice(0, 20).map(n => upsertNotification({ id: `news:${n.id}`, userId: user.id, kind: "news", title: n.title, body: n.body, source: "news", target: n.id, createdAt: n.createdAt })));
   for (const d of conversations.filter((c: any) => c.unread > 0)) {
     if (d.lastBody.startsWith(INVITE_TEXT)) continue; // has a note of its own, with a button
-    await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
+    await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: d.lastBody === MISSED_TEXT ? `Missed call from ${d.username}` : `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
   }
   const escaped = user.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const m of chat.filter(m => m.author !== user.username && new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(m.body || ""))) {

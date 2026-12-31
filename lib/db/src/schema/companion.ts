@@ -96,18 +96,28 @@ export const appReads = pgTable("companion_reads", {
 export const appVoicePeers = pgTable("companion_voice_peers", {
   userId: integer("user_id").primaryKey(),
   username: text("username").notNull(),
-  roomId: text("room_id").notNull().references(() => appRooms.id, { onDelete: "cascade" }),
-  channelId: text("channel_id").notNull().references(() => appChannels.id, { onDelete: "cascade" }),
+  roomId: text("room_id").notNull(),
+  channelId: text("channel_id").notNull(),
   lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const appVoiceSignals = pgTable("companion_voice_signals", {
   id: serial("id").primaryKey(),
-  roomId: text("room_id").notNull().references(() => appRooms.id, { onDelete: "cascade" }),
-  channelId: text("channel_id").notNull().references(() => appChannels.id, { onDelete: "cascade" }),
+  roomId: text("room_id").notNull(),
+  channelId: text("channel_id").notNull(),
   fromUser: text("from_user").notNull(),
   toUser: text("to_user").notNull(),
   kind: text("kind").notNull(),
   payload: jsonb("payload").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("companion_signal_recipient").on(t.toUser, t.id)]);
+
+/** Calls between two people. Their voices use the two tables above, with "call" as the room. */
+export const appCalls = pgTable("companion_calls", {
+  id: text("id").primaryKey(),
+  callerId: integer("caller_id").notNull(),
+  calleeId: integer("callee_id").notNull(),
+  state: text("state").notNull().default("ringing"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  answeredAt: timestamp("answered_at", { withTimezone: true }),
+}, (t) => [index("companion_call_people").on(t.calleeId, t.callerId, t.createdAt)]);

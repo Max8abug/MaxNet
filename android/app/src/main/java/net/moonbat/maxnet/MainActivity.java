@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
@@ -17,7 +18,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -319,7 +322,7 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !prefs().getBoolean("asked", false)) {
                     prefs().edit().putBoolean("asked", true).apply();
                     requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATIONS);
-                }
+                } else askToStayAwake();
                 // Only now does the page know whose conversations it may open.
                 signedInPage = true;
                 showOpening(5);
@@ -416,6 +419,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == NOTIFICATIONS) { askToStayAwake(); return; }
         if (code != MICROPHONE || microphone == null) return;
         PermissionRequest request = microphone;
         microphone = null;
@@ -483,6 +487,19 @@ public class MainActivity extends Activity {
     }
 
     /** The app is not in a store, so it looks for new versions itself, at most once a day. */
+    /** Android looks for messages ever more rarely in apps that are seldom opened, down to once a day, unless they are exempt. */
+    @SuppressLint("BatteryLife") private void askToStayAwake() {
+        if (prefs().getBoolean("askedAwake", false) || !getSystemService(NotificationManager.class).areNotificationsEnabled()) return;
+        if (getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) return;
+        prefs().edit().putBoolean("askedAwake", true).apply();
+        new AlertDialog.Builder(this).setTitle(R.string.awake_title).setMessage(R.string.awake_body)
+            .setPositiveButton(R.string.awake_yes, (dialog, which) -> {
+                try { startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (ActivityNotFoundException error) { note("no battery setting: " + error); }
+            })
+            .setNegativeButton(R.string.awake_no, null).show();
+    }
+
     private void checkForUpdate(boolean now) {
         if (asking || (!now && !Updates.mayAsk(this))) return;
         new Thread(() -> {
