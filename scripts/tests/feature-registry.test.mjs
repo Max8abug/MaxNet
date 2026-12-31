@@ -50,6 +50,52 @@ const directLauncherFeatureIds = new Set([...activeFeatureIds].filter((id) => !g
 const protectedIds = new Set(PROTECTED_LAUNCHER_IDS);
 const desktop = parse(read("artifacts/photo-desktop/src/components/Taskbar.tsx"));
 const mobile = parse(read("artifacts/photo-desktop/src/components/MobileShell.tsx"));
+// Run the real app list with its UI, store and network imports replaced, so the
+// checks see what My Computer and the desktop shortcuts would actually show.
+function loadDesktopApps() {
+  const state = { user: null, siteSettings: { archivedFeatures: [] } };
+  let approved = [];
+  const load = (path, modules) => {
+    const { outputText } = ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    const module = { exports: {} };
+    new Function("require", "module", "exports", outputText)((name) => {
+      assert.ok(Object.hasOwn(modules, name), `Unexpected import in ${path}: ${name}`);
+      return modules[name];
+    }, module, module.exports);
+    return module.exports;
+  };
+  const lib = "artifacts/photo-desktop/src/lib/";
+  const apps = load(`${lib}desktop-apps.ts`, {
+    react: { useEffect() {}, useMemo: (make) => make(), useState: () => [approved, () => {}] },
+    "@workspace/feature-registry": registry,
+    "./api": {},
+    "./auth-store": { useAuth: (select) => select(state) },
+    "./game-ports": load(`${lib}game-ports.ts`, {}),
+    "./pixel-icons": { cartridge: () => "game", windowIcon: () => "app" },
+    "../store": {},
+  });
+  return {
+    ...apps,
+    /** Everything My Computer lists for this person. */
+    listed({ archived = [], isAdmin = false, approvedPorts = [] } = {}) {
+      state.user = isAdmin ? { isAdmin } : null;
+      state.siteSettings.archivedFeatures = archived;
+      approved = approvedPorts;
+      return apps.useDesktopApps();
+    },
+  };
+}
+const desktopApps = loadDesktopApps();
+const portedGameIds = desktopApps.GAMES.filter((game) => game.gameId).map((game) => game.id);
+const variable = (source, name) => nodes(source, ts.isVariableDeclaration).find((n) => n.name.getText() === name);
+const compact = (node) => node.getText().replace(/\s+/g, "");
+const inside = (node, ancestor) => {
+  for (let at = node; at; at = at.parent) if (at === ancestor) return true;
+  return false;
+};
+// The cascading Start menu, and the helper that builds its archivable entries.
+const cascade = variable(desktop, "startMenu");
+const cascadeApp = variable(desktop, "app");
 const functions = new Map(nodes(desktop, ts.isFunctionDeclaration).filter((n) => n.name).map((n) => [n.name.text, n]));
 
 function launchTypes(action) {
@@ -58,6 +104,15 @@ function launchTypes(action) {
   function inspect(node) {
     for (const prop of nodes(node, ts.isPropertyAssignment)) {
       if (prop.name.getText() === "type" && literal(prop.initializer)) types.add(literal(prop.initializer));
+    }
+    // openApp('<id>') opens whatever window lib/desktop-apps holds under that ID.
+    for (const call of nodes(node, ts.isCallExpression)) {
+      if (call.expression.getText() !== "openApp") continue;
+      const id = literal(call.arguments[0]);
+      assert.ok(id, `openApp needs a literal ID: ${call.getText()}`);
+      let window;
+      try { window = desktopApps.appWindow(id); } catch { assert.fail(`openApp has no such app: ${id}`); }
+      types.add(window.type);
     }
     // Resolve named handlers (Planner, Chat, Playlists), not just inline open().
     for (const id of nodes(node, ts.isIdentifier)) {
@@ -89,6 +144,40 @@ function checkDesktopEntry(entry) {
     }
   }
   return feature;
+}
+// What the cascading menu may do besides launching windows.
+const cascadeActions = new Set(["go", "shortcutPath", "openApp", "resetState", "turnOnNotifications", "logout", "setStartOpen", "setLoginOpen", "setDesktopDownloadOpen"]);
+/** Checks a cascading menu and returns the archivable features it launches. */
+function checkCascade(menu) {
+  // Admin Tools reuses the starred entries, all of them protected (checked below).
+  const adminRows = nodes(menu, ts.isCallExpression).filter((n) => compact(n).startsWith(
+    "[...gameItems,...settingsItems].filter((item)=>item.label.startsWith('★')).map("));
+  for (const list of nodes(menu, ts.isIdentifier).filter((n) => /Items?$/.test(n.text))) {
+    assert.ok(adminRows.some((rows) => inside(list, rows)), `Start menu entries bypass their archive guard: ${list.parent.getText()}`);
+  }
+  for (const entry of nodes(menu, ts.isObjectLiteralExpression)) {
+    if (entry.properties.some((p) => ts.isShorthandPropertyAssignment(p) || ts.isSpreadAssignment(p) || ts.isMethodDeclaration(p))) {
+      assert.fail(`Unrecognized Start menu entry: ${entry.getText()}`);
+    }
+    const act = property(entry, "act");
+    if (!act) {
+      assert.ok(property(entry, "items"), `Unrecognized Start menu entry: ${entry.getText()}`);
+      continue;
+    }
+    if (act.getText() === "item.act" && adminRows.some((rows) => inside(entry, rows))) continue;
+    for (const type of launchTypes(act)) {
+      assert.ok(protectedIds.has(type), `Start menu launcher is missing its archive guard: ${type}`);
+    }
+    const calls = nodes(act, ts.isCallExpression).map((n) => n.expression.getText());
+    assert.ok(calls.length > 0 && calls.every((name) => cascadeActions.has(name)), `Unknown Start menu action: ${act.getText()}`);
+  }
+  const covered = new Set();
+  for (const call of nodes(menu, ts.isCallExpression).filter((n) => n.expression.getText() === "app")) {
+    const feature = literal(call.arguments[0]);
+    assert.ok(featureIds.has(feature), `Unregistered Start menu feature: ${call.getText()}`);
+    covered.add(feature);
+  }
+  return covered;
 }
 function checkMobileEntry(entry) {
   const type = literal(property(entry, "type"));
@@ -142,10 +231,80 @@ test("Cafe stays hidden from launchers while its API remains enabled", () => {
 });
 
 test("desktop category entries and pushed administration actions have matching archive metadata", () => {
-  const entries = nodes(desktop, ts.isObjectLiteralExpression).filter((n) => property(n, "label") && property(n, "act"));
+  assert.equal(variable(desktop, "openApp").initializer.getText(), "(type: string) => open(appWindow(type))");
+  // The cascading menu has its own check; every other entry belongs here.
+  const entries = nodes(desktop, ts.isObjectLiteralExpression).filter((n) =>
+    property(n, "label") && property(n, "act") && !inside(n, cascade));
   assert.ok(entries.length > 0);
+  for (const entry of entries.filter((n) => literal(property(n, "label"))?.startsWith("★"))) {
+    assert.equal(property(entry, "protected")?.kind, ts.SyntaxKind.TrueKeyword, `Admin Tools would show it unguarded: ${entry.getText()}`);
+  }
   const covered = new Set(entries.map(checkDesktopEntry).filter(Boolean));
   assert.deepEqual(covered, directLauncherFeatureIds, "Every directly launched feature must have a desktop entry");
+  assert.ok(compact(variable(desktop, "categoryMenus")).includes(
+    "items:category.items.filter(item=>!item.feature||!archivedFeatures.has(item.feature))"), "Category menus must hide archived entries");
+});
+
+test("cascading Start menu hides archived features and covers the registry", () => {
+  assert.equal(compact(variable(desktop, "archivedFeatures").initializer), "newSet(siteSettings.archivedFeatures||[])");
+  // app() is the only way in for an archivable feature, and returns nothing once it is archived.
+  const [find, result] = cascadeApp.initializer.body.statements;
+  assert.equal(compact(find), "constitem=everyItem.find((candidate)=>candidate.feature===feature);");
+  assert.ok(ts.isReturnStatement(result) && ts.isConditionalExpression(result.expression));
+  assert.equal(compact(result.expression.condition), "item&&!archivedFeatures.has(feature)");
+  assert.match(compact(result.expression.whenTrue), /act:item\.act,/);
+  assert.equal(compact(result.expression.whenFalse), "[]");
+  assert.deepEqual(checkCascade(cascade.initializer), directLauncherFeatureIds, "Every directly launched feature must be in the cascading menu");
+});
+
+test("My Computer and desktop shortcuts classify every app and hide archived ones", () => {
+  const everything = { isAdmin: true, approvedPorts: portedGameIds };
+  const typesOf = (options) => new Set(desktopApps.listed(options).map((item) => item.window.type));
+  const all = typesOf(everything);
+  for (const type of all) {
+    assert.ok(featureIds.has(type) || protectedIds.has(type) || type === "portedgame", `Unclassified My Computer app: ${type}`);
+  }
+  assert.deepEqual(new Set([...all].filter((type) => featureIds.has(type))), activeFeatureIds, "Every feature must be in My Computer");
+  assert.ok(protectedIds.has(desktopApps.MY_COMPUTER.window.type));
+  for (const feature of activeFeatureIds) {
+    const expected = new Set(all);
+    expected.delete(feature);
+    // Ported games have no archive ID of their own and go with the Games Manager.
+    if (feature === "gamesmanager") expected.delete("portedgame");
+    assert.deepEqual(typesOf({ ...everything, archived: [feature] }), expected, `Archiving ${feature} must hide it, and only it`);
+  }
+  assert.deepEqual(typesOf({ ...everything, archived: [...activeFeatureIds, ...protectedIds] }),
+    new Set([...all].filter((type) => protectedIds.has(type))), "Protected apps cannot be archived");
+  assert.deepEqual([...typesOf()].filter((type) => protectedIds.has(type)), ["settings"], "Admin tools are for administrators");
+  assert.equal(typesOf().has("portedgame"), false, "Unapproved ports are for administrators");
+
+  // Both places show that list and nothing else.
+  for (const [name, imports] of [["MyComputer", "{APP_FOLDERS,launchApp,useDesktopApps}"], ["DesktopIcons", "{launchApp,MY_COMPUTER,useDesktopApps}"]]) {
+    const source = parse(read(`artifacts/photo-desktop/src/components/${name}.tsx`));
+    const from = nodes(source, ts.isImportDeclaration).find((n) => literal(n.moduleSpecifier) === "../lib/desktop-apps");
+    assert.equal(compact(from.importClause), imports);
+    assert.equal(compact(variable(source, "apps").initializer), "useDesktopApps()");
+    assert.equal(nodes(source, ts.isIdentifier).some((n) => n.text === "addWindow"), false, `${name} must open windows with launchApp`);
+  }
+});
+
+test("Games Manager covers its games and hides archived ones", () => {
+  const options = { approved: portedGameIds, isAdmin: false };
+  const typesOf = (archived) => new Set(desktopApps.availableGames({ ...options, archived }).map((game) => game.type));
+  assert.deepEqual(typesOf([]), new Set([...gamesInsideGamesManager, "portedgame"]));
+  for (const feature of gamesInsideGamesManager) {
+    const expected = typesOf([]);
+    expected.delete(feature);
+    assert.deepEqual(typesOf([feature]), expected, `Archiving ${feature} must hide it in the Games Manager`);
+  }
+  const manager = parse(read("artifacts/photo-desktop/src/components/GamesManager.tsx"));
+  assert.equal(compact(variable(manager, "archived").initializer), "useAuth(state=>state.siteSettings.archivedFeatures)");
+  assert.equal(compact(variable(manager, "games").initializer),
+    "useMemo(()=>availableGames({archived,approved,isAdmin:!!user?.isAdmin}),[archived,approved,user?.isAdmin])");
+  assert.ok(compact(variable(manager, "visibleGames").initializer).startsWith("games.filter("));
+  // The full list is only for looking up the game whose icon is being changed.
+  const fullList = nodes(manager, ts.isIdentifier).filter((n) => n.text === "GAMES" && !ts.isImportSpecifier(n.parent));
+  assert.deepEqual(fullList.map((n) => compact(n.parent.parent)), ["GAMES.find(game=>game.id===editing)"]);
 });
 
 test("mobile launcher entries are classified and cover the registry", () => {
@@ -158,9 +317,13 @@ test("mobile launcher entries are classified and cover the registry", () => {
 test("pinned desktop window shortcuts have archive guards matching their launch targets", () => {
   // Scope is the Start menu, not taskbar presence chips, notification actions,
   // or controls for restoring already-open windows.
-  const startMenu = nodes(desktop, ts.isBinaryExpression).find((n) =>
-    n.left.getText() === "startOpen" && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken);
-  assert.ok(startMenu);
+  // Current themes render the cascading menu checked above; legacy ones have pins.
+  const panels = new Map(nodes(desktop, ts.isJsxExpression)
+    .filter((n) => n.expression && ts.isBinaryExpression(n.expression) && /\bstartOpen\b/.test(n.expression.left.getText()))
+    .map((n) => [n.expression.left.getText(), n.expression]));
+  assert.deepEqual([...panels.keys()], ["startOpen && !legacy", "startOpen && legacy"], "Unchecked Start menu");
+  assert.match(panels.get("startOpen && !legacy").right.getText(), /^<StartMenu list=\{startMenu\} /);
+  const startMenu = panels.get("startOpen && legacy");
   const buttons = nodes(startMenu.right, ts.isJsxElement).filter((n) => n.openingElement.tagName.getText() === "button");
   let checked = 0;
   for (const button of buttons) {
@@ -187,15 +350,26 @@ test("drift detectors reject forgotten registry entries, missing metadata, misma
   assert.throws(() => checkDesktopEntry(object(`{ feature: "futurefeature", act: () => open({ type: "futurefeature" }) }`)), /Unregistered/);
   assert.throws(() => checkDesktopEntry(object(`{ feature: "news", act: () => open({ type: "planner" }) }`)), /does not match/);
   assert.throws(() => checkDesktopEntry(object(`{ protected: true, act: () => open({ type: "planner" }) }`)), /incorrectly protected/);
+  assert.throws(() => checkDesktopEntry(object(`{ feature: "news", act: () => openApp("planner") }`)), /does not match/);
+  assert.throws(() => checkDesktopEntry(object(`{ protected: true, act: () => openApp("planner") }`)), /incorrectly protected/);
+  assert.throws(() => checkDesktopEntry(object(`{ feature: "news", act: () => openApp("futurefeature") }`)), /no such app/);
+  assert.throws(() => checkDesktopEntry(object(`{ feature: "news", act: () => openApp(id) }`)), /literal ID/);
+
+  const menu = (source) => parse(`const menu = ${source}`);
+  assert.throws(() => checkCascade(menu(`[...app("futurefeature", "New")]`)), /Unregistered/);
+  assert.throws(() => checkCascade(menu(`[{ label: "News", act: () => openApp("news") }]`)), /missing its archive guard/);
+  assert.throws(() => checkCascade(menu(`[{ label: "Chat", act: openChat }]`)), /missing its archive guard/);
+  assert.throws(() => checkCascade(menu(`[{ label: "New", act: () => openSomething() }]`)), /Unknown Start menu action/);
+  assert.throws(() => checkCascade(menu(`[...socialItems]`)), /bypass their archive guard/);
 });
 
 test("saved WindowType IDs remain intact and every window type has an explicit classification", () => {
   const store = parse(read("artifacts/photo-desktop/src/store.ts"));
   const windowType = nodes(store, ts.isTypeAliasDeclaration).find((n) => n.name.text === "WindowType");
   const ids = new Set(nodes(windowType, ts.isStringLiteral).map((n) => n.text));
-  const savedIds = "photo gallery text link youtube drawing maxpaint chat visits guestbook sharedphotos forum blackjack flappy geometry poker music polls chess eaglercraft cafe dms browser userpage ranksadmin userlist mypage settings sitesettings iplookup news diagnostics sitebackup accountadmin planner personalplaylists featurearchive themelab".split(" ");
+  const savedIds = "photo gallery text link youtube drawing maxpaint chat visits guestbook sharedphotos forum blackjack flappy geometry poker music polls chess eaglercraft cafe dms browser userpage ranksadmin userlist mypage settings sitesettings iplookup news diagnostics sitebackup accountadmin planner personalplaylists featurearchive themelab mycomputer".split(" ");
   for (const id of savedIds) assert.ok(ids.has(id), `Persisted WindowType ID removed: ${id}`);
-  for (const id of "settings ranksadmin accountadmin sitesettings featurearchive themelab sitebackup diagnostics iplookup".split(" ")) {
+  for (const id of "settings ranksadmin accountadmin sitesettings featurearchive themelab sitebackup diagnostics iplookup mycomputer".split(" ")) {
     assert.ok(protectedIds.has(id), `Administration/settings protection removed: ${id}`);
     assert.equal(featureIds.has(id), false);
   }

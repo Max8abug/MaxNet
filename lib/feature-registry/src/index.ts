@@ -59,9 +59,12 @@ export function isApiFeatureDisabled(value: unknown): boolean {
 }
 
 // These launchers must remain available to manage access and restore features.
+// My Computer is here because it is a launcher itself, like the Start menu: the
+// apps inside it are archived one by one.
 export const PROTECTED_LAUNCHER_IDS = [
   "settings", "ranksadmin", "accountadmin", "sitesettings", "featurearchive",
   "themelab", "sitebackup", "diagnostics", "iplookup", "gameportreview",
+  "mycomputer",
 ] as const;
 export type ProtectedLauncherId = (typeof PROTECTED_LAUNCHER_IDS)[number];
 export type LauncherWindowId = ArchivableFeatureId | ProtectedLauncherId;

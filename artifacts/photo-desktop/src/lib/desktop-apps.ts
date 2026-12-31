@@ -37,6 +37,15 @@ export function gameWindow(game: Game, preview = false): Partial<WindowData> {
   };
 }
 
+const isArchived = (feature: WindowType, archived: readonly string[] | undefined) =>
+  isArchivableFeatureId(feature) && !!archived?.includes(feature);
+
+/** The games this person can open: not archived, and approved unless they review ports. */
+export function availableGames({ archived, approved, isAdmin }: { archived: readonly string[] | undefined; approved: readonly string[]; isAdmin: boolean }): Game[] {
+  return GAMES.filter((game) =>
+    (!game.gameId || approved.includes(game.id) || isAdmin) && !isArchived(game.type, archived));
+}
+
 export const APP_FOLDERS = ["Community", "Media", "Accessories", "Desktop", "Games", "Admin Tools", "Games awaiting approval"] as const;
 export interface DesktopApp {
   /** Saved with a shortcut: never rename. */
@@ -107,21 +116,20 @@ export function useDesktopApps(): DesktopApp[] {
   }, []);
 
   return useMemo(() => {
-    const games = GAMES.flatMap((game, at): DesktopApp[] => {
+    const games = availableGames({ archived, approved, isAdmin }).map((game): DesktopApp => {
       const pending = !!game.gameId && !approved.includes(game.id);
-      if (pending && !isAdmin) return [];
-      return [{
+      return {
         key: game.gameId ? `portedgame:${game.gameId}` : game.type,
         label: game.title,
-        icon: game.gameId ? cartridge(game.title, at) : windowIcon(game.type),
+        icon: game.gameId ? cartridge(game.title, GAMES.indexOf(game)) : windowIcon(game.type),
         folder: pending ? "Games awaiting approval" : "Games",
         window: gameWindow(game, pending),
-      }];
+      };
     });
-    const hidden = new Set<string>(archived ?? []);
     return [...APPS, ...games].filter((item) =>
       (item.folder !== "Admin Tools" || isAdmin)
-      && !(isArchivableFeatureId(item.window.type) && hidden.has(item.window.type)));
+      // Ported games have no archive ID of their own; they belong to the Games Manager.
+      && !isArchived(item.window.type === "portedgame" ? "gamesmanager" : item.window.type!, archived));
   }, [isAdmin, archived, approved]);
 }
 
