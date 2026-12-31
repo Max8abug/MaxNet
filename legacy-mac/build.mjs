@@ -97,7 +97,7 @@ if (flag("--bridge")) {
   mkdirSync(inside("Resources"));
   execFileSync("clang", [...mac, "-fuse-ld=lld", "-nostartfiles", "-Wl,-e,start", "-Wl,-no_pie", "-Wl,-headerpad,0x400", "-Wl,-dead_strip", "-Wl,-no_function_starts",
     ...made, ...["Cocoa", "WebKit", "IOKit"].flatMap((name) => ["-framework", name]), "-o", inside("MacOS", "MaxNet")], { stdio: "inherit" });
-  startTheOldWay(inside("MacOS", "MaxNet"));
+  if (!flag("--diag")) startTheOldWay(inside("MacOS", "MaxNet"));
   writeFileSync(inside("Resources", "roots.pem"), rootCertificates.join("\n") + "\n");
   writeFileSync(inside("Resources", "MaxNet.icns"), readFileSync(src("MaxNet.icns")));
   writeFileSync(inside("PkgInfo"), "APPL????");

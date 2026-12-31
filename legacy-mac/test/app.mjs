@@ -32,7 +32,7 @@ async function tell(step) {
   const said = path.join(folder, "said");
   rmSync(said, { force: true });
   writeFileSync(path.join(folder, "step.new"), step); renameSync(path.join(folder, "step.new"), path.join(folder, "step"));
-  await until("an answer to " + step.slice(0, 60), () => { assert.equal(ended, null, "the app ended: " + printed.slice(-1500)); return existsSync(said); });
+  await until("an answer to " + step.slice(0, 60), () => { assert.equal(ended, null, `the app ended (${ended}): ` + printed.slice(-1500)); return existsSync(said); });
   return readFileSync(said, "utf8");
 }
 const js = (code) => tell("js:" + code), text = (where) => js(`(document.querySelector(${JSON.stringify(where)})||{}).textContent||""`);
