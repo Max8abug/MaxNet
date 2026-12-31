@@ -138,6 +138,7 @@ export async function siteFetch(path: string, cookie = "", method = "GET", paylo
           "X-Forwarded-Host": new URL(SITE_URL).host,
           "X-Forwarded-Proto": "https",
           ...(local.clientIp ? { "X-Forwarded-For": local.clientIp } : {}),
+          ...(local.background ? { "X-MaxNet-Background": "1" } : {}),
         } : {}),
       },
       ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),

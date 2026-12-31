@@ -1,0 +1,255 @@
+// Uses the app on a running emulator the way a person would, against a fresh laptop copy of the site.
+//   node android/test/run.mjs      (needs adb, playwright, and an app built with -Psite=http://localhost:3000)
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const { _android } = createRequire(import.meta.url)("playwright");
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..", ".."), output = path.join(here, "output");
+mkdirSync(output, { recursive: true });
+const APP = "net.moonbat.maxnet.debug", PASSWORD = "phone-password-1", ADMIN = "Max8abug", ANN = "PhoneAnn";
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1e8 });
+const shell = (command) => adb("shell", command);
+async function until(what, check, seconds = 20) {
+  let last;
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(400)) {
+    try { const value = await check(); if (value) return value; } catch (error) { last = error; }
+  }
+  throw new Error(`Timed out waiting: ${what}${last ? ` (${last.message})` : ""}`);
+}
+
+// ---- the site
+const site = spawn("bash", [path.join(root, "local", "start.sh"), "--no-open"]);
+let printed = "";
+for (const stream of [site.stdout, site.stderr]) stream.on("data", (text) => { printed += text; });
+await until("the site", () => /Ready: {2}http:\/\/localhost:(\d+)/.test(printed) || site.exitCode !== null, 900);
+const port = Number(printed.match(/Ready: {2}http:\/\/localhost:(\d+)/)?.[1]);
+assert(port, printed.slice(-3000));
+const local = `http://localhost:${port}`;
+// The phone reaches the site through this, so the test can cut it off.
+const open = new Set();
+let cut = false;
+const relay = net.createServer((from) => {
+  if (cut) { from.destroy(); return; }
+  const to = net.connect(port, "localhost");
+  for (const [socket, other] of [[from, to], [to, from]]) { open.add(socket); socket.pipe(other); socket.on("error", () => other.destroy()); socket.on("close", () => { open.delete(socket); other.destroy(); }); }
+});
+await new Promise((done) => relay.listen(0, "127.0.0.1", done));
+
+const cookies = {};
+async function ask(who, method, route, body) {
+  const reply = await fetch(local + route, { method, headers: { "Content-Type": "application/json", Origin: local, cookie: cookies[who] ?? "" }, body: body && JSON.stringify(body) });
+  const text = await reply.text();
+  assert(reply.ok, `${method} ${route}: ${reply.status} ${text}`);
+  if (/auth/.test(route)) cookies[who] = reply.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+  return JSON.parse(text);
+}
+
+// ---- the phone
+const [device] = await _android.devices();
+let page;
+const launch = () => shell(`am start -W -n ${APP}/net.moonbat.maxnet.MainActivity`);
+const attach = async () => { page = await (await device.webView({ pkg: APP }, { timeout: 30_000 })).page(); page.setDefaultTimeout(15_000); return page; };
+const front = () => shell("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity'");
+const inFront = () => front().includes(APP);
+const notes = () => shell("dumpsys notification --noredact").split("NotificationRecord(").filter((note) => note.includes(`pkg=${APP}`));
+const calling = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}/net.moonbat.maxnet.CallService`));
+const press = (key) => shell(`input keyevent ${key}`);
+const allow = (id) => device.tap({ res: `com.android.permissioncontroller:id/${id}` }, { timeout: 20_000 });
+const picture = (name) => device.screenshot({ path: path.join(output, `${name}.png`) });
+const id = (name) => page.getByTestId(name);
+const signedIn = () => page.locator("[data-testid=phone-layout]:not(:has([data-testid=button-open-login]))", { hasText: "online" }).waitFor();
+const onTab = (name) => page.locator(`[data-testid=tab-${name}][aria-current=page]`).waitFor();
+const tests = [];
+const test = (name, run) => tests.push([name, run]);
+
+test("opens Social, without a way to the monitor room", async () => {
+  launch();
+  await attach();
+  await id("text-app-title").waitFor();
+  assert.equal(await id("link-quit").count(), 0);
+  assert.match(await page.evaluate(() => navigator.userAgent), /MaxNetApp\/\d/);
+  await wait(1500); await picture("1-signed-out");
+});
+test("signs in, asks about notifications once and starts looking for them", async () => {
+  await id("button-open-login").click();
+  await id("input-username").fill(ANN); await id("input-password").fill(PASSWORD);
+  await id("button-login").click();
+  await allow("permission_allow_button");
+  await signedIn();
+  await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
+  await wait(1500); await picture("2-signed-in");
+});
+test("the account page opens inside, and its Quit returns to Social", async () => {
+  await id("tab-you").click();
+  await id("link-account").click();
+  await page.waitForURL(/\/account$/);
+  await id("button-account-quit").click({ timeout: 60_000 });
+  await page.waitForURL(/\/companion\/$/);
+  await signedIn();
+  await wait(1500);
+});
+test("Back closes a dialog, then a page, then the app", async () => {
+  await id("button-open-create").click();
+  await id("input-room-name").waitFor();
+  press("BACK"); // may only close the keyboard
+  await wait(1000);
+  if (await id("input-room-name").count()) press("BACK");
+  await id("input-room-name").waitFor({ state: "detached" });
+  await id("tab-explore").click();
+  await id("button-pane-users").click();
+  await id("button-phone-back").waitFor(); await wait(500); await picture("2b-users");
+  press("BACK"); await onTab("explore"); await picture("2c-explore");
+  press("BACK"); await onTab("chats");
+  assert(inFront());
+  press("BACK");
+  await until("the app to leave", () => !inFront());
+});
+test("messages are announced while it is closed, without making anyone look online", async () => {
+  await wait(1500);
+  const seen = async () => (await ask("admin", "GET", "/api/users")).find((user) => user.username === ANN).lastSeen;
+  const before = await seen();
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "are you there?" });
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "global", body: `hello @${ANN}` });
+  await wait(16_000); // the site keeps the public chat for 15 seconds
+  // The emulator's Wi-Fi drops out at times. A phone would look again later, and so does this.
+  await until("both notifications", async () => {
+    shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000);
+    const all = notes().join(); return all.includes("are you there?") && all.includes(`hello @${ANN}`);
+  }, 90);
+  assert.equal(await seen(), before, "looking for messages is not being online");
+  const count = notes().length;
+  shell("cmd statusbar expand-notifications"); await wait(1500); await picture("3-notifications");
+  shell("cmd statusbar collapse");
+  shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000);
+  assert.equal(notes().length, count, "nothing is announced twice");
+});
+test("tapping several folded together shows them in the Pinboard", async () => {
+  shell("cmd statusbar expand-notifications"); await wait(1500);
+  await device.tap({ text: /are you there\?/ }, { timeout: 15_000 });
+  await until("the app", inFront);
+  await onTab("pinboard");
+  await page.getByText("are you there?").first().waitFor();
+  await until("the notifications to go", () => notes().length === 0);
+  await wait(1000); await picture("4-pinboard");
+});
+test("tapping a single one opens that conversation", async () => {
+  press("HOME"); await wait(3000);
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "second message" });
+  await until("the notification", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000); return notes().join().includes("second message"); }, 90);
+  assert.equal(notes().length, 1, "only what is new");
+  shell("cmd statusbar expand-notifications"); await wait(1500);
+  await device.tap({ text: /second message/ }, { timeout: 15_000 });
+  await until("the app", inFront);
+  await until("the conversation", async () => (await id("text-chat-title").textContent()).includes(ADMIN));
+  await page.getByText("second message").last().waitFor();
+  await wait(1000); await picture("4-conversation");
+});
+let room;
+test("voice asks for the microphone and goes on in the background", async () => {
+  room = await ask("ann", "POST", "/companion/api/desktop/action", { action: "createRoom", name: "Phone room" });
+  await ask("ann", "POST", "/companion/api/desktop/action", { action: "createChannel", target: room.id, name: "talk", kind: "voice" });
+  await page.reload();
+  await id(`button-room-${room.id}`).click();
+  await page.locator("[data-testid^=button-channel-]", { hasText: "talk" }).click();
+  await id("button-voice-join").click();
+  await allow("permission_allow_foreground_only_button");
+  await id("button-voice-leave").waitFor();
+  assert.equal(await id("button-voice-screen-share").count(), 0, "Android web pages cannot share the screen");
+  await until("the call service", calling);
+  await wait(1000); await picture("5-voice");
+  press("HOME");
+  await wait(50_000); // people who stop answering are removed from a call after 35 seconds
+  assert(calling());
+  const state = await ask("ann", "GET", "/companion/api/desktop/state");
+  const channel = state.rooms.find((one) => one.id === room.id).channels.find((one) => one.name === "talk");
+  const { participants } = await ask("ann", "GET", `/companion/api/desktop/voice?room=${room.id}&channel=${channel.id}&after=0`);
+  assert.deepEqual(participants, [ANN], "still in the call");
+});
+test("its notification leaves the call", async () => {
+  shell("cmd statusbar expand-notifications"); await wait(1500); await picture("6-call-notification");
+  await device.tap({ text: "Leave" }, { timeout: 15_000 });
+  await until("the call to end", () => !calling());
+  await until("the app", inFront);
+  await id("button-voice-join").waitFor();
+});
+test("attaching opens the phone's picker", async () => {
+  await id("button-phone-back").click();
+  await id("button-conversation-global").click();
+  await page.locator("[data-testid$=-attach]").first().click();
+  await until("the picker", () => /documentsui|photopicker|mediamodule|providers\.media/i.test(front()));
+  await wait(1000); await picture("7-picker");
+  press("BACK");
+  await until("the app", inFront);
+});
+test("other sites open in the browser, not in the app", async () => {
+  await page.evaluate(() => { location.href = "https://example.com/"; });
+  await until("another app", () => !inFront());
+  await wait(6000); // a new phone's browser shows a welcome page first
+  await picture("8-browser");
+  press("HOME"); launch();
+  await until("the app", inFront);
+  assert.match(page.url(), /\/companion\/$/);
+});
+test("turns with the phone", async () => {
+  shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1");
+  await until("landscape", () => page.evaluate(() => innerWidth > innerHeight));
+  await wait(1000); await picture("9-landscape");
+  shell("settings put system user_rotation 0");
+  await until("portrait", () => page.evaluate(() => innerWidth < innerHeight));
+});
+test("says when the site is down, recovers, and stays signed in", async () => {
+  cut = true; for (const socket of open) socket.destroy();
+  shell(`am force-stop ${APP}`); launch();
+  await device.wait({ text: "NO SIGNAL" }, { timeout: 30_000 });
+  await picture("10-offline");
+  cut = false;
+  await device.tap({ text: /^(Try again|TRY AGAIN)$/ });
+  await attach();
+  await signedIn();
+});
+test("signing out stops the notifications", async () => {
+  await id("tab-you").click();
+  await id("button-logout").click();
+  await id("button-open-login").waitFor();
+  await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));
+});
+
+test("never crashed or stopped responding", async () => {
+  assert.equal(shell(`logcat -d -b crash,events | grep -E 'am_crash|am_anr|FATAL' | grep ${APP} || true`).trim(), "");
+});
+
+let failed = 0;
+try {
+  await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
+  await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
+  await ask("admin", "GET", "/api/ranks"); // makes the standard ranks on a new site
+  await ask("admin", "POST", "/api/ranks/assign", { username: ANN, rank: "vip" }); // direct messages need a rank
+  // A slow emulator's home screen can stop responding, and the box about it covers the app.
+  shell("settings put global hide_error_dialogs 1");
+  adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
+  adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
+  for (const [name, run] of tests) {
+    try { await run(); console.log(`ok    ${name}`); }
+    catch (error) {
+      failed++;
+      console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
+      await picture(`fail-${failed}`).catch(() => {});
+      shell("cmd statusbar collapse"); launch(); await attach().catch(() => {});
+    }
+  }
+  console.log(shell("logcat -d -s maxnet:I | tail -80"));
+  if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
+} finally {
+  relay.close();
+  site.stdin.write("q\n");
+  await until("the site to stop", () => site.exitCode !== null, 30).catch(() => site.kill());
+}
+console.log(failed ? `${failed} failed` : "PASS");
+process.exit(failed ? 1 : 0);

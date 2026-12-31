@@ -1,3 +1,4 @@
+import { FullscreenImage } from "@/components/fullscreen-image";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import {
@@ -93,7 +94,7 @@ function NewsCard({ news, index, state, onLogin }: {
       {index === 0 && <span className="mb-2 inline-block rounded-full bg-primary px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground">latest</span>}
       <h2 className="font-display text-2xl font-extrabold leading-tight">{news.title || "Site news"}</h2>
       {news.body && <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{news.body}</p>}
-      {news.images.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{news.images.map((src, at) => <img key={at} src={src} alt={"Picture " + (at + 1) + " from " + (news.title || "site news")} className="max-h-80 max-w-full rounded-xl border-2 border-foreground object-contain" />)}</div>}
+      {news.images.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{news.images.map((src, at) => <FullscreenImage src={src} alt={"picture " + (at + 1) + " from " + (news.title || "site news")} key={at}><img src={src} alt={"Picture " + (at + 1) + " from " + (news.title || "site news")} className="max-h-80 max-w-full rounded-xl border-2 border-foreground object-contain" /></FullscreenImage>)}</div>}
       <div className="mt-4 flex items-center gap-2 border-t-2 border-dashed border-foreground/20 pt-3 text-sm"><MxAvatar name={news.author} size={24} /><span className="font-semibold">{news.author}</span><span className="font-mono text-xs text-muted-foreground">{ago(news.createdAt)}</span>
         {canChange && <span className="ml-auto flex gap-1.5">
           {/* Saving without the pictures loaded would remove them. */}

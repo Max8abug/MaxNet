@@ -34,12 +34,12 @@ export function VoiceBar({ voice, state, setView }: { voice: VoiceApi; state?: D
         <div className="mt-2 flex gap-1.5">
           <Ctl on={voice.muted} onClick={voice.toggleMute} label={voice.muted ? "Unmute" : "Mute"} testid="button-voice-mute">{voice.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</Ctl>
           <Ctl on={voice.deafened} onClick={voice.toggleDeafen} label={voice.deafened ? "Undeafen" : "Deafen"} testid="button-voice-deafen">{voice.deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}</Ctl>
-          <button onClick={() => voice.leave()} title="Disconnect" className="ml-auto grid h-8 flex-1 place-items-center rounded-lg bg-destructive text-destructive-foreground transition hover:brightness-110" data-testid="button-voice-disconnect"><PhoneOff className="h-4 w-4" /></button>
+          <button onClick={() => voice.leave()} title="Disconnect" className="ml-auto grid h-8 flex-1 max-lg:h-10 place-items-center rounded-lg bg-destructive text-destructive-foreground transition hover:brightness-110" data-testid="button-voice-disconnect"><PhoneOff className="h-4 w-4" /></button>
         </div>
       )}
     </div>
   );
 }
 function Ctl({ on, onClick, label, testid, children }: { on: boolean; onClick: () => void; label: string; testid: string; children: React.ReactNode }) {
-  return <button title={label} onClick={onClick} data-testid={testid} className={cn("grid h-8 flex-1 place-items-center rounded-lg border-2 transition", on ? "border-accent bg-accent text-accent-foreground" : "border-secondary-foreground/40 hover:bg-secondary-foreground/15")}>{children}</button>;
+  return <button title={label} onClick={onClick} data-testid={testid} className={cn("grid h-8 flex-1 max-lg:h-10 place-items-center rounded-lg border-2 transition", on ? "border-accent bg-accent text-accent-foreground" : "border-secondary-foreground/40 hover:bg-secondary-foreground/15")}>{children}</button>;
 }

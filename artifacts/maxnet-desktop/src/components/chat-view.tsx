@@ -11,12 +11,16 @@ import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { DeleteButton, useStaff } from "@/components/staff";
 import { useAct, useSite, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
+import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
 import type { VoiceApi } from "@/components/voice-bar";
 import { VoiceChatSidebar } from "@/components/voice-chat-sidebar";
 import { ChatComposer } from "@/components/chat-composer";
+import { IN_ANDROID_APP } from "@/lib/account";
+import { BackOr, useNarrow } from "@/lib/phone";
 
 export function ChatView({ view, state, setView, onLogin, voice }: { view: Extract<View, { kind: "chat" }>; state?: DesktopState; setView: (v: View) => void; onLogin: () => void; voice: VoiceApi }) {
+  const narrow = useNarrow();
   const me = state?.user?.username;
   const room = view.source === "room" ? state?.rooms.find((r) => r.id === view.target) : undefined;
   const channels = room?.channels ?? [];
@@ -72,13 +76,13 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="titlebar flex flex-wrap items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
-        {view.source === "global" ? <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-secondary text-secondary-foreground"><Globe2 className="h-5 w-5" /></span>
+      <header className="titlebar flex flex-wrap items-center gap-3 border-b-2 border-foreground px-4 py-3 max-lg:gap-x-2 max-lg:gap-y-1.5 max-lg:px-2.5 max-lg:py-2 lg:px-5">
+        <BackOr>{view.source === "global" ? <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-secondary text-secondary-foreground"><Globe2 className="h-5 w-5" /></span>
           : view.source === "dm" ? <MxAvatar name={view.target} url={dmUser?.avatarUrl} online={dmUser?.online} size={40} />
-          : <MxAvatar name={title} url={room?.avatarUrl} size={40} />}
+          : <MxAvatar name={title} url={room?.avatarUrl} size={40} />}</BackOr>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
-            <h1 className="font-display truncate text-2xl font-extrabold leading-tight" title={title} data-testid="text-chat-title">{title}</h1>
+            <h1 className="font-display truncate text-2xl font-extrabold leading-tight max-lg:text-xl" title={title} data-testid="text-chat-title">{title}</h1>
             {room && room.owner === me && <button type="button" onClick={() => setRenameOpen(true)} title="Rename room" aria-label="Rename room" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:text-foreground" data-testid="button-rename-room"><Pencil className="h-4 w-4" /></button>}
           </div>
           <p className="truncate text-xs text-muted-foreground">
@@ -92,15 +96,15 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
           {room && <IconBtn onClick={() => setLeaveOpen(true)} label="Leave room" testid="button-leave-room"><LogOut className="h-4 w-4" /></IconBtn>}
         </div>
         {room && (
-          <div className="flex w-full flex-wrap items-center gap-1.5">
+          <div className="scroll-none flex w-full items-center gap-1.5 max-lg:overflow-x-auto lg:flex-wrap">
             {channels.map((c) => (
               <button key={c.id} onClick={() => setView({ kind: "chat", source: "room", target: room.id, channel: c.id })} data-testid={"button-channel-" + c.id}
-                className={cn("flex items-center gap-1 rounded-full border-2 px-3 py-0.5 text-sm font-semibold transition", channel?.id === c.id ? "border-foreground bg-foreground text-background" : "border-foreground/25 hover:border-foreground")}>
+                className={cn("flex shrink-0 items-center gap-1 rounded-full border-2 px-3 py-0.5 text-sm font-semibold transition max-lg:py-1.5", channel?.id === c.id ? "border-foreground bg-foreground text-background" : "border-foreground/25 hover:border-foreground")}>
                 {c.kind === "voice" ? <Volume2 className="h-3.5 w-3.5" /> : <Hash className="h-3.5 w-3.5" />}{c.name}
                 {voice.active?.room === room.id && voice.active.channel === c.id && <span className="ml-1 h-2 w-2 rounded-full bg-secondary pulse-dot" />}
               </button>
             ))}
-            {room.owner === me && <button onClick={() => setChanOpen(true)} className="flex items-center gap-1 rounded-full border-2 border-dashed border-foreground/40 px-2.5 py-0.5 text-sm text-muted-foreground hover:border-foreground hover:text-foreground" data-testid="button-add-channel"><Plus className="h-3.5 w-3.5" />channel</button>}
+            {room.owner === me && <button onClick={() => setChanOpen(true)} className="flex shrink-0 items-center gap-1 rounded-full border-2 border-dashed border-foreground/40 px-2.5 py-0.5 max-lg:py-1.5 text-sm text-muted-foreground hover:border-foreground hover:text-foreground" data-testid="button-add-channel"><Plus className="h-3.5 w-3.5" />channel</button>}
             <span className="ml-auto hidden font-mono text-[11px] text-muted-foreground sm:inline">{room.members.length} members</span>
           </div>
         )}
@@ -114,7 +118,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
       </header>
 
       {isVoice && room && channel ? (
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_290px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 max-lg:overflow-y-auto lg:grid-cols-[minmax(0,1fr)_290px]">
           <section className="flex min-h-[360px] min-w-0 flex-col">
             <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
               {(voice.localScreen || voice.remoteScreens.length > 0) ? (
@@ -128,7 +132,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                 <div className="flex min-h-36 flex-col items-center justify-center gap-2 text-center">
                   <div className={cn("grid h-20 w-20 place-items-center rounded-full border-2 border-foreground", inThisVoice ? "bg-secondary text-secondary-foreground" : "bg-accent")}><Volume2 className="h-8 w-8" /></div>
                   <h2 className="font-display text-2xl font-extrabold">{channel.name}</h2>
-                  <p className="text-sm text-muted-foreground">{inThisVoice ? "You're connected. Talk away." : voice.connecting ? "Connecting..." : "Join to talk or share your screen."}</p>
+                  <p className="text-sm text-muted-foreground">{inThisVoice ? "You're connected. Talk away." : voice.connecting ? "Connecting..." : IN_ANDROID_APP ? "Join to talk." : "Join to talk or share your screen."}</p>
                 </div>
               )}
 
@@ -146,7 +150,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
             <div className="border-t border-foreground/20 p-3">
               {voice.error && <p className="mb-2 text-sm text-destructive" data-testid="text-voice-error">{voice.error}</p>}
               <div className="flex flex-wrap justify-center gap-2">
-                {inThisVoice && (
+                {inThisVoice && !IN_ANDROID_APP && (
                   <button
                     onClick={() => voice.localScreen ? void voice.stopScreenShare() : void voice.startScreenShare()}
                     className={cn("sticker sticker-hover flex items-center gap-2 rounded-xl px-4 py-2.5 font-bold", voice.localScreen ? "bg-accent text-accent-foreground" : "bg-card")}
@@ -170,7 +174,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
         </div>
       ) : (
         <>
-          <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5" data-testid="list-messages">
+          <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 max-lg:px-1.5 max-lg:py-2 lg:px-5" data-testid="list-messages">
             {msgs.isLoading ? (
               <div className="space-y-4">{Array.from({ length: 7 }).map((_, i) => <div key={i} className="flex gap-3"><Skeleton className="h-9 w-9 rounded-xl" /><div className="flex-1 space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-4" style={{ width: 30 + ((i * 23) % 60) + "%" }} /></div></div>)}</div>
             ) : msgs.isError ? (
@@ -188,7 +192,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                   <div className="min-w-0 flex-1">
                      {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
                     {m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
-                     {m.imageUrl && <><img src={m.imageUrl} alt="" className="mt-1 max-h-64 rounded-xl border-2 border-foreground" loading="lazy" />{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
+                     {m.imageUrl && <><FullscreenImage src={m.imageUrl} alt={"picture from " + m.author} className="mt-1"><img src={m.imageUrl} alt="" className="max-h-64 rounded-xl border-2 border-foreground" loading="lazy" /></FullscreenImage>{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                      {m.videoUrl && <video src={m.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-64 max-w-full rounded-xl border-2 border-foreground" />}
                   </div>
                   {canDelete && <DeleteButton what={"this message from " + m.author} onDelete={() => remove(m.id)} testid={"button-delete-message-" + m.id}
@@ -199,7 +203,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
           </div>
           {me ? (
             <ChatComposer source={view.source} target={"target" in view ? view.target : undefined} channel={channel?.id}
-              placeholder={"Say something in " + (view.source === "room" ? "#" + (channel?.name ?? "") : title)}
+              placeholder={narrow ? "Message" : "Say something in " + (view.source === "room" ? "#" + (channel?.name ?? "") : title)}
               authenticated maxLength={view.source === "global" ? 500 : view.source === "dm" ? 1000 : 2000} testId="chat" />
           ) : (
             <form className="border-t-2 border-foreground p-3 sm:p-4">

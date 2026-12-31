@@ -1,6 +1,6 @@
 import { getGetSiteContentQueryKey, useGetSiteContent } from "@workspace/api-client-react";
 import { Loader2, RotateCw } from "lucide-react";
-import { MxAvatar } from "@/components/mx-avatar";
+import { ProfileAvatar } from "@/components/mx-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type PublicMemberProfile = {
@@ -56,7 +56,7 @@ export function MemberProfileDialog({ username, open, onOpenChange }: {
         ) : (
           <div className="space-y-4 py-2" data-testid="member-profile-dialog">
             <div className="flex items-center gap-3">
-              <MxAvatar name={member.username} url={member.avatarUrl} size={60} />
+              <ProfileAvatar name={member.username} url={member.avatarUrl} size={60} />
               <div className="min-w-0">
                 <h3 className="truncate font-display text-xl font-extrabold">{member.username}</h3>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">MaxNet member</p>

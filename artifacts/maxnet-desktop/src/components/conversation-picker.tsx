@@ -5,6 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Input } from "@/components/ui/input";
 import { MxAvatar } from "@/components/mx-avatar";
 import { ago, type View } from "@/lib/maxnet";
+import { useNarrow } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
 function Badge({ n }: { n: number }) {
@@ -16,13 +17,15 @@ export function ConversationPicker({ state, view, setView, signedIn, onLogin, on
   state?: DesktopState; view: View; setView: (v: View) => void; signedIn: boolean; onLogin: () => void; onCreate: () => void; onJoin: () => void;
 }) {
   const [q, setQ] = useState("");
+  const narrow = useNarrow();
   const rooms = useMemo(() => [...(state?.rooms ?? [])].sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || b.unread - a.unread || a.name.localeCompare(b.name)), [state?.rooms]);
   const dms = useMemo(() => [...(state?.conversations ?? [])].sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || Date.parse(b.lastAt) - Date.parse(a.lastAt)), [state?.conversations]);
   const others = (state?.users ?? []).filter((u) => u.username !== state?.user?.username && u.username.toLowerCase().includes(q.toLowerCase()));
-  const is = (s: string, t?: string) => view.kind === "chat" && view.source === s && (t === undefined || ("target" in view && view.target === t));
-  const item = (active: boolean) => cn("group flex w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left transition-all duration-150",
+  // On a phone the list and the conversation are never on screen together.
+  const is = (s: string, t?: string) => !narrow && view.kind === "chat" && view.source === s && (t === undefined || ("target" in view && view.target === t));
+  const item = (active: boolean) => cn("group flex w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left max-lg:min-h-14 transition-all duration-150",
     active ? "border-foreground bg-card" : "border-transparent hover:border-foreground/30 hover:bg-card/60");
-  const head = "mb-1.5 mt-4 flex items-center gap-2 px-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground";
+  const head = "mb-1.5 mt-4 max-lg:mb-0 max-lg:mt-2 max-lg:min-h-11 max-lg:text-xs flex items-center gap-2 px-1 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground";
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
@@ -34,8 +37,8 @@ export function ConversationPicker({ state, view, setView, signedIn, onLogin, on
 
         <div className={head}><Users className="h-3 w-3" />Rooms
           {signedIn && <span className="ml-auto flex gap-1">
-            <button onClick={onJoin} className="rounded-md px-1.5 py-0.5 hover:bg-card hover:text-foreground" data-testid="button-open-join">join</button>
-            <button onClick={onCreate} className="rounded-md p-0.5 hover:bg-card hover:text-foreground" title="Create room" data-testid="button-open-create"><Plus className="h-3.5 w-3.5" /></button>
+            <button onClick={onJoin} className="rounded-md px-1.5 py-0.5 hover:bg-card hover:text-foreground max-lg:min-h-11 max-lg:px-3 max-lg:text-xs" data-testid="button-open-join">join</button>
+            <button onClick={onCreate} className="rounded-md p-0.5 hover:bg-card hover:text-foreground max-lg:p-3" title="Create room" data-testid="button-open-create"><Plus className="h-3.5 w-3.5 max-lg:h-5 max-lg:w-5" /></button>
           </span>}
         </div>
         {!signedIn ? (
@@ -55,7 +58,7 @@ export function ConversationPicker({ state, view, setView, signedIn, onLogin, on
         {signedIn && <>
           <div className={head}><MessageCircle className="h-3 w-3" />Direct
             <Popover>
-              <PopoverTrigger asChild><button className="ml-auto rounded-md p-0.5 hover:bg-card hover:text-foreground" title="New message" data-testid="button-new-dm"><Plus className="h-3.5 w-3.5" /></button></PopoverTrigger>
+              <PopoverTrigger asChild><button className="ml-auto rounded-md p-0.5 hover:bg-card hover:text-foreground max-lg:p-3" title="New message" data-testid="button-new-dm"><Plus className="h-3.5 w-3.5 max-lg:h-5 max-lg:w-5" /></button></PopoverTrigger>
               <PopoverContent align="start" className="sticker w-64 rounded-xl bg-card p-2">
                 <div className="relative mb-2"><Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find someone" className="h-9 border-2 border-foreground pl-8" data-testid="input-dm-search" /></div>
                 <div className="scroll-thin max-h-64 overflow-y-auto">

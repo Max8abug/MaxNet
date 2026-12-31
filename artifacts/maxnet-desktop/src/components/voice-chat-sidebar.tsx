@@ -4,6 +4,7 @@ import { Hash } from "lucide-react";
 import { useAct, ago } from "@/lib/maxnet";
 import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
+import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
 import { ChatComposer } from "@/components/chat-composer";
 
@@ -79,7 +80,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
                       <time className="shrink-0 font-mono text-[9px] text-muted-foreground">{ago(message.createdAt)}</time>
                     </div>
                     {message.body && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body}</p>}
-                    {message.imageUrl && <><img src={message.imageUrl} alt="" className="mt-1 max-h-32 rounded-lg border border-foreground/30" loading="lazy" />{message.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
+                    {message.imageUrl && <><FullscreenImage src={message.imageUrl} alt={"picture from " + message.author} className="mt-1"><img src={message.imageUrl} alt="" className="max-h-32 rounded-lg border border-foreground/30" loading="lazy" /></FullscreenImage>{message.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                     {message.videoUrl && <video src={message.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-32 max-w-full rounded-lg border border-foreground/30" />}
                   </div>
                 </article>

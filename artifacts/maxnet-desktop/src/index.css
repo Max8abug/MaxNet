@@ -553,6 +553,9 @@ background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .03
 /* Window title bars; colours are re-pointed so everything inside follows. */
 .titlebar{--foreground:0 0% 100%;--muted-foreground:210 70% 88%;--primary:52 100% 75%;--primary-foreground:0 0% 0%;color:#fff;background:linear-gradient(90deg,#000080,#1084d0);}
 .titlebar .bg-card,.titlebar .bg-background{--foreground:0 0% 0%;--muted-foreground:0 0% 24%;color:#000;}
+.titlebar .bg-foreground{color:#000080;}
+[data-screen="green"] .titlebar .bg-foreground{color:hsl(var(--background));}
+[data-screen="dark"] .titlebar .bg-foreground{color:#351044;}
 [data-screen="green"] .titlebar{--foreground:135 85% 68%;--primary:135 90% 60%;--primary-foreground:138 60% 4%;--muted-foreground:136 42% 54%;color:hsl(var(--foreground));background:hsl(138 60% 10%);}
 [data-screen="green"] .titlebar :is(.bg-card,.bg-background){--foreground:135 85% 68%;--muted-foreground:136 42% 54%;color:hsl(var(--foreground));}
 
@@ -590,3 +593,6 @@ background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .03
 .globe-key-dot,.globe-key-mine{border-radius:50%;}
 .globe-key-mine{margin:0 4px;box-shadow:0 0 0 2px var(--globe-edge),0 0 0 4px var(--globe-dot);}
 .globe-key-note{width:13px;background:var(--globe-note);}
+
+/* A row that scrolls sideways by touch needs no bar. */
+.scroll-none{scrollbar-width:none;}

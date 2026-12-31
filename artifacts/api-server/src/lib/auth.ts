@@ -116,7 +116,8 @@ const lastBumpedAt = new Map<number, number>();
 
 export const trackPresence: RequestHandler = async (req, _res, next) => {
   const uid = req.session.userId;
-  if (uid) {
+  // The phone app looking for new messages by itself is not someone using the site.
+  if (uid && !req.headers["x-maxnet-background"]) {
     // Finished first, so that a rename by this request finds the new row too.
     await noteUserAddress(req);
     const now = Date.now();
