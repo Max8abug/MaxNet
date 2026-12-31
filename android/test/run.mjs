@@ -279,12 +279,13 @@ test("signing out stops the notifications", async () => {
 if (process.env.NEWER_APKS) {
   const installed = () => shell(`dumpsys package ${APP}`).match(/versionName=(\S+)/)?.[1];
   const offer = (version) => { offered = { version, code: Number(version.split(".")[1]) * 100, file: path.join(process.env.NEWER_APKS, `${version}.apk`) }; };
+  // The driver ignores the i of a pattern, so these name both spellings.
   /** Agrees in the app, then to whatever Android itself wants to know. Returns what that was. */
   const update = async (version) => {
     shell(`am force-stop ${APP}`); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); // as if an hour had passed
     offer(version); launch();
     await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture(`11-update-${version}`);
-    await device.tap({ text: /^update$/i, clazz: "android.widget.Button" }, { timeout: 15_000 });
+    await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
     const asked = [];
     await until(version, async () => {
       if (installed() === version) return true;
@@ -292,7 +293,7 @@ if (process.env.NEWER_APKS) {
       if (!/packageinstaller|com\.android\.settings/i.test(now)) return false;
       await wait(1000); await picture(`11-asks-${version}-${asked.length}`);
       if (now.includes("com.android.settings")) { asked.push("allow"); await device.tap({ clazz: "android.widget.Switch" }, { timeout: 5000 }).catch(() => {}); await wait(1000); press("BACK"); }
-      else { const button = await Promise.any([/^settings$/i, /^(update|install)$/i].map((text) => device.tap({ text }, { timeout: 5000 }).then(() => text.source))).catch(() => "nothing"); asked.push(button); }
+      else { const button = await Promise.any([/^(Settings|SETTINGS)$/, /^(Update|UPDATE|Install|INSTALL)$/].map((text) => device.tap({ text }, { timeout: 5000 }).then(() => text.source))).catch(() => "nothing"); asked.push(button); }
       await wait(1500);
       return false;
     }, 90);
