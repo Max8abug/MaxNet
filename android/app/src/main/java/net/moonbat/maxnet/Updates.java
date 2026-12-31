@@ -43,7 +43,7 @@ public class Updates extends BroadcastReceiver {
         // A test version can't be replaced by the real one, only by what its own test offers.
         if (BuildConfig.DEBUG && !BuildConfig.SITE.startsWith("http://localhost")) return null;
         long since = System.currentTimeMillis() - prefs(context).getLong(checked, 0);
-        if (!now && since >= 0 && since < HOUR) return null;
+        if (!now && since >= 0 && since < (BuildConfig.DEBUG ? 5_000 : HOUR)) return null;
         HttpURLConnection connection = connect(OFFER);
         String text;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) { text = reader.readLine(); }

@@ -528,6 +528,6 @@ public class MainActivity extends Activity {
     }
 
     private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
-    private static void note(String text) { if (BuildConfig.DEBUG) android.util.Log.i("maxnet", text); }
+    static void note(String text) { if (BuildConfig.DEBUG) android.util.Log.i("maxnet", text); }
     private void say(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 }

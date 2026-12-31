@@ -61,10 +61,11 @@ public class AlertsJob extends JobService {
 
     @Override public boolean onStartJob(JobParameters job) {
         String cookie = CookieManager.getInstance().getCookie(Site.ALERTS);
+        MainActivity.note("looks for messages" + (MainActivity.visible ? ", but is open" : cookie == null ? ", but is signed out" : ""));
         if (MainActivity.visible || cookie == null) return false;
         work = new Thread(() -> {
-            try { announce(fetch(cookie)); } catch (Exception error) { /* the next run catches up */ }
-            try { if (!MainActivity.visible) Updates.announce(this); } catch (Exception error) { /* the same */ }
+            try { announce(fetch(cookie)); } catch (Exception error) { MainActivity.note("no messages: " + error); } // the next run catches up
+            try { if (!MainActivity.visible) Updates.announce(this); } catch (Exception error) { MainActivity.note("no update: " + error); }
             jobFinished(job, false);
         });
         work.start();
@@ -73,7 +74,9 @@ public class AlertsJob extends JobService {
 
     @Override public boolean onStopJob(JobParameters job) { if (work != null) work.interrupt(); return false; }
 
-    private static JSONObject fetch(String cookie) throws Exception {
+    private long ahead; // how far this phone's clock runs ahead of the site's
+
+    private JSONObject fetch(String cookie) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(Site.ALERTS).openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -86,6 +89,7 @@ public class AlertsJob extends JobService {
                 byte[] part = new byte[8192];
                 for (int count; (count = in.read(part)) > 0 && body.size() < 1_000_000; ) body.write(part, 0, count);
             }
+            if (connection.getDate() > 0) ahead = System.currentTimeMillis() - connection.getDate();
             return new JSONObject(body.toString("UTF-8"));
         } finally { connection.disconnect(); }
     }
@@ -101,7 +105,10 @@ public class AlertsJob extends JobService {
             JSONObject alert = alerts.getJSONObject(i);
             String id = alert.getString("id"), kind = alert.getString("kind"), source = alert.getString("source"), target = alert.optString("target");
             now.add(id);
-            if (before.contains(id) || Instant.parse(alert.getString("createdAt")).toEpochMilli() <= lastSeen) continue;
+            // The site's times are in whole seconds, so this errs on the side of telling.
+            boolean old = Instant.parse(alert.getString("createdAt")).toEpochMilli() + ahead <= lastSeen - 1000;
+            MainActivity.note((before.contains(id) ? "told before: " : old ? "seen in the app: " : "tells: ") + id + ", clock ahead " + ahead);
+            if (before.contains(id) || old) continue;
             String channel = alert.isNull("channel") ? null : alert.getString("channel");
             // One notification per conversation, which a newer message replaces.
             String tag = TAG + ":" + kind + ":" + source + ":" + target + ":" + channel;

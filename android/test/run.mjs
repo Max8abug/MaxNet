@@ -306,10 +306,11 @@ test("an invite, a missed call and a newer version are announced while it is clo
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "invite", target: den, username: ANN });
   const { id: call } = await ask("admin", "POST", "/companion/api/desktop/call", { action: "start", to: ANN });
   await ask("admin", "POST", "/companion/api/desktop/call", { action: "end", id: call });
+  console.log(`      phone ${shell("date +%s.%N").trim()}, computer ${Date.now() / 1000}`);
   await until("all three", async () => {
     shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000);
     const all = notes().join(); return all.includes("Invitation to The Den") && all.includes(`Missed call from ${ADMIN}`) && all.includes("MaxNet 9.9.9 is out");
-  }, 90);
+  }, 90).catch((error) => { console.log("      job: " + shell(`dumpsys jobscheduler ${APP} | grep -E 'JOB #|Standby|Restricted|Pending' | head -12 || true`)); throw new Error(error.message + "; shown: " + notes().map((note) => note.match(/android\.title=\S* ?\((.*?)\)/)?.[1]).join(" | ")); });
   shell("cmd statusbar expand-notifications"); await wait(1500); await picture("8-announced"); shell("cmd statusbar collapse"); await wait(1000);
   offered = null;
   launch(); await attach();
@@ -357,8 +358,8 @@ if (process.env.NEWER_APKS) {
     await wait(31_000); // Android wants half a minute between two
     assert.deepEqual(await update("0.3.0"), []);
     // The driver can't get back into an app that was replaced, so its log has to tell that the page came up.
-    shell("logcat -c"); launch();
-    await until("the page in the new version", () => inFront() && shell("logcat -d -s maxnet:I").includes('{"type":"ready"}'), 40); await picture("11-newest");
+    const came = () => shell("logcat -d -s maxnet:I").split(`"type":"ready"`).length; const before = came(); launch();
+    await until("the page in the new version", () => inFront() && came() > before, 40); await picture("11-newest");
   });
 }
 test("never crashed or stopped responding", async () => {
@@ -393,7 +394,7 @@ try {
       shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
     } finally { clearTimeout(late); }
   }
-  console.log(shell("logcat -d -s maxnet:I | tail -80"));
+  console.log(shell("logcat -d -s maxnet:I | tail -200"));
   if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
 } finally {
   relay.close();
