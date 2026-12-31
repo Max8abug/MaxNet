@@ -240,11 +240,16 @@ try {
   shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
+  // The first tap installs the driver's helper on the phone, which can take longer than a tap may.
+  const began = Date.now();
+  await device.wait({ text: "not on the screen" }, { state: "gone", timeout: 180_000 });
+  console.log(`      the helper took ${Math.round((Date.now() - began) / 1000)} s to start`);
   for (const [name, run] of tests) {
     try { await run(); console.log(`ok    ${name}`); }
     catch (error) {
       failed++;
       console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
+      console.log("      in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
       await picture(`fail-${failed}`).catch(() => {});
       shell("cmd statusbar collapse"); launch(); await attach().catch(() => {});
     }
