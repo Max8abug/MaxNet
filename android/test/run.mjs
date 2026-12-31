@@ -116,8 +116,11 @@ test("messages are announced while it is closed, without making anyone look onli
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "are you there?" });
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "global", body: `hello @${ANN}` });
   await wait(16_000); // the site keeps the public chat for 15 seconds
-  shell(`cmd jobscheduler run -f ${APP} 1`);
-  await until("both notifications", () => { const all = notes().join(); return all.includes("are you there?") && all.includes(`hello @${ANN}`); });
+  // The emulator's Wi-Fi drops out at times. A phone would look again later, and so does this.
+  await until("both notifications", async () => {
+    shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000);
+    const all = notes().join(); return all.includes("are you there?") && all.includes(`hello @${ANN}`);
+  }, 90);
   assert.equal(await seen(), before, "looking for messages is not being online");
   const count = notes().length;
   shell("cmd statusbar expand-notifications"); await wait(1500); await picture("3-notifications");
