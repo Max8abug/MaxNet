@@ -3,12 +3,13 @@ import { bannedUsersTable, db, globeNotesTable, userIpsTable, usersTable } from 
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { requireAuth } from "../lib/auth";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
+import { isLocal } from "../lib/client-address";
 import { getClientIp } from "../lib/ip-tracking";
 import { locate, type Place } from "../lib/places";
 import { getUserPermissions } from "./ranks";
 import { audit, isBanned, isChatMuted } from "./social";
 
-// The globe in Social. Everyone sees where people have signed in from, as the
+// The globe in Social. Everyone sees where people have used the site from while signed in, as the
 // main city of the area and how many people, never who or their address. A name
 // only appears on a note its author chose to leave.
 const router: IRouter = Router();
@@ -19,17 +20,19 @@ const canDelete = async (session: { isAdmin?: boolean; username?: string }) =>
   !!session.isAdmin || (await getUserPermissions(session.username)).includes("deleteMessages");
 
 /** Where this account has signed in from, and where it is now, which comes first. */
-async function placesOf(username: string, ip: string): Promise<Place[]> {
+async function placesOf(username: string, ip: string, isAdmin = false): Promise<Place[]> {
   const rows = await db.select({ ip: userIpsTable.ip }).from(userIpsTable)
     .where(eq(userIpsTable.username, username)).orderBy(desc(userIpsTable.lastSeen));
-  const places = await Promise.all([ip, ...rows.map((row) => row.ip)].map(locate));
+  const ips = [ip, ...rows.map((row) => row.ip)];
+  const known = ips.filter((address) => !isLocal(address));
+  const places = await Promise.all((known.length ? known : ips).map((address) => locate(address, isAdmin)));
   return [...new Map(places.flatMap((place) => (place ? [[place.key, place] as const] : []))).values()];
 }
 
 router.get("/globe", async (req, res) => {
   const { userId, username } = req.session;
   const [visits, notes, [me], own, moderator, here] = await Promise.all([
-    db.select({ user: usersTable.id, ip: userIpsTable.ip }).from(userIpsTable)
+    db.select({ user: usersTable.id, ip: userIpsTable.ip, isAdmin: usersTable.isAdmin }).from(userIpsTable)
       .innerJoin(usersTable, eq(usersTable.username, userIpsTable.username))
       .leftJoin(bannedUsersTable, eq(bannedUsersTable.username, usersTable.username)).where(shown),
     db.select({ note: globeNotesTable, author: usersTable.username }).from(globeNotesTable)
@@ -37,16 +40,18 @@ router.get("/globe", async (req, res) => {
       .leftJoin(bannedUsersTable, eq(bannedUsersTable.username, usersTable.username)).where(shown)
       .orderBy(desc(globeNotesTable.createdAt), desc(globeNotesTable.id)),
     userId ? db.select({ visible: usersTable.showOnGlobe }).from(usersTable).where(eq(usersTable.id, userId)) : [],
-    userId ? placesOf(username!, getClientIp(req)) : [],
+    userId ? placesOf(username!, getClientIp(req), req.session.isAdmin) : [],
     userId ? canDelete(req.session) : false,
-    userId ? locate(getClientIp(req)) : null,
+    userId ? locate(getClientIp(req), req.session.isAdmin) : null,
   ]);
   const dots = new Map<string, Place & { people: Set<number> }>();
   const dot = (place: Place, user: number) => {
     if (!dots.has(place.key)) dots.set(place.key, { ...place, people: new Set() });
     dots.get(place.key)!.people.add(user);
   };
-  const located = await Promise.all(visits.map((visit) => locate(visit.ip)));
+  // Administrators run the server, so with only a private address they are taken to be at home with it.
+  const elsewhere = new Set(visits.filter((visit) => !isLocal(visit.ip)).map((visit) => visit.user));
+  const located = await Promise.all(visits.map((visit) => locate(visit.ip, visit.isAdmin && !elsewhere.has(visit.user))));
   located.forEach((place, i) => { if (place) dot(place, visits[i]!.user); });
   for (const { note } of notes) dot({ key: note.place, lat: note.lat, lon: note.lon, city: note.city, country: note.country }, note.userId);
   res.set("Cache-Control", "no-store").json({
@@ -67,8 +72,8 @@ router.post("/globe/notes", requireAuth, async (req, res) => {
     if (await isChatMuted(username)) { res.status(403).json({ error: "You are muted." }); return; }
   }
   if (findBlockedPhrase(body, await getBlockedPhrases("chat"))) { res.status(400).json({ error: "That contains a blocked word or phrase." }); return; }
-  const place = (await placesOf(username, getClientIp(req))).find((own) => own.key === req.body.place);
-  if (!place) { res.status(400).json({ error: "You can only leave a note somewhere you have signed in from." }); return; }
+  const place = (await placesOf(username, getClientIp(req), req.session.isAdmin)).find((own) => own.key === req.body.place);
+  if (!place) { res.status(400).json({ error: "You can only leave a note somewhere you have used the site from." }); return; }
   const [me] = await db.select({ visible: usersTable.showOnGlobe }).from(usersTable).where(eq(usersTable.id, req.session.userId!));
   if (!me?.visible) { res.status(409).json({ error: "You are hidden from the globe. Show yourself first." }); return; }
   const { key, ...where } = place;

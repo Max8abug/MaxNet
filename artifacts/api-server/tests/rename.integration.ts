@@ -231,7 +231,8 @@ test("every username column moves, including bans and companion rooms", async ()
   assert.deepEqual(left, [], "tables still holding the old name");
   for (const [name, columns] of seeded) {
     const found = await rows(`SELECT 1 FROM "${name}" WHERE ${columns.map((c) => `"${c}"::text LIKE '%${NEW}%'`).join(" AND ")}`);
-    assert.equal(found.length, 1, `${name} (${columns}) did not move`);
+    // Using the site also saves the address it was used from.
+    assert.equal(found.length, name === "user_ips" ? 2 : 1, `${name} (${columns}) did not move`);
   }
   for (const [key, value] of Object.entries(JSON_NAMES)) {
     const [table, column] = key.split(".");

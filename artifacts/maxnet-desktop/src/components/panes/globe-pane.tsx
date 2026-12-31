@@ -97,7 +97,7 @@ export function GlobePane({ state, onLogin }: { state?: DesktopState; onLogin: (
             )}
           </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <Key kind="dot">someone signed in here</Key><Key kind="note">has a note</Key>{mine.size > 0 && <Key kind="mine">you</Key>}
+            <Key kind="dot">someone was here</Key><Key kind="note">has a note</Key>{mine.size > 0 && <Key kind="mine">you</Key>}
           </p>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <section className="space-y-3">

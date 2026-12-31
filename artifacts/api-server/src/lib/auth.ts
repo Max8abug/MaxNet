@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import type { RequestHandler } from "express";
+import { noteUserAddress } from "./ip-tracking";
 
 const ADMIN_USERNAME = "Max8abug";
 
@@ -113,9 +114,11 @@ export const refreshSessionUser: RequestHandler = async (req, _res, next) => {
 const PRESENCE_BUMP_MS = 30_000;
 const lastBumpedAt = new Map<number, number>();
 
-export const trackPresence: RequestHandler = (req, _res, next) => {
+export const trackPresence: RequestHandler = async (req, _res, next) => {
   const uid = req.session.userId;
   if (uid) {
+    // Finished first, so that a rename by this request finds the new row too.
+    await noteUserAddress(req);
     const now = Date.now();
     const prev = lastBumpedAt.get(uid) || 0;
     if (now - prev > PRESENCE_BUMP_MS) {

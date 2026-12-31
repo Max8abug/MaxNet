@@ -13,6 +13,8 @@
 .mp-counts .mp-hot { border-color: var(--urgent); }
 .mp-counts .mp-hot dd { color: var(--urgent); }
 
+.at .mp-warning { border: 2px solid var(--serious); padding: .6em .8em; max-width: none; color: var(--hi); }
+
 .mp-card { border: 2px solid var(--line); border-left-width: 8px; padding: .7em .9em; margin: 0 0 .9em; min-width: 0; background: rgb(18 4 28 / .55); }
 .mp-card header { display: flex; flex-wrap: wrap; gap: .1em .9em; color: var(--dim); }
 .mp-card header span { overflow-wrap: anywhere; min-width: 0; }

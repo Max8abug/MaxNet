@@ -16,7 +16,7 @@ type Line = { id: number; source: string; author: string; body: string; at: stri
 type Chat = { older: boolean; newer: boolean; items: Line[] };
 type Post = { id: number; source: string; label: string; author: string; body: string; at: string; place: string; picture: string | null; unverified: boolean; remove: string | null };
 type Person = { id: number; username: string; isAdmin: boolean; rank: string | null; bio: string; createdAt: string; lastSeen: string; banReason: string | null; banned: boolean; muted: boolean; flags: number };
-type Summary = { open: number; urgent: number; online: number; joined: number; posts: number; checkedAt: string | null; failed: string[] };
+type Summary = { open: number; urgent: number; online: number; joined: number; posts: number; checkedAt: string | null; failed: string[]; addresses: string | null };
 type Run = (action: () => Promise<unknown>, done: string) => Promise<boolean>;
 type Page = { busy: boolean; run: Run; tick: number; openPerson: (name: string) => void; openChat: (flag: Flag) => void };
 
@@ -489,6 +489,7 @@ export default function ModerationPanel({ onQuit }: { onEnter?: () => void; onQu
         </nav>
         <div className="at-panel" ref={panelRef}>
           {!!summary?.failed.length && <p role="alert"><strong>Some checks are not working</strong> ({summary.failed.join(", ")}). New posts there may not be flagged. The server log has the details.</p>}
+          {summary?.addresses && <p role="alert" className="mp-warning"><strong>Setup problem:</strong> {summary.addresses}</p>}
           {tab === "Flagged" && <FlaggedPage {...page} />}
           {tab === "Recent posts" && <><h2>RECENT POSTS</h2><p className="at-dim">Direct messages and private Social rooms are not listed. Something in them shows up under Flagged only if it was reported or set off a check.</p><Feed {...page} /></>}
           {tab === "People" && <PeoplePage {...page} person={person} setPerson={setPerson} />}
