@@ -9,6 +9,7 @@ import {
   fetchDMGroups,
   fetchDMs,
   fetchDMReports,
+  fetchUsers,
   markDMGroupRead,
   markDMsRead,
   reportDM,
@@ -23,6 +24,7 @@ import {
 } from "../lib/api";
 import { useAuth } from "../lib/auth-store";
 import { Avatar } from "./Avatar";
+import { presenceState } from "./UserList";
 import { formatLocalDate, formatLocalTime, parseServerDate, siteDateKey } from "../lib/dates";
 import { getServerNow } from "../lib/server-clock";
 
@@ -45,6 +47,7 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   const user = useAuth((s) => s.user);
   const [convos, setConvos] = useState<DMConversation[]>([]);
   const [groups, setGroups] = useState<DMGroup[]>([]);
+  const [online, setOnline] = useState<Set<string>>(new Set());
   const [contacts, setContacts] = useState<DMContact[]>([]);
   const [selection, setSelection] = useState<Selection | null>(initialPeer ? { kind: "direct", username: initialPeer } : null);
   const [showContacts, setShowContacts] = useState(false);
@@ -70,6 +73,13 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   useEffect(() => {
     void loadConversations();
     const timer = setInterval(loadConversations, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const look = () => void fetchUsers().then((users) => setOnline(new Set(users.filter((one) => presenceState(one.lastSeen).online).map((one) => one.username)))).catch(() => {});
+    look();
+    const timer = setInterval(look, 30_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -223,7 +233,9 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
             {convos.map((conversation) => {
               const active = selection?.kind === "direct" && selection.username === conversation.partner;
               return <button key={`direct-${conversation.partner}`} className={`w-full text-left px-1 py-1 border-b border-gray-200 hover:bg-blue-50 flex items-start gap-1 ${active ? "bg-blue-200" : conversation.unread ? "bg-yellow-50" : ""}`} onClick={() => setSelection({ kind: "direct", username: conversation.partner })}>
-                <Avatar username={conversation.partner} size={28} />
+                {/* Outside the colour of someone's rank, which the picture itself has around it. */}
+                <span className="m-1 shrink-0" title={online.has(conversation.partner) ? "online" : "offline"} data-online={online.has(conversation.partner)}
+                  style={online.has(conversation.partner) ? { outline: "2px solid #00c853", outlineOffset: 2, boxShadow: "0 0 8px 4px rgb(0 200 83 / .55)" } : undefined}><Avatar username={conversation.partner} size={28} /></span>
                 <span className="flex-1 min-w-0"><span className="block truncate font-semibold">{conversation.partner}</span><span className="block truncate text-[10px] text-gray-600">{conversation.lastBody || "no messages"}</span></span>
               </button>;
             })}

@@ -594,5 +594,10 @@ background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .03
 .globe-key-mine{margin:0 4px;box-shadow:0 0 0 2px var(--globe-edge),0 0 0 4px var(--globe-dot);}
 .globe-key-note{width:13px;background:var(--globe-note);}
 
+/* Around the picture of whoever is online. */
+.online-frame{border-color:#00b844;box-shadow:0 0 0 2px #00d050,0 0 8px 2px rgb(0 208 80 / .6);}
+.offline-frame{border-color:hsl(var(--foreground) / .4);}
+:is([data-screen="green"],[data-screen="dark"]) .online-frame{border-color:#3cff6e;box-shadow:0 0 0 2px #3cff6e,0 0 10px 2px rgb(60 255 110 / .65);}
+
 /* A row that scrolls sideways by touch needs no bar. */
 .scroll-none{scrollbar-width:none;}
