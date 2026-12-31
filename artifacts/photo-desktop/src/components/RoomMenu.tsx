@@ -4,6 +4,7 @@ import depth from "@/assets/monitor-room-depth.webp";
 import glass from "@/assets/monitor-room-glass.webp";
 import mist from "@/assets/monitor-room-mist.webp";
 import places from "@/assets/monitor-room.json";
+import { useAuth } from "@/lib/auth-store";
 import { useVisitCount } from "@/lib/visits";
 import { Marquee, Odometer, PixelGlobe, Rainbow } from "./VisitorSign";
 import RoomBios from "./RoomBios";
@@ -29,6 +30,8 @@ const SCREENS: { id: ScreenId; label: string; color: string; start: string }[] =
   { id: "blue", label: "Videos monitor: open the tape shelf", color: "#8fb0ff", start: "MaxNet Videos" },
   { id: "desktop", label: "Main monitor: enter the MaxNet desktop", color: "#4ff0e4", start: "MaxNet OS" },
 ];
+// The visitor counter also opens something, but only for administrators.
+const MODERATION: (typeof SCREENS)[number] = { id: "visitors", label: "Visitor monitor: open moderation", color: "#ff8fe0", start: "MaxNet Moderation" };
 
 // The desktop app's interface (artifacts/maxnet-desktop), served by the API server.
 const SOCIAL_URL = `${import.meta.env.BASE_URL}companion/`;
@@ -155,7 +158,7 @@ function Static() {
   return <canvas ref={canvasRef} className="rm-static" width={W} height={H} aria-hidden="true" />;
 }
 
-/** The live sign on the visitor monitor. The number stays left of the cable. Not a button. */
+/** The live sign on the visitor monitor. The number stays left of the cable. Administrators get a Choice on top. */
 function Visitors() {
   const count = useVisitCount();
   const [tl, tr, br, bl] = CORNERS.visitors;
@@ -180,7 +183,9 @@ function Visitors() {
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideos }: { onEnter: () => void; onGone: () => void; onAccount: () => void; onHidden: () => void; onVideos: () => void }) {
+export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideos, onModerate }: { onEnter: () => void; onGone: () => void; onAccount: () => void; onHidden: () => void; onVideos: () => void; onModerate: () => void }) {
+  const admin = useAuth((state) => !!state.user?.isAdmin);
+  const screens = admin ? [...SCREENS, MODERATION] : SCREENS;
   const roomRef = useRef<HTMLElement>(null);
   const soundRef = useRef<PcSound | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -190,6 +195,7 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideo
   const [machine, setMachine] = useState<ScreenId | null>(null);
   const [booting, setBooting] = useState(false);
 
+  useEffect(() => { void useAuth.getState().refresh(); }, []);
   useEffect(() => () => {
     timers.current.forEach((timer) => window.clearTimeout(timer));
     soundRef.current?.stop(0.3); // does nothing if the fans are already winding down
@@ -275,6 +281,11 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideo
       onAccount();
       return;
     }
+    if (machine === "visitors") {
+      soundRef.current?.stop(1.2);
+      onModerate();
+      return;
+    }
     if (machine === "green") {
       // A separate app: the start-up screen stays up until it has loaded.
       soundRef.current?.stop(0.4);
@@ -300,13 +311,13 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideo
         <div className="rm-dark" aria-hidden="true" style={{ "--rm-glass": `url(${glass})` } as CSSProperties} />
         <svg className="rm-scene" viewBox={`0 0 ${W} ${H}`}>
           <defs>
-            {SCREENS.map(({ id, color }) => (
+            {screens.map(({ id, color }) => (
               <radialGradient key={id} id={`rm-glow-${id}`}>
                 <stop offset="0" stopColor={color} stopOpacity=".42" /><stop offset=".5" stopColor={color} stopOpacity=".14" /><stop offset="1" stopColor={color} stopOpacity="0" />
               </radialGradient>
             ))}
           </defs>
-          {SCREENS.map(({ id, label, color }) => (
+          {screens.map(({ id, label, color }) => (
             <Choice key={id} id={id} label={label} color={id === "desktop" ? "#fff" : color} onChoose={() => powerOn(id)} />
           ))}
           <circle className="rm-hole" cx={HOLE.x} cy={HOLE.y} r={HOLE.r} role="button" tabIndex={0} aria-label="Smashed monitor: something is behind it"
@@ -315,7 +326,7 @@ export default function RoomMenu({ onEnter, onGone, onAccount, onHidden, onVideo
       </div>
       <div className="rm-vignette" />
       <div className="rm-dust" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <i key={i} />)}</div>
-      {booting && <RoomBios start={SCREENS.find((screen) => screen.id === machine)!.start} sound={soundRef.current} onDone={booted} />}
+      {booting && <RoomBios start={[...SCREENS, MODERATION].find((screen) => screen.id === machine)!.start} sound={soundRef.current} onDone={booted} />}
     </main>
   );
 }

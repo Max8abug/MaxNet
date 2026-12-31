@@ -458,6 +458,7 @@ router.delete("/social/posts/:id", requireAuth, async (req, res) => {
   await db.delete(socialPostRepostsTable).where(eq(socialPostRepostsTable.postId, id));
   await db.delete(socialNotificationsTable).where(eq(socialNotificationsTable.postId, id));
   if (post.mediaObjectKey) await cleanupAfterMutation([post.mediaObjectKey]);
+  if (post.author !== req.session.username) await audit("social", "delete", req.session.username!, post.author, post.body);
   res.json({ ok: true });
 });
 

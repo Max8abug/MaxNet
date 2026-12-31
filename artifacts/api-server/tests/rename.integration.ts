@@ -167,6 +167,8 @@ const JSON_NAMES: Record<string, (name: string) => unknown> = {
 };
 // ...and these do not.
 const JSON_OTHER = new Set([
+  "moderation_flags.reasons", // why a flag was raised, including who reported it at the time
+ 
   "users.notification_preferences", "users.cafe_avatar", "ranks.permissions", "maxos_sync_codes.payload", "music_playlists.track_ids",
   "polls.options", "chess_lobbies.moves", "user_pages.elements", "cafe_presence.avatar", "news_posts.images", "session.sess",
   "site_settings.custom_buttons", "site_settings.archived_features", "site_settings.game_port_approvals", "site_settings.game_port_icons",

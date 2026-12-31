@@ -18,6 +18,7 @@
     "test:login-limit": "node --experimental-strip-types --test ./tests/login-limit.test.mjs",
     "test:backup": "node ./tests/run-backup-tests.mjs",
     "test:chat-attachments": "node --experimental-strip-types --test ./tests/chat-attachments.test.mjs",
+    "test:moderation": "node --experimental-strip-types --test ./tests/moderation-rules.test.mjs && node ./tests/run-rename-tests.mjs moderation",
     "test:moderation-access": "node --experimental-strip-types --test ./tests/moderation-access.test.mjs",
     "test:companion": "node ./tests/run-companion-tests.mjs && node --experimental-strip-types --test ./tests/room-moderation.test.mjs",
     "test:rename": "node ./tests/run-rename-tests.mjs",

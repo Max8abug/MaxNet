@@ -80,6 +80,7 @@ router.delete("/news/comments/:id", requireAuth, async (req, res) => {
     return;
   }
   await db.delete(newsCommentsTable).where(eq(newsCommentsTable.id, id));
+  if (comment.author !== req.session.username) await audit("news", "delete-comment", req.session.username!, comment.author, comment.body);
   res.json({ ok: true });
 });
 

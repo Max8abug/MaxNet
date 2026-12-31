@@ -59,6 +59,8 @@ const GLOBE = [["globe_notes", "globeNotesTable"]] as const;
 export const EXCLUDED_TABLES = [
   "session", "storage_cleanup", "push_subscriptions", "expo_push_tokens",
   "maxos_sync_codes", "pixel_board_cooldowns", "companion_voice_peers", "companion_voice_signals",
+  // Worked out again from the posts themselves.
+  "moderation_flags", "moderation_cursors",
 ];
 
 export interface BackupTable { name: string; pgName: string; table: any }

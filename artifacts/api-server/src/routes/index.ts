@@ -33,6 +33,7 @@ import pixelBoardRouter from "./pixel-board";
 import hiddenRoomRouter from "./hidden-room";
 import videosRouter from "./videos";
 import globeRouter from "./globe";
+import moderationRouter from "./moderation";
 
 const router: IRouter = Router();
 
@@ -68,6 +69,7 @@ router.use(pixelBoardRouter);
 router.use(hiddenRoomRouter);
 router.use(videosRouter);
 router.use(globeRouter);
+router.use(moderationRouter);
 router.use(createGameSavesRouter(requireAuth));
 
 export default router;
