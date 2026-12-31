@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS companion_invites (
   code text PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
   recipient text, created_by integer NOT NULL, expires_at timestamptz NOT NULL
 );
+ALTER TABLE companion_invites ADD COLUMN IF NOT EXISTS dm_id integer;
 CREATE TABLE IF NOT EXISTS companion_notifications (
   id text NOT NULL, user_id integer NOT NULL, kind text NOT NULL, title text NOT NULL,
   body text NOT NULL, source text NOT NULL, target text NOT NULL, channel text,
@@ -60,17 +61,27 @@ CREATE TABLE IF NOT EXISTS companion_reads (
 );
 CREATE TABLE IF NOT EXISTS companion_voice_peers (
   user_id integer PRIMARY KEY, username text NOT NULL,
-  room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
-  channel_id text NOT NULL REFERENCES companion_channels(id) ON DELETE CASCADE,
+  room_id text NOT NULL,
+  channel_id text NOT NULL,
   last_seen timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS companion_voice_signals (
-  id serial PRIMARY KEY, room_id text NOT NULL REFERENCES companion_rooms(id) ON DELETE CASCADE,
-  channel_id text NOT NULL REFERENCES companion_channels(id) ON DELETE CASCADE,
+  id serial PRIMARY KEY, room_id text NOT NULL,
+  channel_id text NOT NULL,
   from_user text NOT NULL, to_user text NOT NULL, kind text NOT NULL, payload jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS companion_signal_recipient ON companion_voice_signals(to_user,id);
+CREATE TABLE IF NOT EXISTS companion_calls (
+  id text PRIMARY KEY, caller_id integer NOT NULL, callee_id integer NOT NULL,
+  state text NOT NULL DEFAULT 'ringing', created_at timestamptz NOT NULL DEFAULT now(), answered_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS companion_call_people ON companion_calls(callee_id,caller_id,created_at);
+-- A call between two people is in no room, so these no longer have to name one.
+ALTER TABLE companion_voice_peers DROP CONSTRAINT IF EXISTS companion_voice_peers_room_id_fkey, DROP CONSTRAINT IF EXISTS companion_voice_peers_channel_id_fkey,
+  DROP CONSTRAINT IF EXISTS companion_voice_peers_room_id_companion_rooms_id_fk, DROP CONSTRAINT IF EXISTS companion_voice_peers_channel_id_companion_channels_id_fk;
+ALTER TABLE companion_voice_signals DROP CONSTRAINT IF EXISTS companion_voice_signals_room_id_fkey, DROP CONSTRAINT IF EXISTS companion_voice_signals_channel_id_fkey,
+  DROP CONSTRAINT IF EXISTS companion_voice_signals_room_id_companion_rooms_id_fk, DROP CONSTRAINT IF EXISTS companion_voice_signals_channel_id_companion_channels_id_fk;
 `;
 
 export async function ensureCompanionSchema(): Promise<void> {

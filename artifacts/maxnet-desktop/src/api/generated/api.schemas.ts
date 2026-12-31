@@ -56,6 +56,14 @@ export interface Conversation {
   lastAt: string;
 }
 
+export interface RoomInvite {
+  room: string;
+  roomName: string;
+  state: 'waiting' | 'joined' | 'over';
+  /** Only for the person invited, while it can be accepted. */
+  code?: string;
+}
+
 export interface Message {
   id: string;
   author: string;
@@ -65,6 +73,7 @@ export interface Message {
   imageUrl?: string | null;
   /** @nullable */
   videoUrl?: string | null;
+  roomInvite?: RoomInvite;
 }
 
 export interface NewsItem {

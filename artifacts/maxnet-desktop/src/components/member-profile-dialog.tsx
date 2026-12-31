@@ -1,5 +1,6 @@
 import { getGetSiteContentQueryKey, useGetSiteContent } from "@workspace/api-client-react";
-import { Loader2, RotateCw } from "lucide-react";
+import { Loader2, Phone, RotateCw } from "lucide-react";
+import { useCall } from "@/lib/use-calls";
 import { ProfileAvatar } from "@/components/mx-avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -23,6 +24,7 @@ export function MemberProfileDialog({ username, open, onOpenChange }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const call = useCall();
   const path = username ? `/users/${encodeURIComponent(username)}` : "/users/";
   const profile = useGetSiteContent({ path }, {
     query: {
@@ -61,6 +63,7 @@ export function MemberProfileDialog({ username, open, onOpenChange }: {
                 <h3 className="truncate font-display text-xl font-extrabold">{member.username}</h3>
                 <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">MaxNet member</p>
               </div>
+              {call && call.me !== member.username && <button type="button" onClick={() => { onOpenChange(false); call.start(member.username); }} className="sticker sticker-hover ml-auto flex shrink-0 items-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-sm font-bold text-primary-foreground" data-testid="button-call-member"><Phone className="h-4 w-4" />Call</button>}
             </div>
             <section className="rounded-xl border border-foreground/20 bg-background/60 p-3">
               <h4 className="font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Bio</h4>

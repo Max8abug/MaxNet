@@ -3,7 +3,7 @@ import { fetchRanks, createRank, updateRank, deleteRank, assignRank, fetchUsers,
 import { useAuth } from "../lib/auth-store";
 
 const PERMS = [
-  "deleteMessages", "ban", "dm", "manageRanks", "cafeTheme", "postNews",
+  "deleteMessages", "ban", "manageRanks", "cafeTheme", "postNews",
   "youtubeMaster", "staffChat", "editWiki", "createHtmlPage", "runHtmlPageJs",
 ];
 const BUILTINS = ["admin", "mod", "vip"];

@@ -105,7 +105,7 @@ export function useVoice(username: string | undefined) {
     }
   }, [closeMedia]);
 
-  const join = useCallback(async (room: string, channel: string) => {
+  const join = useCallback(async (room: string, channel: string): Promise<boolean | void> => {
     await leave();
     if (!username) { setError("Sign in before joining voice."); return; }
     if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
@@ -270,6 +270,7 @@ export function useVoice(username: string | undefined) {
         } catch (e) {
           if (cancelled) return;
           const status = (e as { status?: number }).status;
+          if (status === 410) { closeMedia(); return; } // the other person hung up
           if (++failures >= 3 || status === 401 || status === 404 || status === 409) {
             closeMedia();
             setError("Voice disconnected. Check your connection and rejoin the channel.");
@@ -279,6 +280,7 @@ export function useVoice(username: string | undefined) {
         if (!cancelled) timer = setTimeout(() => void poll(), 1200);
       };
       void poll();
+      return true;
     } catch (e) {
       if (generation.current !== run) return;
       closeMedia();

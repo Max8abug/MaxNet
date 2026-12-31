@@ -81,12 +81,12 @@ export function InviteDialog({ open, onOpenChange, roomId, roomName }: { open: b
   const [username, setU] = useState(""); const [code, setCode] = useState<string | null>(null); const [e, setE] = useState<string | null>(null);
   const { run, pending } = useAct(); const { toast } = useToast();
   return (
-    <Shell open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setCode(null); setE(null); } }} title={"Invite to " + roomName} desc="Make a code to share, or send it straight to someone's notifications.">
+    <Shell open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setCode(null); setE(null); } }} title={"Invite to " + roomName} desc="Type a username to send an invite to their DMs, or leave it empty to make a code to share.">
       <form className="space-y-3" onSubmit={async (ev) => { ev.preventDefault(); setE(null);
-        try { const r = await run({ action: "invite", target: roomId, username: username.trim() || undefined }); setCode(r.code ?? null); toast({ title: username.trim() ? "Invite sent to " + username.trim() : "Invite code ready" }); } catch (x) { setE(errMsg(x)); } }}>
+        try { const r = await run({ action: "invite", target: roomId, username: username.trim() || undefined }); setCode(r.code ?? null); toast(username.trim() ? { title: "Invite sent to " + (r.id ?? username.trim()), description: "They can accept it in their DMs." } : { title: "Invite code ready" }); if (username.trim()) setU(""); } catch (x) { setE(errMsg(x)); } }}>
         <Input placeholder="Username (optional)" value={username} onChange={(e) => setU(e.target.value)} className={field} data-testid="input-invite-username" />
         <Err e={e} />
-        <Button type="submit" disabled={pending} className="sticker sticker-hover w-full rounded-xl font-bold" data-testid="button-create-invite">{pending && <Loader2 className="h-4 w-4 animate-spin" />}Generate invite</Button>
+        <Button type="submit" disabled={pending} className="sticker sticker-hover w-full rounded-xl font-bold" data-testid="button-create-invite">{pending && <Loader2 className="h-4 w-4 animate-spin" />}{username.trim() ? "Send invite" : "Make a code"}</Button>
         {code && (
           <div className="pop flex items-center gap-2 rounded-xl border-2 border-dashed border-foreground bg-accent/40 p-3">
             <code className="flex-1 break-all font-mono text-sm font-bold" data-testid="text-invite-code">{code}</code>

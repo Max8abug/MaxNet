@@ -18,6 +18,8 @@ import {
   setRoomModerator, moderateRoomMember,
   deleteRoomMessage, upsertNotification, updateNewsNotifications, notificationsFor, markRead,
 } from "../lib/companion";
+import { MISSED_TEXT } from "../lib/calls";
+import { INVITE_TEXT, invitePerson, inviteText } from "../../lib/room-invites";
 
 const router: IRouter = Router();
 const required = (s: string | undefined, label: string) => {
@@ -120,6 +122,7 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
       await pool.query("UPDATE companion_rooms SET name=$1 WHERE id=$2", [name, target]);
       // Invitations still waiting in someone's inbox name the room too.
       await pool.query("UPDATE companion_notifications SET title=$1 WHERE kind='invite' AND target=$2", [`Invitation to ${name}`, target]);
+      await pool.query("UPDATE dms SET body=$1 FROM companion_invites i WHERE i.dm_id=dms.id AND i.room_id=$2", [inviteText(name), target]);
       break;
     }
     case "setRoomAvatar": {
@@ -174,17 +177,15 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
     case "invite": {
       const room = await roomAccess(user, target);
       const code = randomBytes(18).toString("base64url");
-      let recipient: { user_id: number; username: string } | undefined;
-      if (d.username?.trim()) {
-        const found = await pool.query("SELECT user_id,username FROM companion_profiles WHERE lower(username)=lower($1)", [d.username.trim()]);
-        recipient = found.rows[0];
-        if (!recipient) throw new HttpError(400, "That member must sign in to the companion app once before receiving an invitation.");
-        const member = await pool.query("SELECT 1 FROM companion_members WHERE room_id=$1 AND user_id=$2", [target, recipient.user_id]);
-        if (member.rowCount) throw new HttpError(400, "That person is already in this room.");
+      const name = d.username?.trim();
+      if (name) {
+        const person = await invitePerson(user, name, { id: target, name: room.name }, code);
+        if ("error" in person) throw new HttpError(400, person.error);
+        await upsertNotification({ id: `invite:${code}`, userId: person.id, kind: "invite", title: `Invitation to ${room.name}`, body: `${user.username} invited you to join their room.`, source: "room", target, inviteCode: code });
+        res.json({ ok: true, id: person.username });
+        return;
       }
-      await pool.query(`INSERT INTO companion_invites (code,room_id,recipient,created_by,expires_at)
-        VALUES ($1,$2,$3,$4,now()+interval '7 days')`, [code, target, recipient?.username ?? null, user.id]);
-      if (recipient) await upsertNotification({ id: `invite:${code}`, userId: recipient.user_id, kind: "invite", title: `Invitation to ${room.name}`, body: `${user.username} invited you to join their room.`, source: "room", target, inviteCode: code });
+      await pool.query("INSERT INTO companion_invites (code,room_id,created_by,expires_at) VALUES ($1,$2,$3,now()+interval '7 days')", [code, target, user.id]);
       res.json({ ok: true, code });
       return;
     }
@@ -202,7 +203,9 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
         const count = await client.query("SELECT count(*)::int AS n FROM companion_members WHERE room_id=$1", [roomId]);
         if (count.rows[0].n >= 100) throw new HttpError(400, "This room has reached its 100-member limit.");
         await client.query("INSERT INTO companion_members (room_id,user_id,username) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [roomId, user.id, user.username]);
-        await client.query("UPDATE companion_notifications SET read_at=now() WHERE user_id=$1 AND invite_code=$2", [user.id, code]);
+        // One sent to a person works once, so someone removed from the room needs a new one.
+        if (invite.recipient) await client.query("UPDATE companion_invites SET expires_at=now() WHERE code=$1", [code]);
+        await client.query("UPDATE companion_notifications SET read_at=now(),invite_code=NULL WHERE user_id=$1 AND invite_code=$2", [user.id, code]);
         await client.query("COMMIT");
       } catch (e) { await client.query("ROLLBACK"); throw e; }
       finally { client.release(); }
@@ -234,6 +237,46 @@ router.get("/desktop/gif-config", async (_req, res): Promise<void> => {
   const appKey = process.env.KLIPY_APP_KEY?.trim() || null;
   res.setHeader("Cache-Control", "no-store");
   res.json({ enabled: !!appKey, appKey });
+});
+
+// Old Macs can't make a secure connection to KLIPY themselves, so for them the search and its pictures pass through here.
+router.get("/desktop/gifs", async (req, res): Promise<void> => {
+  const user = await requireIdentity(req);
+  const appKey = process.env.KLIPY_APP_KEY?.trim();
+  if (!appKey) throw new HttpError(503, "GIF search is not set up on this site.");
+  const query = required(typeof req.query.q === "string" ? req.query.q : "", "Something to search for").slice(0, 100);
+  const params = new URLSearchParams({ page: "1", per_page: "24", q: query, content_filter: "medium", format_filter: "gif" });
+  let found: any;
+  try {
+    const reply = await fetch(`https://api.klipy.com/api/v1/${encodeURIComponent(appKey)}/gifs/search?${params}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+    found = reply.ok ? await reply.json() : null;
+  } catch { found = null; }
+  if (!Array.isArray(found?.data?.data)) { req.log.warn({ user: user.id }, "KLIPY search failed"); throw new HttpError(502, "KLIPY search is unavailable."); }
+  res.json(found.data.data.flatMap((item: any) => {
+    const url = isKlipyGifUrl(item?.file?.md?.gif?.url) ?? isKlipyGifUrl(item?.file?.sm?.gif?.url);
+    return url ? [{ title: String(item.title || "GIF").slice(0, 200), url, preview: isKlipyGifUrl(item.file?.sm?.gif?.url) ?? url }] : [];
+  }));
+});
+
+const GIF_LIMIT = 12 * 1024 * 1024;
+router.get("/desktop/gif", async (req, res): Promise<void> => {
+  const url = isKlipyGifUrl(req.query.url);
+  if (!url) throw new HttpError(400, "Only GIFs from KLIPY can be shown.");
+  try {
+    const reply = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000) });
+    if (!reply.ok || !reply.body || reply.headers.get("content-type")?.split(";")[0] !== "image/gif") throw new Error(`KLIPY answered ${reply.status}`);
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const part of reply.body as unknown as AsyncIterable<Uint8Array>) {
+      size += part.length;
+      if (size > GIF_LIMIT) throw new Error("That GIF is too large");
+      parts.push(part);
+    }
+    res.set({ "Content-Type": "image/gif", "Cache-Control": "private, max-age=86400" }).send(Buffer.concat(parts));
+  } catch (error) {
+    req.log.warn({ err: error }, "KLIPY picture failed");
+    throw new HttpError(502, "That GIF could not be loaded.");
+  }
 });
 
 router.get("/desktop/room-avatar/:id", async (req, res): Promise<void> => {
@@ -312,7 +355,8 @@ async function fillInbox(user: Identity, news: ReturnType<typeof newsItem>[], co
   // Materialize inbox entries once; conflict keys preserve read state across polling and devices.
   await Promise.all(news.slice(0, 20).map(n => upsertNotification({ id: `news:${n.id}`, userId: user.id, kind: "news", title: n.title, body: n.body, source: "news", target: n.id, createdAt: n.createdAt })));
   for (const d of conversations.filter((c: any) => c.unread > 0)) {
-    await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
+    if (d.lastBody.startsWith(INVITE_TEXT)) continue; // has a note of its own, with a button
+    await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: d.lastBody === MISSED_TEXT ? `Missed call from ${d.username}` : `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
   }
   const escaped = user.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const m of chat.filter(m => m.author !== user.username && new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(m.body || ""))) {
@@ -382,7 +426,7 @@ const writePaths: Record<string, RegExp[]> = {
     /^\/social\/comments\/\d+\/(?:like|repost)$/, /^\/social\/follow\/[^/?#]+$/, /^\/forum\/threads$/,
     /^\/forum\/threads\/\d+\/(?:posts|unlock)$/, /^\/youtube\/(?:queue|sync|skip-vote)$/, /^\/drawings$/, /^\/news$/, /^\/news\/\d+\/comments$/,
     /^\/bans$/, /^\/chat-mutes$/, /^\/globe\/notes$/],
-  PATCH: [/^\/auth\/profile$/, /^\/globe\/visibility$/, /^\/dms\/moderation\/reports\/\d+$/,
+  PATCH: [/^\/auth\/(?:profile|password)$/, /^\/globe\/visibility$/, /^\/dms\/moderation\/reports\/\d+$/,
     /^\/news\/\d+$/, /^\/youtube\/queue$/, /^\/forum\/threads\/\d+\/pin$/],
   DELETE: [/^\/social\/follow\/[^/?#]+$/, /^\/youtube\/queue\/[A-Za-z0-9-]+$/, /^\/chat\/\d+$/, /^\/bans\/[^/?#]+$/, /^\/chat-mutes\/[^/?#]+$/,
     /^\/dms\/moderation\/messages\/\d+$/, /^\/globe\/notes\/\d+$/,

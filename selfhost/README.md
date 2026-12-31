@@ -122,7 +122,7 @@ Development and self-hosted production uploads remain separate.
 Companion GIF search is optional. After KLIPY issues a partner app key, set
 `KLIPY_APP_KEY` in `selfhost/.env` and restart the site. Search requests and GIF
 media load directly from KLIPY in the user's app; MaxNet does not proxy or cache
-those requests. Without the key, file attachments continue to work and the GIF
+those requests, except for old Macs, which can't reach KLIPY themselves. Without the key, file attachments continue to work and the GIF
 search control explains that setup is pending.
 
 Admin-supplied game data is stored separately at

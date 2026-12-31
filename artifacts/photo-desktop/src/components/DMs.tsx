@@ -9,6 +9,7 @@ import {
   fetchDMGroups,
   fetchDMs,
   fetchDMReports,
+  fetchUsers,
   markDMGroupRead,
   markDMsRead,
   reportDM,
@@ -21,8 +22,9 @@ import {
   type DMMessage,
   type DMReport,
 } from "../lib/api";
-import { useAuth, hasPermission } from "../lib/auth-store";
+import { useAuth } from "../lib/auth-store";
 import { Avatar } from "./Avatar";
+import { presenceState } from "./UserList";
 import { formatLocalDate, formatLocalTime, parseServerDate, siteDateKey } from "../lib/dates";
 import { getServerNow } from "../lib/server-clock";
 
@@ -43,10 +45,9 @@ type Selection = { kind: "direct"; username: string } | { kind: "group"; id: num
 
 export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   const user = useAuth((s) => s.user);
-  const ranks = useAuth((s) => s.ranks);
-  const refreshRanks = useAuth((s) => s.refreshRanks);
   const [convos, setConvos] = useState<DMConversation[]>([]);
   const [groups, setGroups] = useState<DMGroup[]>([]);
+  const [online, setOnline] = useState<Set<string>>(new Set());
   const [contacts, setContacts] = useState<DMContact[]>([]);
   const [selection, setSelection] = useState<Selection | null>(initialPeer ? { kind: "direct", username: initialPeer } : null);
   const [showContacts, setShowContacts] = useState(false);
@@ -61,7 +62,6 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   const scroll = useRef<HTMLDivElement>(null);
 
   useEffect(() => { if (initialPeer) setSelection({ kind: "direct", username: initialPeer }); }, [initialPeer]);
-  useEffect(() => { void refreshRanks(); }, [refreshRanks]);
 
   async function loadConversations() {
     try {
@@ -73,6 +73,13 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   useEffect(() => {
     void loadConversations();
     const timer = setInterval(loadConversations, 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const look = () => void fetchUsers().then((users) => setOnline(new Set(users.filter((one) => presenceState(one.lastSeen).online).map((one) => one.username)))).catch(() => {});
+    look();
+    const timer = setInterval(look, 30_000);
     return () => clearInterval(timer);
   }, []);
 
@@ -150,7 +157,6 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
   }
 
   if (!user) return <div className="p-2 text-xs">Log in to use DMs.</div>;
-  if (!hasPermission(user, "dm", ranks)) return <div className="p-2 text-xs">DMs require VIP rank or higher. Ask an admin.</div>;
 
   const totalUnread = convos.reduce((sum, item) => sum + (item.unread || 0), 0)
     + groups.reduce((sum, item) => sum + (item.unread || 0), 0);
@@ -227,7 +233,9 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
             {convos.map((conversation) => {
               const active = selection?.kind === "direct" && selection.username === conversation.partner;
               return <button key={`direct-${conversation.partner}`} className={`w-full text-left px-1 py-1 border-b border-gray-200 hover:bg-blue-50 flex items-start gap-1 ${active ? "bg-blue-200" : conversation.unread ? "bg-yellow-50" : ""}`} onClick={() => setSelection({ kind: "direct", username: conversation.partner })}>
-                <Avatar username={conversation.partner} size={28} />
+                {/* Outside the colour of someone's rank, which the picture itself has around it. */}
+                <span className="m-1 shrink-0" title={online.has(conversation.partner) ? "online" : "offline"} data-online={online.has(conversation.partner)}
+                  style={online.has(conversation.partner) ? { outline: "2px solid #00c853", outlineOffset: 2, boxShadow: "0 0 8px 4px rgb(0 200 83 / .55)" } : undefined}><Avatar username={conversation.partner} size={28} /></span>
                 <span className="flex-1 min-w-0"><span className="block truncate font-semibold">{conversation.partner}</span><span className="block truncate text-[10px] text-gray-600">{conversation.lastBody || "no messages"}</span></span>
               </button>;
             })}
@@ -249,7 +257,8 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
             <div ref={scroll} className="flex-1 win98-inset bg-white p-1 overflow-auto">
               {!selection ? <div className="text-gray-500">Select a conversation from the inbox.</div> : !msgs.length ? <div className="text-gray-500">No messages yet — say hi!</div> : msgs.map((message) => (
                 <div key={message.id} className={`mb-1 group ${message.fromUser === user.username ? "text-right" : ""}`}>
-                  <span className="font-bold">{message.fromUser === user.username ? "you" : message.fromUser}:</span> {message.body}
+                  <span className="font-bold">{message.fromUser === user.username ? "you" : message.fromUser}:</span> {message.roomInvite && message.fromUser === user.username ? `Invite to the room "${message.roomInvite.roomName}" in Social${message.roomInvite.state === "joined" ? " (accepted)" : ""}` : message.body}
+                  {message.roomInvite && message.roomInvite.state !== "over" && message.fromUser !== user.username && <a className="win98-button inline-block px-2 ml-1 text-black no-underline" href={`/companion/?dm=${encodeURIComponent(message.fromUser)}`}>Open Social</a>}
                   <button className="ml-1 opacity-0 group-hover:opacity-100 text-[10px] text-red-700" onClick={() => void handleReport(message)} title="Report this message">report</button>
                 </div>
               ))}

@@ -11,7 +11,7 @@ import { getServerNowMs } from "../lib/server-clock";
 // the user's last request and our next refresh of the user list.
 const ONLINE_WINDOW_MS = 90_000;
 
-function presenceState(lastSeen: string | null | undefined): { online: boolean; label: string; tooltip: string } {
+export function presenceState(lastSeen: string | null | undefined): { online: boolean; label: string; tooltip: string } {
   if (!lastSeen) return { online: false, label: "never seen", tooltip: "This user has never been active." };
   const t = parseServerDate(lastSeen).getTime();
   if (Number.isNaN(t)) return { online: false, label: "unknown", tooltip: "" };

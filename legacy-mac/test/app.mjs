@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { setUp } from "./people.mjs";
+import { largePicture, setUp } from "./people.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), output = path.join(here, "output"), folder = mkdtempSync(path.join(tmpdir(), "maxnet-app-"));
 mkdirSync(output, { recursive: true });
@@ -50,6 +50,21 @@ const tests = {
   },
   "shows how much is unread on its Dock icon": () => until("the badge", async () => Number(await tell("badge")) > 0),
   "sends a message": async () => { await js(`document.querySelector("#words").value="from the app, ${user}";document.querySelector("#writer").onsubmit();""`); await shows("from the app, " + user, "#page"); },
+  "chooses a picture, makes it small enough and sends it": async () => { // everything but the panel itself
+    const about = (where) => js(`(function(){var a=document.querySelectorAll(${JSON.stringify(where)}),i=a[a.length-1];return i&&i.complete&&i.naturalWidth?[i.naturalWidth,i.naturalHeight,i.src.slice(0,16)].join():""})()`);
+    const choose = async (name, data) => { writeFileSync(path.join(folder, name), data); await tell("choose:" + path.join(folder, name)); await press("#extras button", ""); };
+    await press("#chats .item", friend); await shows("are you around?", "#page");
+    await choose("notes.jpg", "not a picture"); await shows("can't read that picture", "#notice");
+    await choose("large.png", largePicture(2600, 1300));
+    assert.equal(await until("the picture, ready to send", () => about("#attached img")), "2048,1024,data:image/jpeg;");
+    await js(`document.querySelector("#writer").onsubmit();""`);
+    assert.match(await until("the picture in the conversation", () => about("#page .picture")), /^2048,1024,http/); await picture("app-picture");
+  },
+  "makes a profile picture square": async () => {
+    await press("#menu .item", "Settings"); await until("the button", () => text("#mypicture button")); await press("#mypicture button", "Change picture");
+    await until("the new picture", async () => (await js(`(function(){var i=document.querySelector("#mypicture .face img");return i?[i.naturalWidth,i.naturalHeight].join():""})()`)) === "384,384");
+    await picture("app-settings");
+  },
   "closing the window keeps it running": async () => { assert.equal(await tell("close"), "closed"); },
   "a message pops up, and clicking it opens the window at the conversation": async () => {
     await js(`legacyTest.idle();""`);

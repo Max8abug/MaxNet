@@ -2,10 +2,12 @@
 //   node android/test/run.mjs      (needs adb, playwright, and an app built with -Psite=http://localhost:3000)
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
+import { deflateSync, crc32 } from "node:zlib";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 process.env.DEBUG ??= "pw:android"; // when the driver's helper on the phone starts
@@ -35,10 +37,16 @@ assert(port, printed.slice(-3000));
 const local = `http://localhost:${port}`;
 // The phone reaches the site through this, so the test can cut it off.
 const open = new Set();
-let cut = false;
+let cut = false, offered = null;
 const relay = net.createServer((from) => {
   if (cut) { from.destroy(); return; }
   const to = net.connect(port, "localhost");
+  from.on("data", (text) => { // the copy offers no app, so the test does that itself
+    if (!offered || !text.toString("latin1", 0, 16).startsWith("GET /api/android")) return;
+    const file = text.includes("MaxNet.apk") ? readFileSync(offered.file) : Buffer.from(JSON.stringify({ app: { code: offered.code, version: offered.version, size: 1 } }));
+    from.unpipe(to); to.removeAllListeners("data"); to.unpipe(from); to.on("error", () => {});
+    from.end(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Length: ${file.length}\r\nConnection: close\r\n\r\n`), file]), () => to.destroy());
+  });
   for (const [socket, other] of [[from, to], [to, from]]) { open.add(socket); socket.pipe(other); socket.on("error", () => other.destroy()); socket.on("close", () => { open.delete(socket); other.destroy(); }); }
 });
 await new Promise((done) => relay.listen(0, "127.0.0.1", done));
@@ -88,6 +96,11 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await id("input-username").fill(ANN); await id("input-password").fill(PASSWORD);
   await id("button-login").click();
   await allow("permission_allow_button");
+  await device.wait({ text: "Get messages on time?" }, { timeout: 20_000 }); await picture("2-on-time");
+  await device.tap({ text: /^(Continue|CONTINUE)$/ }, { timeout: 15_000 });
+  await device.tap({ text: /^(Allow|ALLOW)$/ }, { timeout: 20_000 });
+  await until("the exemption", () => shell("dumpsys deviceidle whitelist").includes(APP));
+  await until("the app", inFront);
   await signedIn();
   await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
   await wait(1500); await picture("2-signed-in");
@@ -118,7 +131,6 @@ test("Back closes a dialog, then a page, then the app", async () => {
   await until("the app to leave", () => !inFront());
 });
 test("messages are announced while it is closed, without making anyone look online", async () => {
-  await wait(1500);
   const seen = async () => (await ask("admin", "GET", "/api/users")).find((user) => user.username === ANN).lastSeen;
   const before = await seen();
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "are you there?" });
@@ -146,8 +158,9 @@ test("tapping several folded together shows them in the Pinboard", async () => {
   await wait(1000); await picture("4-pinboard");
 });
 test("tapping a single one opens that conversation", async () => {
-  press("HOME"); await wait(3000);
+  // Just before leaving, when the page hasn't looked again yet.
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "second message" });
+  press("HOME");
   await until("the notification", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000); return notes().join().includes("second message"); }, 90);
   assert.equal(notes().length, 1, "only what is new");
   shell("cmd statusbar expand-notifications"); await wait(1500);
@@ -185,14 +198,80 @@ test("its notification leaves the call", async () => {
   await until("the app", inFront);
   await id("button-voice-join").waitFor();
 });
+test("someone calls, and answering starts the call", async () => {
+  const ring = async (reply) => {
+    const call = await ask("admin", "POST", "/companion/api/desktop/call", { action: "start", to: ANN });
+    await id("incoming-call").waitFor({ timeout: 15_000 });
+    if (reply === "accept") await picture("6a-called");
+    await id(`button-${reply}-call`).click();
+    return call.id;
+  };
+  const state = async (call) => (await ask("admin", "GET", `/companion/api/desktop/call?id=${call}`)).state;
+  const declined = await ring("decline");
+  await until("declined", async () => (await state(declined)) === "declined");
+  const call = await ring("accept");
+  await until("the call", calling); assert.equal(await state(call), "answered");
+  await id("text-call-with").waitFor(); await picture("6b-on-a-call");
+  await id("button-voice-disconnect").click();
+  await until("the end", async () => !calling() && (await state(call)) === "ended");
+});
 test("attaching opens the phone's picker", async () => {
   await id("button-phone-back").click();
   await id("button-conversation-global").click();
   await page.locator("[data-testid$=-attach]").first().click();
+  await device.wait({ text: "Take a photo" }); await wait(500); await picture("7-choices");
+  press("BACK"); await wait(1000);
+  await page.locator("[data-testid$=-attach]").first().click(); // still works after changing one's mind
+  await device.tap({ text: "Browse files" }, { timeout: 15_000 });
   await until("the picker", () => /documentsui|photopicker|mediamodule|providers\.media/i.test(front()));
   await wait(1000); await picture("7-picker");
   press("BACK");
   await until("the app", inFront);
+});
+/** Sends what is attached, and says how large the picture is that others then get. */
+const sendPicture = async (words) => {
+  await page.locator("[data-testid^=preview-][data-testid$=-attachment] img").waitFor({ timeout: 30_000 });
+  await page.locator("textarea[data-testid^=input-]").first().fill(words);
+  await page.locator("button[data-testid$=-send]:not([disabled])").first().click({ timeout: 30_000 });
+  const sent = await until("the picture in the chat", async () => (await ask("admin", "GET", "/companion/api/desktop/messages?source=global")).find((one) => one.body === words && one.imageUrl), 40);
+  return page.evaluate(async (url) => { const image = new Image(); image.src = url; await image.decode(); const file = await (await fetch(url)).blob(); return { width: image.naturalWidth, height: image.naturalHeight, size: file.size, type: file.type }; }, sent.imageUrl);
+};
+test("a photo is taken with the phone's camera and sent", async () => {
+  const camera = shell("cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE | tail -1").trim().split("/")[0];
+  for (const permission of ["CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]) try { shell(`pm grant ${camera} android.permission.${permission} 2>/dev/null`); } catch { /* this camera app doesn't ask for it */ }
+  await page.locator("[data-testid$=-attach]").first().click();
+  await device.tap({ text: "Take a photo" }, { timeout: 15_000 });
+  await until("the camera", () => front().includes(camera)); await wait(4000); await picture("7a-camera");
+  const done = { res: /.*:id\/(done_button|btn_done|shutter_button_done)/ };
+  await until("a photo", async () => { press("CAMERA"); await wait(3000); await device.tap(done, { timeout: 6000 }).catch(() => {}); return inFront(); }, 60).catch(async (error) => { await picture("7a-stuck"); console.log("      " + shell("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml").match(/resource-id="[^"]+"/g)?.join(" ").slice(0, 1500)); throw error; });
+  const got = await sendPicture("from the camera");
+  console.log("      " + JSON.stringify(got)); assert(got.width > 200 && got.height > 200); await wait(1000); await picture("7b-camera-sent");
+});
+test("a photo too large for the site is chosen from the phone's photos and sent smaller", async () => {
+  const width = 1800, height = 1400, rows = Buffer.alloc((width * 3 + 1) * height); // noise, which doesn't get smaller as a PNG
+  for (let y = 0; y < height; y++) randomBytes(width * 3).copy(rows, y * (width * 3 + 1) + 1);
+  const part = (name, data) => { const all = Buffer.alloc(data.length + 12); all.writeUInt32BE(data.length); all.write(name, 4, "latin1"); data.copy(all, 8); all.writeUInt32BE(crc32(all.subarray(4, data.length + 8)), data.length + 8); return all; };
+  const size = Buffer.alloc(13); size.writeUInt32BE(width); size.writeUInt32BE(height, 4); size.set([8, 2], 8);
+  const file = path.join(output, "large.png");
+  writeFileSync(file, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", size), part("IDAT", deflateSync(rows, { level: 1 })), part("IEND", Buffer.alloc(0))]));
+  adb("push", file, "/sdcard/Pictures/large.png");
+  shell("content call --uri content://media --method scan_volume --arg external_primary"); await wait(2000);
+  const said = [], hear = (message) => { if (message.type() === "warning") said.push(message.text()); };
+  page.on("console", hear);
+  for (let turn = 1; turn <= 8; turn++) { // it once failed one time in three
+    await page.locator("[data-testid$=-attach]").first().click();
+    await device.tap({ text: "Choose from your photos" }, { timeout: 15_000 });
+    await until("the phone's photos", () => /photopicker|mediamodule|providers\.media/i.test(front())); await wait(turn === 1 ? 3000 : 1000); if (turn === 1) await picture("7c-photos");
+    await device.tap({ res: /.*:id\/icon_thumbnail/ }, { timeout: 15_000 });
+    await until("the app", inFront);
+    shell("touch /sdcard/Pictures/large.png; content call --uri content://media --method scan_volume --arg external_primary >/dev/null"); // the gallery changes its record
+    await page.locator("[data-testid^=preview-][data-testid$=-attachment] img").waitFor({ timeout: 20_000 }).catch((error) => { throw new Error(`time ${turn}: ${said.join() || error.message}`); });
+    if (turn < 8) await page.locator("[data-testid$=-remove-attachment]").first().click();
+  }
+  page.off("console", hear);
+  const got = await sendPicture("from my photos");
+  console.log("      " + JSON.stringify(got));
+  assert(got.size <= 3 * 1024 * 1024); assert.equal(got.width / got.height > 1.2, true); assert.equal(got.type, "image/jpeg");
 });
 test("other sites open in the browser, not in the app", async () => {
   await page.evaluate(() => { location.href = "https://example.com/"; });
@@ -220,6 +299,27 @@ test("says when the site is down, recovers, and stays signed in", async () => {
   await attach();
   await signedIn();
 });
+test("an invite, a missed call and a newer version are announced while it is closed", async () => {
+  press("HOME"); // and at once, before Android has stopped the app
+  offered = { version: "9.9.9", code: 999999, file: "" };
+  const { id: den } = await ask("admin", "POST", "/companion/api/desktop/action", { action: "createRoom", name: "The Den" });
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "invite", target: den, username: ANN });
+  const { id: call } = await ask("admin", "POST", "/companion/api/desktop/call", { action: "start", to: ANN });
+  await ask("admin", "POST", "/companion/api/desktop/call", { action: "end", id: call });
+  console.log(`      phone ${shell("date +%s.%N").trim()}, computer ${Date.now() / 1000}`);
+  await until("all three", async () => {
+    shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000);
+    const all = notes().join(); return all.includes("Invitation to The Den") && all.includes(`Missed call from ${ADMIN}`) && all.includes("MaxNet 9.9.9 is out");
+  }, 90).catch((error) => { console.log("      job: " + shell(`dumpsys jobscheduler ${APP} | grep -E 'JOB #|Standby|Restricted|Pending' | head -12 || true`)); throw new Error(error.message + "; shown: " + notes().map((note) => note.match(/android\.title=\S* ?\((.*?)\)/)?.[1]).join(" | ")); });
+  shell("cmd statusbar expand-notifications"); await wait(1500); await picture("8-announced"); shell("cmd statusbar collapse"); await wait(1000);
+  offered = null;
+  launch(); await attach();
+  await page.locator("[data-testid=button-phone-back], [data-testid=tab-chats]").first().click(); await id("tab-chats").click();
+  await page.locator("button", { hasText: ADMIN }).first().click();
+  await id("button-accept-room-invite").click();
+  await until("the room", async () => (await id("text-chat-title").textContent()).includes("The Den")); await picture("8a-joined");
+  await id("button-phone-back").click();
+});
 test("signing out stops the notifications", async () => {
   await id("tab-you").click();
   await id("button-logout").click();
@@ -227,6 +327,41 @@ test("signing out stops the notifications", async () => {
   await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));
 });
 
+if (process.env.NEWER_APKS) {
+  const installed = () => shell(`dumpsys package ${APP}`).match(/versionName=(\S+)/)?.[1];
+  const offer = (version) => { offered = { version, code: Number(version.split(".")[1]) * 100, file: path.join(process.env.NEWER_APKS, `${version}.apk`) }; };
+  // The driver ignores the i of a pattern, so these name both spellings.
+  /** Agrees in the app, then to whatever Android itself wants to know. Returns what that was. */
+  const update = async (version) => {
+    shell(`am force-stop ${APP}`); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); // as if an hour had passed
+    offer(version); launch();
+    await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture(`11-update-${version}`);
+    await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
+    const asked = [];
+    await until(version, async () => {
+      if (installed() === version) return true;
+      const now = front();
+      if (!/packageinstaller|com\.android\.settings/i.test(now)) return false;
+      await wait(1000); await picture(`11-asks-${version}-${asked.length}`);
+      if (now.includes("com.android.settings")) { asked.push("allow"); await device.tap({ text: "Allow from this source" }, { timeout: 5000 }).catch((error) => console.log("      no switch: " + error.message.split("\n")[0])); await wait(1000); await picture(`11-allowed-${version}`); if (front().includes("com.android.settings")) press("BACK"); }
+      else { const button = await Promise.any([/^(Settings|SETTINGS)$/, /^(Update|UPDATE|Install|INSTALL)$/].map((text) => device.tap({ text }, { timeout: 5000 }).then(() => text.source))).catch(() => "nothing"); asked.push(button); }
+      await wait(1500);
+      return false;
+    }, 90).finally(() => console.log(`      ${version}: Android asked ${asked.join(", ") || "nothing"}`));
+    return asked;
+  };
+  test("a newer version is offered and installs", async () => {
+    await update("0.2.0");
+    await until("a notification to open it again", () => notes().join().includes("now version 0.2.0")); await picture("11-updated");
+  });
+  test("the next one installs without a question from Android", async () => {
+    await wait(31_000); // Android wants half a minute between two
+    assert.deepEqual(await update("0.3.0"), []);
+    // The driver can't get back into an app that was replaced, so its log has to tell that the page came up.
+    const came = () => shell("logcat -d -s maxnet:I").split(`"type":"ready"`).length; const before = came(); launch();
+    await until("the page in the new version", () => inFront() && came() > before, 40); await picture("11-newest");
+  });
+}
 test("never crashed or stopped responding", async () => {
   assert.equal(shell(`logcat -d -b crash,events | grep -E 'am_crash|am_anr|FATAL' | grep ${APP} || true`).trim(), "");
 });
@@ -235,29 +370,39 @@ let failed = 0;
 try {
   await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
   await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
-  await ask("admin", "GET", "/api/ranks"); // makes the standard ranks on a new site
-  await ask("admin", "POST", "/api/ranks/assign", { username: ANN, rank: "vip" }); // direct messages need a rank
   // A slow emulator's home screen can stop responding, and the box about it covers the app.
   shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
   // The first tap installs the driver's helper on the phone, which can take longer than a tap may.
   const began = Date.now();
-  shell("am start -W -a android.settings.SETTINGS");
-  await device.wait({ pkg: "com.android.settings" }, { timeout: 180_000 });
+  for (let turn = 1; ; turn++) {
+    shell("am start -W -a android.settings.SETTINGS");
+    try { await device.wait({ pkg: "com.android.settings" }, { timeout: 60_000 }); break; }
+    catch (error) {
+      console.log("      no settings yet, in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
+      await picture(`fail-settings-${turn}`).catch(() => {});
+      if (turn === 4) throw error;
+      press("HOME");
+    }
+  }
   console.log(`      the helper took ${Math.round((Date.now() - began) / 1000)} s to start`);
   press("HOME");
   for (const [name, run] of tests) {
-    try { await run(); console.log(`ok    ${name}`); }
+    let late;
+    try {
+      await Promise.race([run(), new Promise((_, stop) => { late = setTimeout(() => stop(new Error("Took more than 5 minutes")), 300_000); })]);
+      console.log(`ok    ${name}`);
+    }
     catch (error) {
       failed++;
       console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
       console.log("      in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
       await picture(`fail-${failed}`).catch(() => {});
-      shell("cmd statusbar collapse"); launch(); await attach().catch(() => {});
-    }
+      shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
+    } finally { clearTimeout(late); }
   }
-  console.log(shell("logcat -d -s maxnet:I | tail -80"));
+  console.log(shell("logcat -d -s maxnet:I | tail -200"));
   if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
 } finally {
   relay.close();

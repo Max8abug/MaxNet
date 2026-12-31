@@ -7,26 +7,28 @@
 <link rel="stylesheet" href="legacy.css">
 </head>
 <body class="green">
-<div id="left" class="panel">
-  <div id="clock"><div id="time">--:--</div><div id="date"></div></div>
-  <div id="menu"></div>
-  <div id="chats" class="scroll"></div>
-</div>
+<div id="clock" class="panel"><div id="dial"></div><div id="time">--:--</div><div id="day"></div><div id="date" class="soft"></div></div>
+<div id="menu" class="panel"></div>
+<div id="brand" class="panel lit-bar"><div id="me"></div><div id="name">MaxNet<span></span></div><div id="kind">social</div><div id="status">connecting</div></div>
+<div id="left" class="panel"><div id="chats" class="scroll"></div></div>
 <div id="middle" class="panel">
-  <div class="bar"><div id="tools"></div><h1 id="title">MaxNet</h1><div id="about">Connecting...</div></div>
+  <div id="head" class="bar lit-bar"><div id="tools"></div><div id="badge"></div><h1 id="title">MaxNet</h1><div id="about">Connecting...</div><div id="channels"></div><div id="find"></div></div>
   <div id="notice" style="display:none"></div>
   <div id="page" class="scroll"></div>
-  <form id="writer" style="display:none"><textarea id="words" rows="2"></textarea><button type="submit">Send</button></form>
+  <div id="sheet" class="scroll"></div>
+  <div id="attached"></div>
+  <form id="writer" style="display:none"><div id="box"><textarea id="words" rows="2"></textarea><button type="submit" title="Send" aria-label="Send"></button><div id="extras"></div></div></form>
 </div>
 <div id="right" class="panel">
-  <div class="bar"><div id="allread"></div><h1>Pinboard</h1><div id="status">connecting</div></div>
+  <div class="bar lit-bar"><div id="allread"></div><div id="board"></div></div>
+  <div id="filters"></div>
   <div id="pins" class="scroll"></div>
-  <div id="me"></div>
 </div>
 <div id="glass"></div>
 <noscript>MaxNet needs JavaScript. Turn it on in this browser's preferences.</noscript>
-<!-- For browsers from about 2010 on, such as Safari 5 on Mac OS X 10.6. Nothing newer than ECMAScript 5 and CSS 2.1 here,
-     except as decoration. legacy-mac/test/pages.mjs checks it in an engine of that age. -->
+<!-- The layout, colours and icons follow Social (artifacts/maxnet-desktop), for browsers from about 2010 on, such as
+     Safari 5 on Mac OS X 10.6. Nothing newer than ECMAScript 5 and CSS 2.1 here, except as decoration.
+     legacy-mac/test/pages.mjs checks it in an engine of that age. -->
 <script src="legacy.js"></script>
 </body>
 </html>

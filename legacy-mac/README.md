@@ -16,7 +16,7 @@ Core i. The first Intel Macs from early 2006 ("Core Duo") are 32-bit and can't r
 To use the Mac as a permanent screen: **View > Full Screen**, **View > Keep the Screen On**, and hold the Dock icon,
 then **Options > Open at Login**. The app remembers all of it. Closing the window leaves it running for notifications.
 
-Voice, videos, the Globe, the monitor room and uploading pictures need a newer computer.
+Voice, videos, the Globe, the drawing pad and the monitor room need a newer computer.
 
 ## How it works
 
@@ -25,7 +25,8 @@ Voice, videos, the Globe, the monitor room and uploading pictures need a newer c
   list inside the app, and only passes on requests from its own page.
 - The page is `artifacts/photo-desktop/public/legacy`, served by the site at `/legacy/`. Changes to it reach the app
   without installing anything. It is written for browsers of about 2010.
-- 10.6 has no notifications of its own. `src/main.m` draws them.
+- 10.6 has no notifications of its own. `src/main.m` draws them. It also reads chosen pictures and makes them small
+  enough to send, which the pages can't do in an engine this old.
 - GitHub builds and publishes it when this folder changes on `main` (`legacy-mac-release.yml`).
 
 ## Building and testing

@@ -1,17 +1,34 @@
 import { Router, type IRouter } from "express";
 import { pool } from "@workspace/db";
 import { VoiceActionBody, GetVoiceEventsQueryParams, GetVoiceEventsResponse } from "../validation";
-import { requireIdentity, HttpError } from "../lib/maxnet";
+import { identity, requireIdentity, HttpError, type Identity } from "../lib/maxnet";
+import { CALL_ROOM, answerCall, callAccess, callsOf, endCall, startCall } from "../lib/calls";
 import { channelAccess, ensureRoomNotMuted, isRoomMuted } from "../lib/companion";
 
 const router: IRouter = Router();
+const voiceAccess = (user: Identity, room: string, channel: string) => room === CALL_ROOM ? callAccess(user, channel) : channelAccess(user, room, channel, "voice");
+
+router.get("/desktop/call", async (req, res): Promise<void> => {
+  const user = await identity(req);
+  res.setHeader("Cache-Control", "no-store");
+  res.json(user ? await callsOf(user, typeof req.query.id === "string" ? req.query.id : undefined) : { incoming: null, state: null });
+});
+
+router.post("/desktop/call", async (req, res): Promise<void> => {
+  const user = await requireIdentity(req);
+  const { action, to, id } = (req.body ?? {}) as Record<string, unknown>;
+  if (action === "start" && typeof to === "string") { res.json(await startCall(user, to)); return; }
+  if (typeof id !== "string" || !["accept", "decline", "end"].includes(String(action))) throw new HttpError(400, "Invalid call.");
+  if (action === "end") await endCall(user, id); else await answerCall(user, id, action === "accept");
+  res.json({ ok: true });
+});
 
 router.get("/desktop/voice", async (req, res): Promise<void> => {
   const input = GetVoiceEventsQueryParams.safeParse(req.query);
   if (!input.success) throw new HttpError(400, "Invalid voice channel.");
   const { room, channel, after } = input.data;
   const user = await requireIdentity(req);
-  await channelAccess(user, room, channel, "voice");
+  await voiceAccess(user, room, channel);
   if (await isRoomMuted(user, room)) throw new HttpError(409, "You are muted in this room. Ask the owner or a moderator to unmute you.");
   const peers = await pool.query(`SELECT username FROM companion_voice_peers
     WHERE room_id=$1 AND channel_id=$2 AND last_seen>now()-interval '35 seconds' ORDER BY username`, [room, channel]);
@@ -30,10 +47,11 @@ router.post("/desktop/voice", async (req, res): Promise<void> => {
   const user = await requireIdentity(req);
   if (d.kind === "leave") {
     await pool.query("DELETE FROM companion_voice_peers WHERE user_id=$1 AND room_id=$2 AND channel_id=$3", [user.id, d.room, d.channel]);
+    if (d.room === CALL_ROOM) await endCall(user, d.channel);
     res.json({ ok: true });
     return;
   }
-  await channelAccess(user, d.room, d.channel, "voice");
+  await voiceAccess(user, d.room, d.channel);
   await ensureRoomNotMuted(user, d.room);
   if (d.kind === "join") {
     const client = await pool.connect();

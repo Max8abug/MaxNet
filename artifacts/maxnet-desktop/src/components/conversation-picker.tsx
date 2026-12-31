@@ -76,7 +76,7 @@ export function ConversationPicker({ state, view, setView, signedIn, onLogin, on
             const u = state?.users.find((x) => x.username === c.username);
             return (
               <button key={c.username} className={item(is("dm", c.username))} onClick={() => setView({ kind: "chat", source: "dm", target: c.username })} data-testid={"button-dm-" + c.username}>
-                <MxAvatar name={c.username} url={u?.avatarUrl} online={u?.online} size={36} />
+                <MxAvatar name={c.username} url={u?.avatarUrl} online={u?.online} frame size={36} />
                 <span className="min-w-0 flex-1"><span className="flex items-baseline gap-1"><span className={cn("truncate", c.unread ? "font-extrabold" : "font-semibold")}>{c.username}</span><span className="ml-auto shrink-0 font-mono text-[10px] text-muted-foreground">{ago(c.lastAt)}</span></span><span className="block truncate text-xs text-muted-foreground">{c.lastBody}</span></span>
                 <Badge n={c.unread} />
               </button>

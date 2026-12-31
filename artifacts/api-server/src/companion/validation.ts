@@ -92,7 +92,13 @@ export const GetMessagesResponseItem = zod.object({
   "body": zod.string(),
   "createdAt": zod.string(),
   "imageUrl": zod.string().nullish(),
-  "videoUrl": zod.string().nullish()
+  "videoUrl": zod.string().nullish(),
+  "roomInvite": zod.object({
+  "room": zod.string(),
+  "roomName": zod.string(),
+  "state": zod.enum(['waiting', 'joined', 'over']),
+  "code": zod.string().optional()
+}).optional()
 })
 export const GetMessagesResponse = zod.array(GetMessagesResponseItem)
 
