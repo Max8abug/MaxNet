@@ -127,8 +127,10 @@ test("messages are announced while it is closed, without making anyone look onli
 });
 test("tapping one opens that conversation", async () => {
   shell("cmd statusbar expand-notifications");
-  await wait(1500);
+  await wait(1500); await picture("3b-before-tap");
   await device.tap({ text: /are you there\?/ }, { timeout: 15_000 });
+  await wait(2500); await picture("3c-after-tap");
+  if (!inFront()) await device.tap({ text: /are you there\?/ }, { timeout: 15_000 }); // the first tap unfolds a closed group
   await until("the app", inFront);
   await until("the conversation", async () => (await id("text-chat-title").textContent()).includes(ADMIN));
   await page.getByText("are you there?").last().waitFor();

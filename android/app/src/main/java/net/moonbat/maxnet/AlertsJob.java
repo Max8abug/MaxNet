@@ -106,12 +106,19 @@ public class AlertsJob extends JobService {
             Intent open = new Intent(this, MainActivity.class).setAction(tag).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("source", kind.equals("news") || kind.equals("invite") ? kind : source).putExtra("target", target).putExtra("channel", channel).putExtra("id", id);
             manager.notify(tag, 0, new Notification.Builder(this, kind)
-                .setSmallIcon(R.drawable.ic_note).setColor(getColor(R.color.brand)).setAutoCancel(true)
+                .setSmallIcon(R.drawable.ic_note).setColor(getColor(R.color.brand)).setAutoCancel(true).setGroup(TAG)
                 .setContentTitle(alert.getString("title")).setContentText(alert.optString("body"))
                 .setStyle(new Notification.BigTextStyle().bigText(alert.optString("body")))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
         prefs.edit().putStringSet("announced", now).apply();
+        // Several need a heading of our own. Android's opens the app without saying which one was tapped.
+        int shown = 0;
+        for (StatusBarNotification one : manager.getActiveNotifications()) if (one.getTag() != null && one.getTag().startsWith(TAG + ":")) shown++;
+        if (shown > 1) manager.notify(TAG, 0, new Notification.Builder(this, "news")
+            .setSmallIcon(R.drawable.ic_note).setColor(getColor(R.color.brand)).setAutoCancel(true)
+            .setGroup(TAG).setGroupSummary(true).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
+            .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)).build());
     }
 }

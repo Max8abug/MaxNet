@@ -349,6 +349,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        note("opened by " + intent + " about " + intent.getStringExtra("source"));
         if (intent.getBooleanExtra(LEAVE_CALL, false)) { tell(message("leaveVoice")); return; }
         remember(intent);
         showOpening(5);
