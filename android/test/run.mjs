@@ -204,6 +204,7 @@ let failed = 0;
 try {
   await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
   await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
+  await ask("admin", "GET", "/api/ranks"); // makes the standard ranks on a new site
   await ask("admin", "POST", "/api/ranks/assign", { username: ANN, rank: "vip" }); // direct messages need a rank
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
