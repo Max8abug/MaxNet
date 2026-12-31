@@ -356,7 +356,9 @@ if (process.env.NEWER_APKS) {
   test("the next one installs without a question from Android", async () => {
     await wait(31_000); // Android wants half a minute between two
     assert.deepEqual(await update("0.3.0"), []);
-    launch(); await attach(); await id("text-app-title").waitFor();
+    // The driver can't get back into an app that was replaced, so its log has to tell that the page came up.
+    shell("logcat -c"); launch();
+    await until("the page in the new version", () => inFront() && shell("logcat -d -s maxnet:I").includes('{"type":"ready"}'), 40); await picture("11-newest");
   });
 }
 test("never crashed or stopped responding", async () => {
@@ -378,14 +380,18 @@ try {
   console.log(`      the helper took ${Math.round((Date.now() - began) / 1000)} s to start`);
   press("HOME");
   for (const [name, run] of tests) {
-    try { await run(); console.log(`ok    ${name}`); }
+    let late;
+    try {
+      await Promise.race([run(), new Promise((_, stop) => { late = setTimeout(() => stop(new Error("Took more than 5 minutes")), 300_000); })]);
+      console.log(`ok    ${name}`);
+    }
     catch (error) {
       failed++;
       console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
       console.log("      in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
       await picture(`fail-${failed}`).catch(() => {});
-      shell("cmd statusbar collapse"); launch(); await attach().catch(() => {});
-    }
+      shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
+    } finally { clearTimeout(late); }
   }
   console.log(shell("logcat -d -s maxnet:I | tail -80"));
   if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
