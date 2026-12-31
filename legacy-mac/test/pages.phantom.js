@@ -9,7 +9,7 @@ function open(cookies) {
   page.onConsoleMessage = function (text) { if (text.indexOf("APP ") === 0) said.push(JSON.parse(text.slice(4))); else console.log("      page: " + text); };
   page.onInitialized = function () { page.evaluate(function () { window.MaxNetApp = {
     notify: function (title, body, link) { console.log("APP " + JSON.stringify({ note: [title, body, link] })); }, badge: function (count) { console.log("APP " + JSON.stringify({ badge: count })); } }; }); };
-  page.open(given.site + "/legacy/");
+  page.open(given.site + "/legacy/index.html");
 }
 function has(text, where) { return page.evaluate(function (text, where) { return !!document.querySelector(where) && document.querySelector(where).textContent.indexOf(text) >= 0; }, text, where || "body"); }
 function click(where, text) {

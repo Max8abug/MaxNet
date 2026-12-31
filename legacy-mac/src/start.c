@@ -6,11 +6,11 @@ int NXArgc;
 const char **NXArgv;
 const char **environ;
 const char *__progname;
-extern const char _mh_execute_header; /* where this app begins in memory; __dso_handle comes out wrong with lld */
+extern const char __dso_handle; /* where this app begins in memory; lld gives 0 for _mh_execute_header */
 int main(int count, const char **given, const char **environment);
 
 static struct { const void *app; int *count; const char ***given, ***environment; const char **name; } values
-    __attribute__((used, section("__DATA,__program_vars"))) = { &_mh_execute_header, &NXArgc, &NXArgv, &environ, &__progname };
+    __attribute__((used, section("__DATA,__program_vars"))) = { &__dso_handle, &NXArgc, &NXArgv, &environ, &__progname };
 
 __attribute__((noreturn, used)) void begin(int count, const char **given, const char **environment) {
     const char *slash = count && given[0] ? strrchr(given[0], '/') : NULL;

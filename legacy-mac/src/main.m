@@ -195,7 +195,7 @@ static NSColor *green(CGFloat bright, CGFloat alpha) {
 
 - (void)load {
     [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(load) object:nil];
-    [web setMainFrameURL:[[self address] stringByAppendingString:@"/legacy/"]];
+    [web setMainFrameURL:[[self address] stringByAppendingString:@"/legacy/index.html"]];
 }
 - (void)reload:(id)sender { [self load]; }
 
