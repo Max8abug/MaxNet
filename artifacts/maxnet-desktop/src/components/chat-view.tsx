@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import type { VoiceApi } from "@/components/voice-bar";
 import { VoiceChatSidebar } from "@/components/voice-chat-sidebar";
 import { ChatComposer } from "@/components/chat-composer";
+import { IN_ANDROID_APP } from "@/lib/account";
 
 export function ChatView({ view, state, setView, onLogin, voice }: { view: Extract<View, { kind: "chat" }>; state?: DesktopState; setView: (v: View) => void; onLogin: () => void; voice: VoiceApi }) {
   const me = state?.user?.username;

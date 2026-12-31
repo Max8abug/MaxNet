@@ -68,6 +68,7 @@ export default function Home() {
   useAndroidApp({
     username: user?.username, loaded: !!state?.connected && (!!user || !state.notice) && !st.isError, inCall: !!voice.active, view, setView,
     leaveVoice: () => void voice.leave(),
+    refresh: () => st.refetch(),
     markRead: (id) => void run({ action: "markRead", source: "notification", target: id }).catch(() => undefined),
   });
   const login = () => setLoginOpen(true);

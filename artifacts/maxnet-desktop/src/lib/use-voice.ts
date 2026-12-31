@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { voiceAction, getVoiceEvents } from "@workspace/api-client-react";
-import { IN_ANDROID_APP } from "./account";
 
 interface Active { room: string; channel: string }
 interface Peer {
@@ -60,7 +59,7 @@ export function useVoice(username: string | undefined) {
 
   const startScreenShare = useCallback(async () => {
     if (!current.current) { setError("Join a voice channel before sharing your screen."); return; }
-    if (!navigator.mediaDevices?.getDisplayMedia) { setError(IN_ANDROID_APP ? "Phones can't share their screen here, but you can watch other people's." : "Screen sharing is not available in this browser."); return; }
+    if (!navigator.mediaDevices?.getDisplayMedia) { setError("Screen sharing is not available in this browser."); return; }
     if (screenStream.current) return;
     setError(null);
     try {

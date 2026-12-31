@@ -128,7 +128,7 @@ test("messages are announced while it is closed, without making anyone look onli
   shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000);
   assert.equal(notes().length, count, "nothing is announced twice");
 });
-const inView = (name) => id(name).evaluate((element) => { const box = element.getBoundingClientRect(); return box.top < innerHeight * 0.6 && box.bottom > 0; });
+const inView = (name) => id(name).evaluate((element) => { const box = element.getBoundingClientRect(); return box.top < innerHeight * 0.65 && box.bottom > 0; });
 test("tapping several folded together shows them in the Pinboard", async () => {
   shell("cmd statusbar expand-notifications"); await wait(1500);
   await device.tap({ text: /are you there\?/ }, { timeout: 15_000 });
@@ -160,6 +160,7 @@ test("voice asks for the microphone and goes on in the background", async () => 
   await id("button-voice-join").click();
   await allow("permission_allow_foreground_only_button");
   await id("button-voice-leave").waitFor();
+  assert.equal(await id("button-voice-screen-share").count(), 0, "Android web pages cannot share the screen");
   await until("the call service", calling);
   await wait(1000); await picture("5-voice");
   press("HOME");

@@ -25,7 +25,7 @@ if (/\bMaxNetApp\//.test(navigator.userAgent)) {
   });
 }
 
-interface Page { username: string | undefined; loaded: boolean; inCall: boolean; view: View; setView: (view: View) => void; leaveVoice: () => void; markRead: (id: string) => void }
+interface Page { username: string | undefined; loaded: boolean; inCall: boolean; view: View; setView: (view: View) => void; leaveVoice: () => void; refresh: () => Promise<unknown>; markRead: (id: string) => void }
 
 export function useAndroidApp(page: Page) {
   const current = useRef(page);
@@ -34,7 +34,7 @@ export function useAndroidApp(page: Page) {
   useEffect(() => { send({ type: "voice", on: page.inCall } as { type: string }); }, [page.inCall]);
   useEffect(() => {
     hear = (message) => {
-      const { view, setView, leaveVoice, markRead } = current.current;
+      const { view, setView, leaveVoice, refresh, markRead } = current.current;
       if (message.type === "leaveVoice") leaveVoice();
       else if (message.type === "back") {
         const open = document.querySelector("[role=dialog][data-state=open],[role=alertdialog][data-state=open],[role=menu][data-state=open],[role=listbox][data-state=open]");
@@ -49,8 +49,12 @@ export function useAndroidApp(page: Page) {
         else if (source === "room" && target) setView({ kind: "chat", source, target, channel });
         else if (source === "global") setView({ kind: "chat", source });
         // Several at once are listed in the Pinboard. An invitation is accepted there.
-        if (source === "pinboard" || source === "invite") document.querySelector("[data-testid=column-notifications]")?.scrollIntoView();
-        else {
+        if (source === "pinboard" || source === "invite") {
+          const show = () => document.querySelector("[data-testid=column-notifications]")?.scrollIntoView();
+          show();
+          // Again once what is new has made the page longer.
+          void refresh().then(() => setTimeout(show, 50));
+        } else {
           document.querySelector("main")?.scrollIntoView();
           if (id) markRead(id);
         }
