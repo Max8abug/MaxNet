@@ -131,7 +131,6 @@ test("Back closes a dialog, then a page, then the app", async () => {
   await until("the app to leave", () => !inFront());
 });
 test("messages are announced while it is closed, without making anyone look online", async () => {
-  await wait(1500);
   const seen = async () => (await ask("admin", "GET", "/api/users")).find((user) => user.username === ANN).lastSeen;
   const before = await seen();
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "are you there?" });
@@ -159,8 +158,9 @@ test("tapping several folded together shows them in the Pinboard", async () => {
   await wait(1000); await picture("4-pinboard");
 });
 test("tapping a single one opens that conversation", async () => {
-  press("HOME"); await wait(3000);
+  // Just before leaving, when the page hasn't looked again yet.
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "second message" });
+  press("HOME");
   await until("the notification", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000); return notes().join().includes("second message"); }, 90);
   assert.equal(notes().length, 1, "only what is new");
   shell("cmd statusbar expand-notifications"); await wait(1500);
@@ -300,7 +300,7 @@ test("says when the site is down, recovers, and stays signed in", async () => {
   await signedIn();
 });
 test("an invite, a missed call and a newer version are announced while it is closed", async () => {
-  press("HOME"); await wait(3000);
+  press("HOME"); // and at once, before Android has stopped the app
   offered = { version: "9.9.9", code: 999999, file: "" };
   const { id: den } = await ask("admin", "POST", "/companion/api/desktop/action", { action: "createRoom", name: "The Den" });
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "invite", target: den, username: ANN });

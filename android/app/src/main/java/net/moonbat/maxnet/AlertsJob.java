@@ -105,8 +105,7 @@ public class AlertsJob extends JobService {
             JSONObject alert = alerts.getJSONObject(i);
             String id = alert.getString("id"), kind = alert.getString("kind"), source = alert.getString("source"), target = alert.optString("target");
             now.add(id);
-            // The site's times are in whole seconds, so this errs on the side of telling.
-            boolean old = Instant.parse(alert.getString("createdAt")).toEpochMilli() + ahead <= lastSeen - 1000;
+            boolean old = Instant.parse(alert.getString("createdAt")).toEpochMilli() + ahead <= lastSeen;
             MainActivity.note((before.contains(id) ? "told before: " : old ? "seen in the app: " : "tells: ") + id + ", clock ahead " + ahead);
             if (before.contains(id) || old) continue;
             String channel = alert.isNull("channel") ? null : alert.getString("channel");

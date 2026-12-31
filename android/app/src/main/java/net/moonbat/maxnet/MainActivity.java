@@ -59,6 +59,8 @@ public class MainActivity extends Activity {
     private static final int MICROPHONE = 1, NOTIFICATIONS = 2, FILES = 3, PHOTO = 4;
     private static final int OLDEST_WEBVIEW = 111; // what the pages' styling needs
     private boolean asking; // about an update
+    private static final long UNSEEN = 16_000; // the page looks for messages every 15 seconds, so the last ones may not have been on it
+    private long left; // when someone turned away. Android can take seconds longer to stop the app.
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -372,9 +374,14 @@ public class MainActivity extends Activity {
         checkForUpdate(false);
     }
 
+    @Override protected void onPause() {
+        left = System.currentTimeMillis();
+        super.onPause();
+    }
+
     @Override protected void onStop() {
         visible = false;
-        prefs().edit().putLong("lastSeen", System.currentTimeMillis()).apply();
+        prefs().edit().putLong("lastSeen", left - UNSEEN).apply();
         CookieManager.getInstance().flush();
         // Off screen it neither plays nor asks the site anything, except during a call.
         if (!inCall) { web.onPause(); web.pauseTimers(); }
