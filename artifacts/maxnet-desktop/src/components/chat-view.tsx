@@ -11,6 +11,7 @@ import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { DeleteButton, useStaff } from "@/components/staff";
 import { useAct, useSite, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
+import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
 import type { VoiceApi } from "@/components/voice-bar";
 import { VoiceChatSidebar } from "@/components/voice-chat-sidebar";
@@ -191,7 +192,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                   <div className="min-w-0 flex-1">
                      {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
                     {m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
-                     {m.imageUrl && <><img src={m.imageUrl} alt="" className="mt-1 max-h-64 rounded-xl border-2 border-foreground" loading="lazy" />{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
+                     {m.imageUrl && <><FullscreenImage src={m.imageUrl} alt={"picture from " + m.author} className="mt-1"><img src={m.imageUrl} alt="" className="max-h-64 rounded-xl border-2 border-foreground" loading="lazy" /></FullscreenImage>{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                      {m.videoUrl && <video src={m.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-64 max-w-full rounded-xl border-2 border-foreground" />}
                   </div>
                   {canDelete && <DeleteButton what={"this message from " + m.author} onDelete={() => remove(m.id)} testid={"button-delete-message-" + m.id}

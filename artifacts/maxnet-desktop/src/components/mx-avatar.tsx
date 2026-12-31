@@ -1,4 +1,5 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
 import { initials } from "@/lib/maxnet";
 
@@ -16,4 +17,10 @@ export function MxAvatar({ name, url, online, size = 36, className }: { name: st
       )}
     </span>
   );
+}
+
+/** The picture on a profile, which opens full screen. Without one there are only initials to see. */
+export function ProfileAvatar(props: Parameters<typeof MxAvatar>[0]) {
+  if (!props.url) return <MxAvatar {...props} />;
+  return <FullscreenImage src={props.url} alt={props.name + "'s profile picture"} className="shrink-0"><MxAvatar {...props} className="block" /></FullscreenImage>;
 }

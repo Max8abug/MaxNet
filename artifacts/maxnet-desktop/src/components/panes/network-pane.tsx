@@ -6,6 +6,7 @@ import { MxAvatar } from "@/components/mx-avatar";
 import { DeleteButton } from "@/components/staff";
 import { useSite, errMsg, ago, str, num } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
+import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
 
 interface Post { id: string; author: string; body: string; createdAt: string; likes: number; myLike: boolean; imageUrl: string; mediaType: string }
@@ -43,7 +44,7 @@ export function NetworkPane({ state, onLogin }: { state?: DesktopState; onLogin:
             <div className="flex items-center gap-2"><MxAvatar name={p.author} url={state?.users.find((u) => u.username === p.author)?.avatarUrl} size={32} /><span className="font-bold">{p.author}</span><span className="font-mono text-[11px] text-muted-foreground">{ago(p.createdAt)}</span>
               {me && (me === p.author || state?.user?.isAdmin) && <DeleteButton className="ml-auto" what={me === p.author ? "your post" : "this post from " + p.author} onDelete={() => site.run("/social/posts/" + p.id, "DELETE", {}, [P])} testid={"button-delete-post-" + p.id} />}</div>
             <p className="mt-2 whitespace-pre-wrap break-words">{p.body}</p>
-            {p.imageUrl && (p.mediaType.startsWith("video") ? <video src={p.imageUrl} controls className="mt-2 max-h-80 rounded-xl border-2 border-foreground" /> : <img src={p.imageUrl} alt="" className="mt-2 max-h-80 rounded-xl border-2 border-foreground" loading="lazy" />)}
+            {p.imageUrl && (p.mediaType.startsWith("video") ? <video src={p.imageUrl} controls className="mt-2 max-h-80 rounded-xl border-2 border-foreground" /> : <FullscreenImage src={p.imageUrl} alt={"picture from " + p.author} className="mt-2"><img src={p.imageUrl} alt="" className="max-h-80 rounded-xl border-2 border-foreground" loading="lazy" /></FullscreenImage>)}
             <button disabled={!me || liking === p.id} onClick={async () => { setLiking(p.id); try { await site.run("/social/posts/" + p.id + "/like", "POST", {}, [P]); } catch (x) { toast({ title: "Like failed", description: errMsg(x), variant: "destructive" }); } finally { setLiking(null); } }}
               className={cn("mt-3 flex items-center gap-1.5 rounded-full border-2 px-3 py-0.5 text-sm font-bold transition active:scale-90", p.myLike ? "border-primary bg-primary text-primary-foreground" : "border-foreground/25 hover:border-primary hover:text-primary", !me && "opacity-60")} data-testid={"button-like-" + p.id}>
               <Heart className={cn("h-3.5 w-3.5", p.myLike && "fill-current")} />{p.likes}

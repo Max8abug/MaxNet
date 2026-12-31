@@ -3,7 +3,7 @@ import type { DesktopState } from "@workspace/api-client-react";
 import { Settings2, Loader2, LogOut, Globe } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
-import { MxAvatar } from "@/components/mx-avatar";
+import { ProfileAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs, SCREENS } from "@/lib/maxnet";
 import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
 import { useNarrow } from "@/lib/phone";
@@ -28,7 +28,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
       <div className="mx-auto max-w-xl space-y-5">
         {user ? (
           <section className="rounded-2xl border-2 border-foreground bg-card p-5">
-            <div className="flex flex-wrap items-center gap-4"><MxAvatar name={user.username} url={user.avatarUrl} size={64} online />
+            <div className="flex flex-wrap items-center gap-4"><ProfileAvatar name={user.username} url={user.avatarUrl} size={64} online />
               <div className="min-w-[10rem] flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">{IN_BROWSER
                 ? <a href={ACCOUNT_URL} className="font-bold underline" data-testid="link-account">Change picture, username or password</a>
                 : "Avatar is managed on the main site."}</p></div>
