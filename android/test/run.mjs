@@ -64,6 +64,8 @@ const press = (key) => shell(`input keyevent ${key}`);
 const allow = (id) => device.tap({ res: `com.android.permissioncontroller:id/${id}` }, { timeout: 20_000 });
 const picture = (name) => device.screenshot({ path: path.join(output, `${name}.png`) });
 const id = (name) => page.getByTestId(name);
+const signedIn = () => page.locator("[data-testid=phone-layout]:not(:has([data-testid=button-open-login]))", { hasText: "online" }).waitFor();
+const onTab = (name) => page.locator(`[data-testid=tab-${name}][aria-current=page]`).waitFor();
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
 
@@ -80,31 +82,31 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await id("input-username").fill(ANN); await id("input-password").fill(PASSWORD);
   await id("button-login").click();
   await allow("permission_allow_button");
-  await id("button-me").waitFor();
+  await signedIn();
   await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
   await wait(1500); await picture("2-signed-in");
 });
 test("the account page opens inside, and its Quit returns to Social", async () => {
-  await page.locator("[data-testid=button-me]").click();
+  await id("tab-you").click();
   await id("link-account").click();
   await page.waitForURL(/\/account$/);
   await id("button-account-quit").click({ timeout: 60_000 });
   await page.waitForURL(/\/companion\/$/);
-  await id("button-me").waitFor();
+  await signedIn();
   await wait(1500);
 });
 test("Back closes a dialog, then a page, then the app", async () => {
-  await id("button-me").click();
-  await id("text-profile-username").waitFor();
   await id("button-open-create").click();
   await id("input-room-name").waitFor();
   press("BACK"); // may only close the keyboard
   await wait(1000);
   if (await id("input-room-name").count()) press("BACK");
   await id("input-room-name").waitFor({ state: "detached" });
-  assert.equal(await id("text-profile-username").count(), 1, "only the dialog should close");
-  press("BACK");
-  await id("text-chat-title").waitFor();
+  await id("tab-explore").click();
+  await id("button-pane-users").click();
+  await id("button-phone-back").waitFor(); await wait(500); await picture("2b-users");
+  press("BACK"); await onTab("explore"); await picture("2c-explore");
+  press("BACK"); await onTab("chats");
   assert(inFront());
   press("BACK");
   await until("the app to leave", () => !inFront());
@@ -128,12 +130,12 @@ test("messages are announced while it is closed, without making anyone look onli
   shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000);
   assert.equal(notes().length, count, "nothing is announced twice");
 });
-const inView = (name) => id(name).evaluate((element) => { const box = element.getBoundingClientRect(); return box.top < innerHeight * 0.65 && box.bottom > 0; });
 test("tapping several folded together shows them in the Pinboard", async () => {
   shell("cmd statusbar expand-notifications"); await wait(1500);
   await device.tap({ text: /are you there\?/ }, { timeout: 15_000 });
   await until("the app", inFront);
-  await until("the Pinboard", () => inView("column-notifications"));
+  await onTab("pinboard");
+  await page.getByText("are you there?").first().waitFor();
   await until("the notifications to go", () => notes().length === 0);
   await wait(1000); await picture("4-pinboard");
 });
@@ -147,7 +149,6 @@ test("tapping a single one opens that conversation", async () => {
   await until("the app", inFront);
   await until("the conversation", async () => (await id("text-chat-title").textContent()).includes(ADMIN));
   await page.getByText("second message").last().waitFor();
-  assert(await inView("text-chat-title"), "it should be on screen");
   await wait(1000); await picture("4-conversation");
 });
 let room;
@@ -179,6 +180,7 @@ test("its notification leaves the call", async () => {
   await id("button-voice-join").waitFor();
 });
 test("attaching opens the phone's picker", async () => {
+  await id("button-phone-back").click();
   await id("button-conversation-global").click();
   await page.locator("[data-testid$=-attach]").first().click();
   await until("the picker", () => /documentsui|photopicker|mediamodule|providers\.media/i.test(front()));
@@ -210,10 +212,10 @@ test("says when the site is down, recovers, and stays signed in", async () => {
   cut = false;
   await device.tap({ text: /^(Try again|TRY AGAIN)$/ });
   await attach();
-  await id("button-me").waitFor();
+  await signedIn();
 });
 test("signing out stops the notifications", async () => {
-  await id("button-me").click();
+  await id("tab-you").click();
   await id("button-logout").click();
   await id("button-open-login").waitFor();
   await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));

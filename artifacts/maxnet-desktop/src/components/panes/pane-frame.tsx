@@ -1,19 +1,20 @@
 import { RotateCw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errMsg } from "@/lib/maxnet";
+import { BackOr } from "@/lib/phone";
 
 export function PaneFrame({ title, kicker, icon, actions, children }: { title: string; kicker: string; icon: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="titlebar flex items-center gap-3 border-b-2 border-foreground px-4 py-3 sm:px-5">
-        <span className="grid h-10 w-10 place-items-center rounded-xl border-2 border-foreground bg-accent text-accent-foreground">{icon}</span>
+      <header className="titlebar flex items-center gap-3 border-b-2 border-foreground px-4 py-3 max-lg:px-2.5 max-lg:py-2 lg:px-5">
+        <BackOr><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 border-foreground bg-accent text-accent-foreground">{icon}</span></BackOr>
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">{kicker}</p>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground max-lg:truncate max-lg:tracking-wider">{kicker}</p>
           <h1 className="font-display truncate text-2xl font-extrabold leading-tight">{title}</h1>
         </div>
         {actions}
       </header>
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">{children}</div>
     </div>
   );
 }

@@ -5,7 +5,8 @@ import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
 import { MxAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs, SCREENS } from "@/lib/maxnet";
-import { ACCOUNT_URL, IN_ANDROID_APP, IN_BROWSER } from "@/lib/account";
+import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
+import { useNarrow } from "@/lib/phone";
 import { useToast } from "@/hooks/use-toast";
 
 type ServicePreference = "website" | "companion_app" | "both";
@@ -20,14 +21,15 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
   const upd = (p: Partial<typeof prefs>) => { const n = { ...prefs, ...p }; setP(n); setPrefs(n); };
   const site = useSite(); const act = useAct(); const { toast } = useToast();
   const [err, setErr] = useState<string | null>(null);
+  const narrow = useNarrow();
   const zones = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [tz];
   return (
     <PaneFrame title="Profile Settings" kicker="you, as the network sees you" icon={<Settings2 className="h-5 w-5" />}>
       <div className="mx-auto max-w-xl space-y-5">
         {user ? (
           <section className="rounded-2xl border-2 border-foreground bg-card p-5">
-            <div className="flex items-center gap-4"><MxAvatar name={user.username} url={user.avatarUrl} size={64} online />
-              <div className="flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">{IN_BROWSER
+            <div className="flex flex-wrap items-center gap-4"><MxAvatar name={user.username} url={user.avatarUrl} size={64} online />
+              <div className="min-w-[10rem] flex-1"><p className="font-display text-2xl font-extrabold" data-testid="text-profile-username">{user.username}</p><p className="text-xs text-muted-foreground">{IN_BROWSER
                 ? <a href={ACCOUNT_URL} className="font-bold underline" data-testid="link-account">Change picture, username or password</a>
                 : "Avatar is managed on the main site."}</p></div>
               <button onClick={async () => { try { await act.run({ action: "logout" }); toast({ title: "Signed out" }); } catch (x) { toast({ title: "Sign out failed", description: errMsg(x), variant: "destructive" }); } }} className="flex items-center gap-1 rounded-xl border-2 border-foreground px-3 py-1.5 text-sm font-bold hover:bg-destructive hover:text-destructive-foreground" data-testid="button-logout"><LogOut className="h-4 w-4" />Sign out</button>
@@ -56,7 +58,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
           </section>
         )}
         <section className="rounded-2xl border-2 border-foreground bg-card p-5">
-          <h3 className="font-display text-xl font-extrabold">{IN_ANDROID_APP ? "This phone" : "This computer"}</h3>
+          <h3 className="font-display text-xl font-extrabold">{narrow ? "This device" : "This computer"}</h3>
           <p className="mb-3 text-xs text-muted-foreground">Stored locally, just for this app.</p>
            <div className="flex flex-wrap items-center gap-3 border-t-2 border-dashed border-foreground/15 py-3">
              <div className="min-w-[10rem] flex-1"><p className="font-semibold">Screen</p><p className="text-xs text-muted-foreground">Green monitor, grey Windows 98, or its dark mode.</p></div>
