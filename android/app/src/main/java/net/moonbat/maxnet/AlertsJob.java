@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import org.json.JSONArray;
@@ -90,7 +91,7 @@ public class AlertsJob extends JobService {
     private void announce(JSONObject reply) throws Exception {
         if (reply.isNull("user") || MainActivity.visible) return;
         SharedPreferences prefs = getSharedPreferences(MainActivity.PREFS, MODE_PRIVATE);
-        Set<String> before = prefs.getStringSet("announced", Set.of()), now = new HashSet<>();
+        Set<String> before = prefs.getStringSet("announced", Collections.emptySet()), now = new HashSet<>();
         long lastSeen = prefs.getLong("lastSeen", System.currentTimeMillis());
         NotificationManager manager = getSystemService(NotificationManager.class);
         JSONArray alerts = reply.getJSONArray("alerts");

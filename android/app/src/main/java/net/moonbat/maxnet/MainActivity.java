@@ -1,6 +1,7 @@
 package net.moonbat.maxnet;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -308,7 +309,8 @@ public class MainActivity extends Activity {
         else moveTaskToBack(true);
     }
 
-    @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
+    /** Before Android 13. Later ones use the callback registered in onCreate. */
+    @SuppressLint("GestureBackNavigation") @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
 
     @Override protected void onStart() {
         super.onStart();

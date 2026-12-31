@@ -32,6 +32,8 @@ jobs:
       - name: Build and check
         working-directory: android
         run: ./gradlew --no-daemon lintDebug assembleDebug -Psite=http://localhost:3000
+      - if: always()
+        run: cat android/app/build/reports/lint-results-debug.txt
       - name: Build an unsigned release
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
@@ -51,6 +53,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: NODE_PATH="$RUNNER_TEMP/driver/node_modules" node android/test/run.mjs
+      - name: Temporary, pictures in the log
+        if: always()
+        run: |
+          npm install --prefix "$RUNNER_TEMP/driver" --no-save --ignore-scripts sharp@0.34.4 >/dev/null
+          cd "$RUNNER_TEMP/driver" && node -e 'const s=require("sharp"),f=require("fs"),d=process.env.GITHUB_WORKSPACE+"/android/test/output/";(async()=>{for(const n of f.readdirSync(d))if(n.endsWith(".png"))console.log("PIC",n,(await s(d+n).resize({width:430}).webp({quality:55}).toBuffer()).toString("base64"))})()'
       - if: always()
         uses: actions/upload-artifact@v4
         with:
