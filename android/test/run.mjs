@@ -234,11 +234,19 @@ test("a photo too large for the site is chosen from the phone's photos and sent 
   writeFileSync(file, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", size), part("IDAT", deflateSync(rows, { level: 1 })), part("IEND", Buffer.alloc(0))]));
   adb("push", file, "/sdcard/Pictures/large.png");
   shell("content call --uri content://media --method scan_volume --arg external_primary"); await wait(2000);
-  await page.locator("[data-testid$=-attach]").first().click();
-  await device.tap({ text: "Choose from your photos" }, { timeout: 15_000 });
-  await until("the phone's photos", () => /photopicker|mediamodule|providers\.media/i.test(front())); await wait(3000); await picture("7c-photos");
-  await device.tap({ res: /.*:id\/icon_thumbnail/ }, { timeout: 15_000 }).catch(async (error) => { console.log("      " + shell("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml").match(/(resource-id|content-desc)="[^"]+"/g)?.join(" ").slice(0, 2500)); throw error; });
-  await until("the app", inFront);
+  const said = [], hear = (message) => { if (message.type() === "warning") said.push(message.text()); };
+  page.on("console", hear);
+  for (let turn = 1; turn <= 8; turn++) { // it once failed one time in three
+    await page.locator("[data-testid$=-attach]").first().click();
+    await device.tap({ text: "Choose from your photos" }, { timeout: 15_000 });
+    await until("the phone's photos", () => /photopicker|mediamodule|providers\.media/i.test(front())); await wait(turn === 1 ? 3000 : 1000); if (turn === 1) await picture("7c-photos");
+    await device.tap({ res: /.*:id\/icon_thumbnail/ }, { timeout: 15_000 });
+    await until("the app", inFront);
+    shell("touch /sdcard/Pictures/large.png; content call --uri content://media --method scan_volume --arg external_primary >/dev/null"); // the gallery changes its record
+    await page.locator("[data-testid^=preview-][data-testid$=-attachment] img").waitFor({ timeout: 20_000 }).catch((error) => { throw new Error(`time ${turn}: ${said.join() || error.message}`); });
+    if (turn < 8) await page.locator("[data-testid$=-remove-attachment]").first().click();
+  }
+  page.off("console", hear);
   const got = await sendPicture("from my photos");
   console.log("      " + JSON.stringify(got));
   assert(got.size <= 3 * 1024 * 1024); assert.equal(got.width / got.height > 1.2, true); assert.equal(got.type, "image/jpeg");
@@ -292,12 +300,11 @@ if (process.env.NEWER_APKS) {
       const now = front();
       if (!/packageinstaller|com\.android\.settings/i.test(now)) return false;
       await wait(1000); await picture(`11-asks-${version}-${asked.length}`);
-      if (now.includes("com.android.settings")) { asked.push("allow"); await device.tap({ clazz: "android.widget.Switch" }, { timeout: 5000 }).catch(() => {}); await wait(1000); press("BACK"); }
+      if (now.includes("com.android.settings")) { asked.push("allow"); await device.tap({ text: "Allow from this source" }, { timeout: 5000 }).catch((error) => console.log("      no switch: " + error.message.split("\n")[0])); await wait(1000); await picture(`11-allowed-${version}`); if (front().includes("com.android.settings")) press("BACK"); }
       else { const button = await Promise.any([/^(Settings|SETTINGS)$/, /^(Update|UPDATE|Install|INSTALL)$/].map((text) => device.tap({ text }, { timeout: 5000 }).then(() => text.source))).catch(() => "nothing"); asked.push(button); }
       await wait(1500);
       return false;
-    }, 90);
-    console.log(`      ${version}: Android asked ${asked.join(", ") || "nothing"}`);
+    }, 90).finally(() => console.log(`      ${version}: Android asked ${asked.join(", ") || "nothing"}`));
     return asked;
   };
   test("a newer version is offered and installs", async () => {

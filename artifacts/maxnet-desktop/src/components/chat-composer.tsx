@@ -125,7 +125,7 @@ export function ChatComposer({
       return;
     }
     if (isImage) {
-      try { file = await fitPhoto(file); } catch { setError("That picture could not be read. Choose another."); return; }
+      try { file = await fitPhoto(file); } catch (problem) { console.warn("Picture not read:", problem); setError("That picture could not be read. Choose another."); return; }
       if (turn !== picks.current) return; // another one was chosen meanwhile
     }
     if (file.size <= 0 || file.size > (isImage ? IMAGE_LIMIT : VIDEO_LIMIT)) {
