@@ -48,8 +48,8 @@ export function useAndroidApp(page: Page) {
         else if (source === "dm" && target) setView({ kind: "chat", source, target });
         else if (source === "room" && target) setView({ kind: "chat", source, target, channel });
         else if (source === "global") setView({ kind: "chat", source });
-        // An invitation waits in the Pinboard, where it is accepted.
-        if (source === "invite") document.querySelector("[data-testid=column-notifications]")?.scrollIntoView();
+        // Several at once are listed in the Pinboard. An invitation is accepted there.
+        if (source === "pinboard" || source === "invite") document.querySelector("[data-testid=column-notifications]")?.scrollIntoView();
         else {
           document.querySelector("main")?.scrollIntoView();
           if (id) markRead(id);

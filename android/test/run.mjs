@@ -128,16 +128,26 @@ test("messages are announced while it is closed, without making anyone look onli
   shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000);
   assert.equal(notes().length, count, "nothing is announced twice");
 });
-test("tapping one opens that conversation", async () => {
-  shell("cmd statusbar expand-notifications");
-  await wait(1500); await picture("3b-before-tap");
+const inView = (name) => id(name).evaluate((element) => { const box = element.getBoundingClientRect(); return box.top < innerHeight * 0.6 && box.bottom > 0; });
+test("tapping several folded together shows them in the Pinboard", async () => {
+  shell("cmd statusbar expand-notifications"); await wait(1500);
   await device.tap({ text: /are you there\?/ }, { timeout: 15_000 });
-  await wait(2500); await picture("3c-after-tap");
-  if (!inFront()) await device.tap({ text: /are you there\?/ }, { timeout: 15_000 }); // the first tap unfolds a closed group
+  await until("the app", inFront);
+  await until("the Pinboard", () => inView("column-notifications"));
+  await until("the notifications to go", () => notes().length === 0);
+  await wait(1000); await picture("4-pinboard");
+});
+test("tapping a single one opens that conversation", async () => {
+  press("HOME"); await wait(3000);
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "second message" });
+  await until("the notification", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000); return notes().join().includes("second message"); }, 90);
+  assert.equal(notes().length, 1, "only what is new");
+  shell("cmd statusbar expand-notifications"); await wait(1500);
+  await device.tap({ text: /second message/ }, { timeout: 15_000 });
   await until("the app", inFront);
   await until("the conversation", async () => (await id("text-chat-title").textContent()).includes(ADMIN));
-  await page.getByText("are you there?").last().waitFor();
-  await until("the notifications to go", () => notes().length === 0);
+  await page.getByText("second message").last().waitFor();
+  assert(await inView("text-chat-title"), "it should be on screen");
   await wait(1000); await picture("4-conversation");
 });
 let room;
