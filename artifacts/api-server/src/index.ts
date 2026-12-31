@@ -11,6 +11,7 @@ const { ensureSchema } = await import("./lib/ensure-schema");
 const { startStorageCleanup } = await import("./lib/storage-mutations");
 const { startPlannerReminders } = await import("./lib/planner-reminders");
 const { startNetworkBot } = await import("./lib/network-bot");
+const { startModerationWatch } = await import("./lib/moderation-watch");
 const { ensureCompanionSchema } = await import("./companion/schema");
 
 const rawPort = process.env["PORT"];
@@ -40,6 +41,7 @@ async function start() {
     startStorageCleanup();
     startPlannerReminders();
     startNetworkBot();
+    startModerationWatch();
   } catch (err) {
     logger.error({ err }, "Aborting startup — schema bootstrap failed");
     process.exit(1);

@@ -9,6 +9,8 @@ export const HIDDEN_PATH = "/hearth";
 export const VAULT_PATH = "/hearth/below";
 /** The television and tape shelf. */
 export const VIDEOS_PATH = "/videos";
+/** The administrators' page behind the visitor counter. */
+export const MODERATION_PATH = "/moderation";
 
 const isDesktopPath = (path: string) => path === DESKTOP_PATH || path.startsWith(DESKTOP_PATH + "/");
 

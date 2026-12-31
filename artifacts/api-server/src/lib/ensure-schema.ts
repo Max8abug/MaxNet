@@ -469,6 +469,29 @@ export async function ensureSchema(): Promise<void> {
       CONSTRAINT globe_notes_user_place_key UNIQUE (user_id, place)
     );
 
+    CREATE TABLE IF NOT EXISTS moderation_flags (
+      id serial PRIMARY KEY,
+      source text NOT NULL,
+      item_id integer NOT NULL,
+      version text NOT NULL,
+      author text NOT NULL,
+      place text NOT NULL DEFAULT '',
+      chat text,
+      body text NOT NULL DEFAULT '',
+      reasons jsonb NOT NULL DEFAULT '[]'::jsonb,
+      severity integer NOT NULL,
+      status text NOT NULL DEFAULT 'open',
+      created_at timestamp NOT NULL DEFAULT now(),
+      reviewed_at timestamp,
+      reviewed_by text
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS moderation_flags_item_idx ON moderation_flags (source, item_id, version);
+    CREATE INDEX IF NOT EXISTS moderation_flags_status_idx ON moderation_flags (status, id);
+    CREATE TABLE IF NOT EXISTS moderation_cursors (
+      source text PRIMARY KEY,
+      last_id integer NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS photos (
       id serial PRIMARY KEY,
       caption text NOT NULL DEFAULT '',

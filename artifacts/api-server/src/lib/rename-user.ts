@@ -102,6 +102,7 @@ const COLUMNS: [table: string, ...columns: string[]][] = [
   ["banned_users", "username", "banned_by"], ["chat_mutes", "username", "muted_by"],
   ["user_ips", "username"], ["ip_bans", "banned_by"],
   ["device_tokens", "flagged_by", "reviewed_by"], ["device_appeals", "reviewed_by"],
+  ["moderation_flags", "author", "reviewed_by"],
   ["forum_threads", "author"], ["forum_posts", "author"],
   ["youtube_sync", "set_by"], ["flappy_players", "username"], ["flappy_scores", "username"],
 ];

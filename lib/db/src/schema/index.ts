@@ -25,3 +25,4 @@ export * from "./storage-cleanup";
 export * from "./hidden-room";
 export * from "./videos";
 export * from "./globe";
+export * from "./moderation";

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Redirect, Router as WouterRouter, useLocation } from "wouter";
-import { DESKTOP_PATH, HIDDEN_PATH, ROOM_PATH, VAULT_PATH, VIDEOS_PATH, desktopPage, shortcutPath } from "@/lib/desktop-path";
+import { DESKTOP_PATH, HIDDEN_PATH, MODERATION_PATH, ROOM_PATH, VAULT_PATH, VIDEOS_PATH, desktopPage, shortcutPath } from "@/lib/desktop-path";
 import { Desktop } from "@/components/Desktop";
 import { Taskbar } from "@/components/Taskbar";
 import { countVisit } from "@/lib/visits";
@@ -20,7 +20,7 @@ import { MaxOsSetupSync } from "@/components/MaxOsSetupSync";
 import { NEW_GAME_PORTS } from "@/lib/game-ports";
 
 /** Stands in when a room or the account terminal cannot be downloaded, so visitors still get the desktop. */
-function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone?: () => void; onAccount?: () => void; onHidden?: () => void; onVideos?: () => void; onQuit?: () => void; onDoor?: () => void }) {
+function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone?: () => void; onAccount?: () => void; onHidden?: () => void; onVideos?: () => void; onModerate?: () => void; onQuit?: () => void; onDoor?: () => void }) {
   useEffect(() => { onEnter(); onGone?.(); }, []);
   return <></>;
 }
@@ -29,6 +29,7 @@ const RoomMenu = lazy(() => import("@/components/RoomMenu").catch(() => ({ defau
 const AccountTerminal = lazy(() => import("@/components/AccountTerminal").catch(() => ({ default: RoomUnavailable })));
 const HiddenRoom = lazy(() => import("@/components/HiddenRoom").catch(() => ({ default: RoomUnavailable })));
 const VaultRoom = lazy(() => import("@/components/VaultRoom").catch(() => ({ default: RoomUnavailable })));
+const ModerationPanel = lazy(() => import("@/components/ModerationPanel").catch(() => ({ default: RoomUnavailable })));
 const VideoRoom = lazy(() => import("@/components/VideoRoom").catch(() => ({ default: RoomUnavailable })));
 
 /**
@@ -287,6 +288,14 @@ function SiteEntry() {
     );
   }
 
+  if (location === MODERATION_PATH) {
+    return (
+      <Suspense key="moderation" fallback={<div className="fixed inset-0 bg-black" />}>
+        <ModerationPanel onEnter={enterDesktop} onQuit={() => navigate(ROOM_PATH)} />
+      </Suspense>
+    );
+  }
+
   // Addresses from before the desktop moved: "/room" and pages such as "/about".
   if (!inRoom && desktopPage(location) === null) {
     const to = location === "/room" ? ROOM_PATH : shortcutPath(location) + window.location.search + window.location.hash;
@@ -304,6 +313,7 @@ function SiteEntry() {
             onAccount={() => navigate("/account")}
             onHidden={() => navigate(HIDDEN_PATH)}
             onVideos={() => navigate(VIDEOS_PATH)}
+            onModerate={() => navigate(MODERATION_PATH)}
           />
         </Suspense>
       )}
