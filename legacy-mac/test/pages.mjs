@@ -1,0 +1,27 @@
+// Uses the pages for old browsers in an engine from their time, against a running copy of the site.
+//   SITE=http://localhost:3000 PHANTOMJS=/path/to/phantomjs-1.9.8/bin/phantomjs node legacy-mac/test/pages.mjs
+// THROUGH=http://127.0.0.1:48613 opens the pages through the app's connection (src/bridge.c).
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { setUp } from "./people.mjs";
+
+const output = path.join(path.dirname(fileURLToPath(import.meta.url)), "output");
+rmSync(output, { recursive: true, force: true });
+mkdirSync(output, { recursive: true });
+const { ask, user, friend, password, room } = await setUp(process.env.SITE);
+const seen = async () => (await ask("friend", "GET", "/api/users")).find((one) => one.username === user).lastSeen;
+
+const phantom = spawn(process.env.PHANTOMJS, [path.join(path.dirname(output), "pages.phantom.js"), JSON.stringify({ site: process.env.THROUGH ?? process.env.SITE, user, friend, password, room: room.name, output })],
+  { env: { ...process.env, OPENSSL_CONF: "/dev/null", QT_QPA_PLATFORM: "" }, stdio: ["ignore", "pipe", "inherit"] });
+let before;
+phantom.stdout.on("data", async (text) => {
+  for (const line of String(text).trimEnd().split("\n")) {
+    if (line === "DO message") { await new Promise((done) => setTimeout(done, 1500)); before = await seen(); await ask("friend", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: user, body: "ping from the friend" }); }
+    else if (line === "DO away") { const now = await seen(); if (now === before) writeFileSync(path.join(output, "away-ok"), ""); else console.log(`      last seen moved from ${before} to ${now}`); }
+    else console.log(line);
+  }
+});
+assert.equal(await new Promise((done) => phantom.on("exit", done)), 0);

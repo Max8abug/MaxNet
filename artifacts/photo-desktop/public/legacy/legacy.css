@@ -1,0 +1,117 @@
+/* Laid out with fixed edges: no flexbox, grid or variables in browsers this old. */
+* { margin: 0; padding: 0; -webkit-box-sizing: border-box; -moz-box-sizing: border-box; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; }
+body { font: bold 15px/1.45 Monaco, "Courier New", monospace; cursor: default; }
+.panel { position: absolute; top: 14px; bottom: 14px; border: 2px solid; overflow: hidden; }
+#left { left: 14px; width: 290px; }
+#middle { left: 318px; right: 354px; }
+#right { right: 14px; width: 326px; }
+.scroll { position: absolute; left: 0; right: 0; overflow-x: hidden; overflow-y: auto; -webkit-user-select: text; }
+.bar { height: 66px; padding: 10px 14px; border-bottom: 2px solid; }
+.bar h1 { font-size: 22px; line-height: 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bar div { font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bar #tools, .bar #allread { float: right; margin: 5px 0 0 10px; overflow: visible; }
+#page { top: 66px; bottom: 0; padding: 14px; }
+.writing #page { bottom: 82px; }
+.noticed #page { top: 104px; }
+#notice { position: absolute; top: 66px; left: 0; right: 0; height: 38px; padding: 8px 14px; border-bottom: 2px solid; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#writer { position: absolute; left: 0; right: 0; bottom: 0; height: 82px; border-top: 2px solid; padding: 12px; }
+#writer textarea { position: absolute; left: 12px; top: 12px; right: 116px; width: auto; height: 56px; }
+#writer button { position: absolute; right: 12px; top: 12px; width: 92px; height: 56px; font-size: 16px; }
+.wide-writer { width: 100%; }
+#clock { padding: 16px 14px 12px; border-bottom: 2px solid; text-align: center; }
+#time { font-size: 46px; line-height: 52px; letter-spacing: -1px; }
+#date { font-size: 13px; }
+#menu { padding: 8px 8px 0; height: 128px; }
+#menu .item { float: left; width: 50%; }
+#chats { top: 236px; bottom: 0; padding: 0 8px 10px; }
+#pins { top: 66px; bottom: 74px; padding: 10px; }
+#me { position: absolute; left: 0; right: 0; bottom: 0; height: 74px; border-top: 2px solid; padding: 13px 12px; overflow: hidden; }
+#me button { float: right; margin-top: 6px; }
+
+button, .item, .card.open, a { cursor: pointer; }
+button, input, textarea, select { font: inherit; color: inherit; border: 2px solid; -webkit-appearance: none; -webkit-border-radius: 0; border-radius: 0; }
+button { padding: 5px 12px; font-size: 13px; }
+button[disabled] { opacity: .5; cursor: default; }
+input, textarea { padding: 7px 9px; width: 100%; resize: none; }
+textarea:focus, input:focus { outline-offset: -1px; }
+label { display: block; margin: 12px 0 4px; font-size: 13px; }
+label.check { margin: 14px 0 0; font-size: 14px; }
+label.check input { width: 18px; height: 18px; padding: 0; vertical-align: -4px; margin-right: 8px; -webkit-appearance: checkbox; }
+.item { padding: 8px 9px; border: 2px solid transparent; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.item small, .card small, .message small { font-size: 11px; font-weight: normal; }
+.item .count { float: right; padding: 0 7px; font-size: 12px; line-height: 20px; }
+.heading { padding: 14px 9px 4px; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; }
+.heading span { float: right; letter-spacing: 0; text-transform: none; font-size: 12px; cursor: pointer; }
+.card { position: relative; border: 2px solid; padding: 12px 14px; margin: 0 0 12px; overflow: hidden; word-wrap: break-word; }
+.card h2 { font-size: 18px; line-height: 24px; margin-bottom: 4px; }
+#pins .card { padding: 9px 11px; margin-bottom: 9px; font-size: 13px; }
+#pins .card div { max-height: 57px; overflow: hidden; font-weight: normal; }
+.narrow { max-width: 760px; margin: 0 auto; }
+.text { white-space: pre-wrap; word-wrap: break-word; }
+.row { margin-top: 10px; overflow: hidden; }
+.row button { float: right; margin-left: 8px; }
+.row button.start { float: left; margin: 0; }
+.message { position: relative; padding: 5px 6px 1px 58px; min-height: 26px; }
+.end { height: 14px; } /* these engines drop the padding below a list that is drawn again */
+.message.first { margin-top: 10px; min-height: 48px; }
+.message .face { position: absolute; left: 6px; top: 7px; }
+.face { display: inline-block; width: 40px; height: 40px; border: 2px solid; overflow: hidden; text-align: center; line-height: 36px; font-size: 15px; vertical-align: middle; }
+.face img { display: block; width: 100%; height: 100%; }
+.face.small { width: 30px; height: 30px; line-height: 26px; font-size: 11px; margin-right: 8px; }
+.picture { display: block; max-width: 100%; max-height: 340px; margin: 6px 0; border: 2px solid; cursor: pointer; }
+.empty { padding: 60px 20px; text-align: center; }
+.empty h2 { font-size: 24px; margin-bottom: 6px; }
+.error { margin: 10px 0; }
+.lamp { display: inline-block; width: 9px; height: 9px; margin-right: 6px; -webkit-border-radius: 5px; border-radius: 5px; }
+#whole { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; z-index: 20; text-align: center; cursor: pointer; }
+#whole img { max-width: 100%; max-height: 100%; }
+#glass { position: fixed; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 10; background-size: 100% 4px; -webkit-background-size: 100% 4px; }
+
+/* green */
+.green { background: #020a04; color: #5cf287; text-shadow: 0 0 6px rgba(20,255,90,.35); }
+.green .panel { background: #04130a; border-color: #2bab4c; -webkit-box-shadow: 0 0 12px rgba(0,230,70,.2); }
+.green .bar, .green #clock, .green #writer, .green #me, .green #notice { border-color: #2bab4c; }
+.green .bar { background: #0a2914; }
+.green .card, .green .picture, .green .face, .green button, .green input, .green textarea, .green select { border-color: #2bab4c; background: #071d0e; }
+.green .item:hover, .green .card.open:hover { border-color: #2bab4c; }
+.green .on, .green .face, .green button:active { background: #12502a; border-color: #5cf287; }
+.green .count, .green .main, .green button.main { background: #35e069; color: #021207; border-color: #35e069; text-shadow: none; }
+.green small, .green .heading, .green .bar div, .green .soft { color: #3fb562; }
+.green a { color: #a9ffc3; }
+.green .lamp { background: #1c5a30; } .green .lamp.lit { background: #3cff6e; }
+.green .error, .green #notice { color: #ff8a6a; text-shadow: none; }
+.green #glass { background-image: -webkit-gradient(linear, 0 0, 0 100%, color-stop(.5, transparent), color-stop(.5, rgba(0,0,0,.2))); background-image: linear-gradient(transparent 50%, rgba(0,0,0,.2) 50%); }
+
+/* grey: Windows 98 */
+.grey { background: #008080; color: #000; }
+.grey .panel, .grey button, .grey .card { background: #c0c0c0; border-color: #fff #000 #000 #fff; }
+.grey .card { border-color: #808080 #fff #fff #808080; background: #d4d0c8; }
+.grey button:active { border-color: #000 #fff #fff #000; }
+.grey .bar { background: #000080; background: -webkit-gradient(linear, 0 0, 100% 0, from(#000080), to(#1084d0)); background: linear-gradient(90deg, #000080, #1084d0); color: #fff; border-color: #000; }
+.grey .bar button { color: #000; }
+.grey input, .grey textarea, .grey select { background: #fff; border-color: #808080 #fff #fff #808080; }
+.grey .item:hover, .grey .card.open:hover { border-color: #808080; }
+.grey .on { background: #ffef9c; border-color: #000; }
+.grey .face { background: #ffef9c; border-color: #000; }
+.grey .count, .grey button.main { background: #000080; color: #fff; }
+.grey small, .grey .heading, .grey .soft { color: #444; }
+.grey .bar div { color: #cfe2ff; }
+.grey a { color: #000080; }
+.grey .lamp { background: #808080; } .grey .lamp.lit { background: #00c040; }
+.grey .error, .grey #notice { color: #a00000; }
+
+/* dark */
+.dark { background: #024e52; color: #e6ecf2; }
+.dark .panel, .dark button { background: #2b333d; border-color: #6d7885 #080b0f #080b0f #6d7885; }
+.dark .card { background: #353f4b; border-color: #6d7885; }
+.dark .bar { background: #6d185f; background: -webkit-gradient(linear, 0 0, 100% 0, from(#351044), to(#b52a78)); background: linear-gradient(90deg, #351044, #b52a78); color: #fff; border-color: #080b0f; }
+.dark input, .dark textarea, .dark select { background: #1a2027; border-color: #080b0f #6d7885 #6d7885 #080b0f; }
+.dark .item:hover, .dark .card.open:hover { border-color: #8b96a3; }
+.dark .on, .dark .face { background: #541a5c; border-color: #8b96a3; }
+.dark .count, .dark button.main { background: #b52a78; color: #fff; }
+.dark small, .dark .heading, .dark .soft { color: #aab6c2; }
+.dark .bar div { color: #f0cfe2; }
+.dark a { color: #ff9fd0; }
+.dark .lamp { background: #55606c; } .dark .lamp.lit { background: #3cff6e; }
+.dark .error, .dark #notice { color: #ffb09a; }

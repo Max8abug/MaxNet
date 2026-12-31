@@ -1,0 +1,33 @@
+// Two people, a room, and something to read, on a throwaway copy of the site.
+import assert from "node:assert/strict";
+export async function setUp(site) {
+  assert(site && ["localhost", "127.0.0.1"].includes(new URL(site).hostname), "SITE must be a copy on this computer.");
+  const stamp = Date.now().toString(36).slice(-5), password = "old-mac-password-1", names = { admin: "Max8abug", user: `imac_${stamp}`, friend: `pal_${stamp}` }, cookies = {};
+  async function ask(who, method, route, body, mayFail) {
+    const reply = await fetch(site + route, { method, headers: { "Content-Type": "application/json", Origin: site, cookie: cookies[who] ?? "" }, body: body && JSON.stringify(body) });
+    const text = await reply.text();
+    if (mayFail && !reply.ok) return null;
+    assert(reply.ok, `${method} ${route}: ${reply.status} ${text}`);
+    if (route.includes("/auth/")) cookies[who] = reply.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+    return JSON.parse(text);
+  }
+  const act = (who, body) => ask(who, "POST", "/companion/api/desktop/action", body);
+  const adminPassword = process.env.ADMIN_PASSWORD ?? password;
+  await ask("admin", "POST", "/api/auth/signup", { username: names.admin, password: adminPassword }, true) ?? await ask("admin", "POST", "/api/auth/login", { username: names.admin, password: adminPassword });
+  await ask("admin", "GET", "/api/ranks"); // makes the standard ranks on a new site
+  for (const who of ["user", "friend"]) {
+    await ask(who, "POST", "/api/auth/signup", { username: names[who], password });
+    await ask("admin", "POST", "/api/ranks/assign", { username: names[who], rank: "vip" }); // direct messages need a rank
+  }
+  await ask("admin", "POST", "/api/news", { title: "Old Macs welcome", body: "There is now an app for Mac OS X 10.6: https://moonbat.ddns.net/ \ud83d\ude00" });
+  await act("friend", { action: "send", source: "global", body: "MaxNet for old Macs says hi \ud83d\ude02 https://example.com/page" });
+  const roomName = `Rec room ${stamp}`, room = { ...await act("friend", { action: "createRoom", name: roomName }), name: roomName };
+  const state = await ask("friend", "GET", "/companion/api/desktop/state");
+  const channel = state.rooms.find((one) => one.id === room.id).channels[0];
+  await act("friend", { action: "send", source: "room", target: room.id, channel: channel.id, body: "welcome to the room" });
+  await ask("user", "GET", "/companion/api/desktop/state"); // introduces this person to Social
+  const invite = await act("friend", { action: "invite", target: room.id });
+  await act("user", { action: "joinRoom", code: invite.code });
+  await act("friend", { action: "send", source: "dm", target: names.user, body: "are you around?" });
+  return { ...names, password, room, ask, act };
+}

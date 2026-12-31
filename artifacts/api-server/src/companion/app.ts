@@ -6,7 +6,7 @@ import router from "./routes";
 import { logger } from "../lib/logger";
 import { HttpError } from "./lib/maxnet";
 import path from "node:path";
-import { useLocalSite } from "./lib/site-connection";
+import { inBackground, useLocalSite } from "./lib/site-connection";
 
 export function createCompanionApp(staticDir: string, options: { siteOrigin?: string } = {}): Express {
 const app: Express = express();
@@ -41,6 +41,8 @@ app.use(express.urlencoded({ extended: true }));
 const authAttempts = new Map<string, { count: number; until: number }>();
 app.use("/api/desktop", (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
+  // The app for old Macs looking for news with nobody at the computer.
+  if (req.method === "GET" && req.get("x-maxnet-background")) inBackground();
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (req.method !== "GET") {
     const origin = req.get("origin");

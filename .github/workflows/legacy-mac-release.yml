@@ -1,0 +1,27 @@
+name: Publish old Mac app
+# Runs by itself whenever the app changes on main. The site's downloads list links to the result.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["legacy-mac/**", "!legacy-mac/test/**", "!legacy-mac/README.md", ".github/workflows/legacy-mac-release.yml"]
+permissions:
+  contents: write
+concurrency: legacy-mac-release
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y clang lld zip
+      - run: node legacy-mac/build.mjs --version "1.0.$GITHUB_RUN_NUMBER"
+      - name: Publish
+        run: |
+          # Never "latest": the desktop app looks there for its own updates.
+          gh release view mac-legacy >/dev/null 2>&1 || gh release create mac-legacy --latest=false --title "MaxNet for old Macs" --notes "For Mac OS X 10.6 Snow Leopard or newer on a 64-bit Intel Mac. See legacy-mac/README.md."
+          gh release upload mac-legacy legacy-mac/out/SnowLeopard-MaxNet.zip --clobber
