@@ -129,6 +129,7 @@ export const DesktopActionInputAction = {
   setRoomModerator: 'setRoomModerator',
   moderateRoomMember: 'moderateRoomMember',
   deleteMessage: 'deleteMessage',
+  renameRoom: 'renameRoom',
 } as const;
 
 export type DesktopActionInputSource = typeof DesktopActionInputSource[keyof typeof DesktopActionInputSource];

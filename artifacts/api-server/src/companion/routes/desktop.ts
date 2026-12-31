@@ -113,6 +113,14 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
       res.json({ ok: true, id });
       return;
     }
+    case "renameRoom": {
+      await roomAccess(user, target, true);
+      const name = required(d.name, "Room name");
+      await pool.query("UPDATE companion_rooms SET name=$1 WHERE id=$2", [name, target]);
+      // Invitations still waiting in someone's inbox name the room too.
+      await pool.query("UPDATE companion_notifications SET title=$1 WHERE kind='invite' AND target=$2", [`Invitation to ${name}`, target]);
+      break;
+    }
     case "setRoomAvatar": {
       const room = await roomAccess(user, target, true);
       if (d.remove && d.mediaDataUrl) throw new HttpError(400, "Choose a new picture or remove the current one.");

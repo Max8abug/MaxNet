@@ -120,7 +120,7 @@ export const desktopActionBodyCodeMax = 100;
 
 
 export const DesktopActionBody = zod.object({
-  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead', 'setRoomAvatar', 'setRoomModerator', 'moderateRoomMember', 'deleteMessage']),
+  "action": zod.enum(['login', 'logout', 'send', 'createRoom', 'joinRoom', 'leaveRoom', 'createChannel', 'invite', 'markRead', 'markAllRead', 'setRoomAvatar', 'setRoomModerator', 'moderateRoomMember', 'deleteMessage', 'renameRoom']),
   "username": zod.string().max(desktopActionBodyUsernameMax).optional(),
   "password": zod.string().max(desktopActionBodyPasswordMax).optional(),
   "body": zod.string().max(desktopActionBodyBodyMax).optional(),
