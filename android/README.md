@@ -49,3 +49,10 @@ together with `adb reverse tcp:3000 tcp:3000`.
 `android/test/run.mjs` tries the app on an emulator against a fresh laptop copy.
 GitHub runs it for every change here and keeps the test app and screenshots
 (**Actions > Check Android app**).
+
+## Pictures and updates
+
+- The picture button offers the phone's camera, its photos, and files. The camera app takes the photo (`Photos.java`), so
+  MaxNet needs no camera permission. Social shrinks photos over 3 MB before it sends them.
+- The app asks the site for a newer version when it opens, once an hour at most, and in the background while someone is
+  signed in (`Updates.java`). It installs the update itself. Android asks before the first one.

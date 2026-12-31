@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Loader2, Search, Send, X } from "lucide-react";
 import { useAct, errMsg } from "@/lib/maxnet";
+import { fitPhoto, IMAGE_LIMIT } from "@/lib/photo";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -10,7 +11,6 @@ type Attachment = { file: File; previewUrl: string; dataUrl: string | null };
 
 const ACCEPTED_IMAGES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const ACCEPTED_VIDEOS = new Set(["video/mp4", "video/webm"]);
-const IMAGE_LIMIT = 3 * 1024 * 1024;
 const VIDEO_LIMIT = 6 * 1024 * 1024;
 
 export function ChatComposer({
@@ -37,6 +37,7 @@ export function ChatComposer({
   const [gifAppKey, setGifAppKey] = useState<string | null>(null);
   const [gifConfigLoading, setGifConfigLoading] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
+  const picks = useRef(0);
   const { run, pending } = useAct();
   const compact = variant === "compact";
 
@@ -113,16 +114,22 @@ export function ChatComposer({
     };
   }, [gifAppKey, gifOpen, gifQuery]);
 
-  const selectFile = (file?: File) => {
-    if (!file) return;
+  const selectFile = async (chosen?: File) => {
+    if (!chosen) return;
+    const turn = ++picks.current;
+    let file = chosen;
     const isImage = ACCEPTED_IMAGES.has(file.type);
     const isVideo = ACCEPTED_VIDEOS.has(file.type);
     if (!isImage && !isVideo) {
       setError("Choose a JPEG, PNG, GIF, WebP, MP4, or WebM file.");
       return;
     }
+    if (isImage) {
+      try { file = await fitPhoto(file); } catch { setError("That picture could not be read. Choose another."); return; }
+      if (turn !== picks.current) return; // another one was chosen meanwhile
+    }
     if (file.size <= 0 || file.size > (isImage ? IMAGE_LIMIT : VIDEO_LIMIT)) {
-      setError(isImage ? "Images and GIFs must be 3 MiB or smaller." : "Videos must be 6 MiB or smaller.");
+      setError(isImage ? "GIFs must be 3 MiB or smaller." : "Videos must be 6 MiB or smaller.");
       return;
     }
     setError(null);
@@ -159,6 +166,7 @@ export function ChatComposer({
   };
 
   const clearMedia = () => {
+    picks.current++;
     if (attachment?.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
     setAttachment(null);
     setSelectedGif(null);
@@ -189,7 +197,7 @@ export function ChatComposer({
             className={cn("max-h-32 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-muted-foreground", compact && "max-h-24 min-h-9 px-1.5 py-2 text-xs")}
             data-testid={`input-${testId}-message`} />
           <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm" className="sr-only"
-            aria-label="Choose an image or video attachment" onChange={event => { selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }}
+            aria-label="Choose an image or video attachment" onChange={event => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }}
             data-testid={`input-${testId}-file`} />
           <button type="button" onClick={() => fileInput.current?.click()} aria-label="Attach image or video" title="Attach image or video"
             className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-background hover:text-foreground", compact && "h-9 w-9 rounded-lg")}

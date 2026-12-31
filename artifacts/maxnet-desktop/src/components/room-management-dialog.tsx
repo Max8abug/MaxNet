@@ -5,6 +5,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MxAvatar } from "@/components/mx-avatar";
+import { fitPhoto, IMAGE_LIMIT } from "@/lib/photo";
 import { useAct, errMsg } from "@/lib/maxnet";
 import { useToast } from "@/hooks/use-toast";
 
@@ -39,10 +40,11 @@ export function RoomManagementDialog({ open, onOpenChange, room, me }: {
     }
   };
 
-  const uploadAvatar = async (file?: File) => {
-    if (!file) return;
-    if (!imageTypes.has(file.type) || file.size > 3 * 1024 * 1024) {
-      setError("Choose a JPEG, PNG, GIF, or WebP image up to 3 MB.");
+  const uploadAvatar = async (chosen?: File) => {
+    if (!chosen) return;
+    const file = imageTypes.has(chosen.type) ? await fitPhoto(chosen).catch(() => null) : null;
+    if (!file || file.size > IMAGE_LIMIT) {
+      setError("Choose a JPEG, PNG, or WebP image, or a GIF up to 3 MB.");
       return;
     }
     const reader = new FileReader();

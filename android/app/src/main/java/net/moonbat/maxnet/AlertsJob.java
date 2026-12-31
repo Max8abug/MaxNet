@@ -39,6 +39,7 @@ public class AlertsJob extends JobService {
         Object[][] channels = {
             { "dm", R.string.channel_dm, NotificationManager.IMPORTANCE_HIGH }, { "mention", R.string.channel_mention, NotificationManager.IMPORTANCE_DEFAULT },
             { "invite", R.string.channel_invite, NotificationManager.IMPORTANCE_DEFAULT }, { "news", R.string.channel_news, NotificationManager.IMPORTANCE_LOW },
+            { "update", R.string.channel_update, NotificationManager.IMPORTANCE_LOW },
             { CALL, R.string.channel_call, NotificationManager.IMPORTANCE_LOW },
         };
         for (Object[] channel : channels) manager.createNotificationChannel(new NotificationChannel((String) channel[0], context.getString((int) channel[1]), (int) channel[2]));
@@ -63,6 +64,7 @@ public class AlertsJob extends JobService {
         if (MainActivity.visible || cookie == null) return false;
         work = new Thread(() -> {
             try { announce(fetch(cookie)); } catch (Exception error) { /* the next run catches up */ }
+            try { if (!MainActivity.visible) Updates.announce(this); } catch (Exception error) { /* the same */ }
             jobFinished(job, false);
         });
         work.start();

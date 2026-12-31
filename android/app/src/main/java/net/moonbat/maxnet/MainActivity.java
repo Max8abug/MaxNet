@@ -17,6 +17,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -41,10 +42,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.Arrays;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -56,9 +53,9 @@ public class MainActivity extends Activity {
     /** Whether someone is looking at the app, so nothing needs announcing. */
     static volatile boolean visible;
 
-    private static final int MICROPHONE = 1, NOTIFICATIONS = 2, FILES = 3;
+    private static final int MICROPHONE = 1, NOTIFICATIONS = 2, FILES = 3, PHOTO = 4;
     private static final int OLDEST_WEBVIEW = 111; // what the pages' styling needs
-    private static final String DOWNLOAD = BuildConfig.SITE + "/api/android"; // the site signs and offers the app
+    private boolean asking; // about an update
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -68,6 +65,7 @@ public class MainActivity extends Activity {
     private View fullscreen;
     private WebChromeClient.CustomViewCallback fullscreenDone;
     private ValueCallback<Uri[]> files;
+    private Uri photo; // where the camera app puts what it takes
     private PermissionRequest microphone;
     /** The private line to the page. Only the page itself gets it, never a video or advert inside it. */
     private WebMessagePort line;
@@ -96,7 +94,6 @@ public class MainActivity extends Activity {
         }
         remember(getIntent());
         start();
-        if (!BuildConfig.DEBUG) checkForUpdate();
     }
 
     private void start() {
@@ -189,12 +186,14 @@ public class MainActivity extends Activity {
             if (files != null) files.onReceiveValue(null);
             files = done;
             String[] types = Arrays.stream(wanted.getAcceptTypes()).filter(type -> type.contains("/")).toArray(String[]::new);
-            Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(types.length == 1 ? types[0] : "*/*")
-                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, wanted.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-            if (types.length > 1) pick.putExtra(Intent.EXTRA_MIME_TYPES, types);
-            try { startActivityForResult(pick, FILES); return true; }
-            catch (ActivityNotFoundException error) { files = null; say(R.string.no_app); return false; }
+            boolean several = wanted.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+            if (Arrays.stream(types).noneMatch(type -> type.startsWith("image/"))) return browse(types, several);
+            new AlertDialog.Builder(MainActivity.this)
+                .setItems(R.array.picture_from, (dialog, which) -> {
+                    if (which == 0) takePhoto(); else if (which == 1) choosePhotos(types, several); else browse(types, several);
+                })
+                .setOnCancelListener(dialog -> chose(null)).show();
+            return true;
         }
         @Override public void onShowCustomView(View view, CustomViewCallback done) {
             if (fullscreen != null) { done.onCustomViewHidden(); return; }
@@ -205,6 +204,46 @@ public class MainActivity extends Activity {
             setBars(false);
         }
         @Override public void onHideCustomView() { if (fullscreen != null) leaveFullscreen(); }
+    }
+
+    // ------------------------------------------------------------ pictures and files for the page
+
+    private boolean pick(Intent intent, int code) {
+        try { startActivityForResult(intent, code); return true; }
+        catch (ActivityNotFoundException error) { say(R.string.no_app); chose(null); return true; }
+    }
+    private boolean browse(String[] types, boolean several) {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(types.length == 1 ? types[0] : "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
+        if (types.length > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types);
+        return pick(intent, FILES);
+    }
+    /** The phone's camera app takes it, so MaxNet itself needs no permission for the camera. */
+    private void takePhoto() {
+        photo = Photos.empty(this);
+        Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, photo)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(ClipData.newRawUri("", photo));
+        pick(intent, PHOTO);
+    }
+    private void choosePhotos(String[] types, boolean several) {
+        boolean videos = Arrays.stream(types).anyMatch(type -> type.startsWith("video/"));
+        Intent intent;
+        if (Build.VERSION.SDK_INT >= 33) {
+            intent = new Intent(MediaStore.ACTION_PICK_IMAGES); // shows videos too unless told otherwise
+            if (!videos) intent.setType("image/*");
+            if (several) intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, Math.min(10, MediaStore.getPickImagesMaxLimit()));
+        } else {
+            intent = new Intent(Intent.ACTION_PICK).setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, videos ? "*/*" : "image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, several);
+            if (videos) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "video/*" });
+        }
+        pick(intent, FILES);
+    }
+    private void chose(Uri[] chosen) {
+        if (files == null) return;
+        ValueCallback<Uri[]> done = files;
+        files = null;
+        done.onReceiveValue(chosen);
     }
 
     private void leaveFullscreen() {
@@ -327,6 +366,7 @@ public class MainActivity extends Activity {
         web.onResume();
         web.resumeTimers();
         AlertsJob.clear(this);
+        checkForUpdate(false);
     }
 
     @Override protected void onStop() {
@@ -367,6 +407,7 @@ public class MainActivity extends Activity {
     private void remember(Intent intent) {
         String source = intent.getStringExtra("source");
         if (source == null) return;
+        if (source.equals(Updates.SOURCE)) { intent.removeExtra("source"); checkForUpdate(true); return; }
         try {
             opening = message("open").put("source", source).put("target", intent.getStringExtra("target"))
                 .put("channel", intent.getStringExtra("channel")).put("id", intent.getStringExtra("id"));
@@ -383,20 +424,27 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
-        if (code != FILES || files == null) return;
-        ValueCallback<Uri[]> done = files;
-        files = null;
+        if ((code != FILES && code != PHOTO) || files == null) return;
         Uri[] chosen = null;
-        if (result == RESULT_OK && data != null) {
+        if (code == PHOTO) {
+            if (result == RESULT_OK && photo != null && !Photos.isEmpty(this, photo)) chosen = new Uri[] { photo };
+            photo = null;
+        } else if (result == RESULT_OK && data != null) {
             ClipData several = data.getClipData();
             if (several != null) {
                 chosen = new Uri[several.getItemCount()];
                 for (int i = 0; i < chosen.length; i++) chosen[i] = several.getItemAt(i).getUri();
             } else if (data.getData() != null) chosen = new Uri[] { data.getData() };
+            // Never hand over the app's own private files, whatever the picker returned.
+            if (chosen != null && !Arrays.stream(chosen).allMatch(uri -> "content".equals(uri.getScheme()) && !Photos.isOurs(this, uri))) chosen = null;
         }
-        // Never hand over the app's own private files, whatever the picker returned.
-        if (chosen != null && !Arrays.stream(chosen).allMatch(uri -> "content".equals(uri.getScheme()))) chosen = null;
-        done.onReceiveValue(chosen);
+        if (chosen == null) { chose(null); return; }
+        Uri[] found = chosen;
+        ValueCallback<Uri[]> asked = files;
+        new Thread(() -> {
+            for (int i = 0; i < found.length; i++) found[i] = Photos.readable(getApplicationContext(), found[i]);
+            main.post(() -> { if (files == asked) chose(found); });
+        }).start();
     }
 
     // ------------------------------------------------------------ no connection, and updates
@@ -435,27 +483,30 @@ public class MainActivity extends Activity {
     }
 
     /** The app is not in a store, so it looks for new versions itself, at most once a day. */
-    private void checkForUpdate() {
-        if (System.currentTimeMillis() - prefs().getLong("updateChecked", 0) < 24 * 60 * 60_000L) return;
+    private void checkForUpdate(boolean now) {
+        if (asking || (!now && !Updates.mayAsk(this))) return;
         new Thread(() -> {
             try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(DOWNLOAD).openConnection();
-                connection.setConnectTimeout(15_000);
-                connection.setReadTimeout(15_000);
-                String text;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) { text = reader.readLine(); }
-                finally { connection.disconnect(); }
-                prefs().edit().putLong("updateChecked", System.currentTimeMillis()).apply();
-                JSONObject newest = new JSONObject(text).optJSONObject("app");
-                if (newest == null || newest.getInt("code") <= BuildConfig.VERSION_CODE) return;
-                String version = newest.getString("version");
+                JSONObject found = Updates.newer(getApplicationContext(), now, "updateChecked");
+                if (found == null) return;
+                String version = found.getString("version");
                 main.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
+                    if (asking || isFinishing() || isDestroyed()) return;
+                    asking = true;
                     new AlertDialog.Builder(this).setTitle(R.string.update_title).setMessage(getString(R.string.update_body, version))
-                        .setPositiveButton(R.string.update_get, (dialog, which) -> openOutside(Uri.parse(DOWNLOAD + "/MaxNet.apk")))
-                        .setNegativeButton(R.string.later, null).show();
+                        .setPositiveButton(R.string.update_get, (dialog, which) -> update())
+                        .setNegativeButton(R.string.later, (dialog, which) -> Updates.later(this))
+                        .setOnCancelListener(dialog -> Updates.later(this))
+                        .setOnDismissListener(dialog -> asking = false).show();
                 });
-            } catch (Exception error) { /* try again next time */ }
+            } catch (Exception error) { note("no update: " + error); } // tries again next time
+        }).start();
+    }
+    private void update() {
+        say(R.string.update_loading);
+        new Thread(() -> {
+            try { Updates.install(getApplicationContext()); }
+            catch (Exception error) { note("update failed: " + error); main.post(() -> say(R.string.update_failed)); }
         }).start();
     }
 

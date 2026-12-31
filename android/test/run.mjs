@@ -2,10 +2,12 @@
 //   node android/test/run.mjs      (needs adb, playwright, and an app built with -Psite=http://localhost:3000)
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
+import { deflateSync, crc32 } from "node:zlib";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 process.env.DEBUG ??= "pw:android"; // when the driver's helper on the phone starts
@@ -35,10 +37,16 @@ assert(port, printed.slice(-3000));
 const local = `http://localhost:${port}`;
 // The phone reaches the site through this, so the test can cut it off.
 const open = new Set();
-let cut = false;
+let cut = false, offered = null;
 const relay = net.createServer((from) => {
   if (cut) { from.destroy(); return; }
   const to = net.connect(port, "localhost");
+  from.on("data", (text) => { // the copy offers no app, so the test does that itself
+    if (!offered || !text.toString("latin1", 0, 16).startsWith("GET /api/android")) return;
+    const file = text.includes("MaxNet.apk") ? readFileSync(offered.file) : Buffer.from(JSON.stringify({ app: { code: offered.code, version: offered.version, size: 1 } }));
+    from.unpipe(to); to.removeAllListeners("data"); to.unpipe(from); to.on("error", () => {});
+    from.end(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Length: ${file.length}\r\nConnection: close\r\n\r\n`), file]), () => to.destroy());
+  });
   for (const [socket, other] of [[from, to], [to, from]]) { open.add(socket); socket.pipe(other); socket.on("error", () => other.destroy()); socket.on("close", () => { open.delete(socket); other.destroy(); }); }
 });
 await new Promise((done) => relay.listen(0, "127.0.0.1", done));
@@ -189,10 +197,51 @@ test("attaching opens the phone's picker", async () => {
   await id("button-phone-back").click();
   await id("button-conversation-global").click();
   await page.locator("[data-testid$=-attach]").first().click();
+  await device.wait({ text: "Take a photo" }); await wait(500); await picture("7-choices");
+  press("BACK"); await wait(1000);
+  await page.locator("[data-testid$=-attach]").first().click(); // still works after changing one's mind
+  await device.tap({ text: "Browse files" }, { timeout: 15_000 });
   await until("the picker", () => /documentsui|photopicker|mediamodule|providers\.media/i.test(front()));
   await wait(1000); await picture("7-picker");
   press("BACK");
   await until("the app", inFront);
+});
+/** Sends what is attached, and says how large the picture is that others then get. */
+const sendPicture = async (words) => {
+  await page.locator("[data-testid^=preview-][data-testid$=-attachment] img").waitFor({ timeout: 30_000 });
+  await page.locator("textarea[data-testid^=input-]").first().fill(words);
+  await page.locator("button[data-testid$=-send]:not([disabled])").first().click({ timeout: 30_000 });
+  const sent = await until("the picture in the chat", async () => (await ask("admin", "GET", "/companion/api/desktop/messages?source=global")).find((one) => one.body === words && one.imageUrl), 40);
+  return page.evaluate(async (url) => { const image = new Image(); image.src = url; await image.decode(); const file = await (await fetch(url)).blob(); return { width: image.naturalWidth, height: image.naturalHeight, size: file.size, type: file.type }; }, sent.imageUrl);
+};
+test("a photo is taken with the phone's camera and sent", async () => {
+  const camera = shell("cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE | tail -1").trim().split("/")[0];
+  for (const permission of ["CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]) try { shell(`pm grant ${camera} android.permission.${permission} 2>/dev/null`); } catch { /* this camera app doesn't ask for it */ }
+  await page.locator("[data-testid$=-attach]").first().click();
+  await device.tap({ text: "Take a photo" }, { timeout: 15_000 });
+  await until("the camera", () => front().includes(camera)); await wait(4000); await picture("7a-camera");
+  const done = { res: /.*:id\/(done_button|btn_done|shutter_button_done)/ };
+  await until("a photo", async () => { press("CAMERA"); await wait(3000); await device.tap(done, { timeout: 6000 }).catch(() => {}); return inFront(); }, 60).catch(async (error) => { await picture("7a-stuck"); console.log("      " + shell("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml").match(/resource-id="[^"]+"/g)?.join(" ").slice(0, 1500)); throw error; });
+  const got = await sendPicture("from the camera");
+  console.log("      " + JSON.stringify(got)); assert(got.width > 200 && got.height > 200); await wait(1000); await picture("7b-camera-sent");
+});
+test("a photo too large for the site is chosen from the phone's photos and sent smaller", async () => {
+  const width = 1800, height = 1400, rows = Buffer.alloc((width * 3 + 1) * height); // noise, which doesn't get smaller as a PNG
+  for (let y = 0; y < height; y++) randomBytes(width * 3).copy(rows, y * (width * 3 + 1) + 1);
+  const part = (name, data) => { const all = Buffer.alloc(data.length + 12); all.writeUInt32BE(data.length); all.write(name, 4, "latin1"); data.copy(all, 8); all.writeUInt32BE(crc32(all.subarray(4, data.length + 8)), data.length + 8); return all; };
+  const size = Buffer.alloc(13); size.writeUInt32BE(width); size.writeUInt32BE(height, 4); size.set([8, 2], 8);
+  const file = path.join(output, "large.png");
+  writeFileSync(file, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", size), part("IDAT", deflateSync(rows, { level: 1 })), part("IEND", Buffer.alloc(0))]));
+  adb("push", file, "/sdcard/Pictures/large.png");
+  shell("content call --uri content://media --method scan_volume --arg external_primary"); await wait(2000);
+  await page.locator("[data-testid$=-attach]").first().click();
+  await device.tap({ text: "Choose from your photos" }, { timeout: 15_000 });
+  await until("the phone's photos", () => /photopicker|mediamodule|providers\.media/i.test(front())); await wait(3000); await picture("7c-photos");
+  await device.tap({ res: /.*:id\/icon_thumbnail/ }, { timeout: 15_000 }).catch(async (error) => { console.log("      " + shell("uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml").match(/(resource-id|content-desc)="[^"]+"/g)?.join(" ").slice(0, 2500)); throw error; });
+  await until("the app", inFront);
+  const got = await sendPicture("from my photos");
+  console.log("      " + JSON.stringify(got));
+  assert(got.size <= 3 * 1024 * 1024); assert.equal(got.width / got.height > 1.2, true); assert.equal(got.type, "image/jpeg");
 });
 test("other sites open in the browser, not in the app", async () => {
   await page.evaluate(() => { location.href = "https://example.com/"; });
@@ -227,6 +276,27 @@ test("signing out stops the notifications", async () => {
   await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));
 });
 
+if (process.env.NEWER_APKS) {
+  const installed = () => shell(`dumpsys package ${APP}`).match(/versionName=(\S+)/)?.[1];
+  const offer = (version) => { offered = { version, code: Number(version.split(".")[1]) * 100, file: path.join(process.env.NEWER_APKS, `${version}.apk`) }; };
+  test("a newer version is offered, and installs after Android asks", async () => {
+    shell(`am force-stop ${APP}`); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); shell(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
+    offer("0.2.0"); launch();
+    await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture("11-update");
+    await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
+    await until("Android's question", () => /packageinstaller/i.test(front()), 40); await wait(1500); await picture("11a-android-asks");
+    await device.tap({ text: /^(Update|UPDATE|Install|INSTALL)$/ }, { timeout: 15_000 });
+    await until("the new version", () => installed() === "0.2.0", 60);
+    await until("a notification to open it again", () => notes().join().includes("now version 0.2.0"));
+  });
+  test("later ones install as soon as someone agrees", async () => {
+    await wait(31_000); // Android wants half a minute between two
+    offer("0.3.0"); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); launch();
+    await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 30_000 });
+    await until("the newest version", () => installed() === "0.3.0", 60);
+    launch(); await attach(); await id("text-app-title").waitFor();
+  });
+}
 test("never crashed or stopped responding", async () => {
   assert.equal(shell(`logcat -d -b crash,events | grep -E 'am_crash|am_anr|FATAL' | grep ${APP} || true`).trim(), "");
 });

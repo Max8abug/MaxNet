@@ -15,7 +15,18 @@
     <string name="channel_invite">Room invitations</string>
     <string name="channel_news">Site news</string>
     <string name="update_title">Update available</string>
-    <string name="update_body">MaxNet %1$s is out. Download it, then open the file to install it over this version. You stay signed in.</string>
-    <string name="update_get">Download</string>
+    <string name="update_body">MaxNet %1$s is out. Install it now? The app closes for a moment, and you stay signed in.</string>
+    <string name="update_get">Update</string>
+    <string name="update_loading">Getting the update…</string>
+    <string name="update_failed">The update didn\'t work. The app will offer it again later.</string>
+    <string name="update_note">MaxNet %1$s is out. Tap to install it.</string>
+    <string name="updated_title">MaxNet is now version %1$s</string>
+    <string name="updated_body">Tap to open it again.</string>
+    <string name="channel_update">App updates</string>
     <string name="later">Later</string>
+    <string-array name="picture_from">
+        <item>Take a photo</item>
+        <item>Choose from your photos</item>
+        <item>Browse files</item>
+    </string-array>
 </resources>
