@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { pool } from "@workspace/db";
+import { LOCAL } from "./client-address";
 import { getBlockedPhrases } from "./content-filter";
 import { logger } from "./logger";
 import { checkText, severityOf, type Match, type Rule } from "./moderation-rules";
@@ -154,9 +155,9 @@ async function scanBehaviour(sources: [string, Source][], admins: Set<string>) {
     FROM banned_users b JOIN user_ips theirs ON theirs.username = b.username
     JOIN user_ips mine ON mine.ip = theirs.ip AND mine.username <> b.username
     JOIN users u ON u.username = mine.username AND u.created_at > b.created_at
-    WHERE NOT EXISTS (SELECT 1 FROM banned_users x WHERE x.username = u.username)
+    WHERE mine.ip !~* $1 AND NOT EXISTS (SELECT 1 FROM banned_users x WHERE x.username = u.username)
       AND (SELECT count(DISTINCT username) FROM user_ips s WHERE s.ip = mine.ip) <= 6
-    GROUP BY u.username`);
+    GROUP BY u.username`, [LOCAL.source]);
   await flagAccounts("evasion", evasion.rows, admins, (row) => versionOf(row.banned));
 }
 

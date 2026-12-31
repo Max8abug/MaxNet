@@ -114,10 +114,43 @@ test("notes follow bans, mutes, removal and deleted accounts", async () => {
 
   await pool.query("INSERT INTO banned_users (username, banned_by) VALUES ('bob', 'boss')");
   assert.equal((await globe()).notes.length, 0);
-  assert.equal(await people(california.key), 1);
+  assert.equal(await people(california.key), 2); // ann, and boss, who has used the site from here
   await pool.query("DELETE FROM banned_users");
   assert.equal((await globe()).notes[0].author, "bob");
   await pool.query("DELETE FROM users WHERE username = 'bob'");
   assert.equal((await globe()).notes.length, 0);
-  assert.equal(await people(california.key), 1);
+  assert.equal(await people(california.key), 2);
+});
+const placesOf = async (who: string) => (await pool.query("SELECT ip FROM user_ips WHERE username = $1 ORDER BY id", [who])).rows.map((row) => row.ip);
+const settle = async (done: () => Promise<boolean>) => { for (let i = 0; i < 100 && !await done(); i++) await new Promise((resolve) => setTimeout(resolve, 20)); };
+test("using any part of the site counts, not only signing in", async () => {
+  await enter("cat", FROM.california, "signup");
+  await send("cat", "GET", "/guestbook", undefined, FROM.sydney);
+  await settle(async () => (await placesOf("cat")).length > 1);
+  await send("cat", "GET", "/guestbook", undefined, FROM.sydney);
+  await enter("cat", FROM.california);
+  assert.deepEqual(await placesOf("cat"), [FROM.california, FROM.sydney]); // each address once
+  assert.equal(await people((await locate(FROM.sydney))!.key), 1);
+});
+test("a second proxy on this machine does not hide visitors, and nobody can pretend to be elsewhere", async () => {
+  await enter("dan", FROM.berlin, "signup");
+  const here = async (chain: string) => (await globe("dan", chain)).me.here;
+  assert.equal(await here(`${FROM.berlin}, 127.0.0.1`), berlin.key);
+  assert.equal(await here(`${FROM.berlin}, ::ffff:127.0.0.1`), berlin.key);
+  assert.equal(await here(`${FROM.california}, ${FROM.berlin}`), berlin.key);
+  assert.equal(await here(`${FROM.california}, ${FROM.berlin}, 127.0.0.1`), berlin.key);
+  assert.equal(await here(`${FROM.california}, 192.168.1.1`), null); // a router, not a proxy: do not believe what comes before it
+});
+test("private addresses put nobody on the globe and cannot be banned", async () => {
+  await enter("eve", "192.168.1.1", "signup");
+  const before = JSON.stringify((await globe()).places);
+  await pool.query("DELETE FROM user_ips WHERE username = 'eve'");
+  assert.equal(JSON.stringify((await globe()).places), before);
+  await enter("eve", "192.168.1.1");
+  assert.equal((await send("boss", "POST", "/ip-bans", { ip: "192.168.1.1" })).status, 400);
+  assert.equal((await send("boss", "POST", "/users/eve/ban-everything")).json.bannedIps, 0);
+  await pool.query("INSERT INTO ip_bans (ip) VALUES ('192.168.1.1')"); // from before they were refused
+  await enter("ann", "192.168.1.1");
+  await pool.query("DELETE FROM ip_bans");
+  assert.equal((await send("boss", "GET", "/moderation/panel/summary")).json.addresses, null); // real addresses do arrive here
 });

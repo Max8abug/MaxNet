@@ -3,6 +3,8 @@ import { db, pool, socialCommentLikesTable, socialCommentRepostsTable, socialPos
 import { eq } from "drizzle-orm";
 import { appStorage } from "../lib/app-storage";
 import { requireAdmin } from "../lib/auth";
+import { addressProblem } from "../lib/ip-tracking";
+import { homeIp } from "../lib/places";
 import { RULES } from "../lib/moderation-rules";
 import { SOURCES, activeSources, getLastScan, type Item } from "../lib/moderation-watch";
 import { audit } from "./social";
@@ -27,7 +29,7 @@ router.get("/moderation/panel/summary", async (_req, res) => {
     pool.query(`SELECT count(*)::int AS posts FROM (${posts}) r`, [day]),
   ]);
   const last = getLastScan();
-  res.json({ ...open.rows[0], ...people.rows[0], ...recent.rows[0], checkedAt: last?.at ?? null, failed: last?.failed ?? [] });
+  res.json({ ...open.rows[0], ...people.rows[0], ...recent.rows[0], checkedAt: last?.at ?? null, failed: last?.failed ?? [], addresses: addressProblem(await homeIp()) });
 });
 
 router.get("/moderation/panel/flags", async (req, res) => {

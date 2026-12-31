@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import cors from "cors";
+import { trustProxy } from "../lib/client-address";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "../lib/logger";
@@ -9,7 +10,7 @@ import { useLocalSite } from "./lib/site-connection";
 
 export function createCompanionApp(staticDir: string, options: { siteOrigin?: string } = {}): Express {
 const app: Express = express();
-app.set("trust proxy", 1);
+app.set("trust proxy", trustProxy);
 if (options.siteOrigin) app.use(useLocalSite(options.siteOrigin));
 
 app.use(

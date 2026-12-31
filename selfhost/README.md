@@ -599,12 +599,20 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
 
 Then use Certbot for free HTTPS:
 `sudo certbot --nginx -d yourdomain.com`
+
+The globe, address bans and sign-in limits need visitors' real addresses.
+Apache's `ProxyPass` sends them by itself. A second proxy on the same machine
+is recognized; list proxies on other machines in `selfhost/.env`, for example
+`TRUSTED_PROXIES=192.168.1.20`. If the addresses still do not arrive, the admin
+moderation page (`/moderation`) says so and what to check.
 
 ---
 

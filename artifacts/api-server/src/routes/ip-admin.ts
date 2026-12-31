@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { desc, eq, inArray } from "drizzle-orm";
 import { requireAdmin, isAdminUsername } from "../lib/auth";
+import { isLocal } from "../lib/client-address";
 import { flagDevicesForUsername } from "../lib/device-tracking";
 
 const router: IRouter = Router();
@@ -28,7 +29,8 @@ router.get("/users/:username/ips", requireAdmin, async (req, res) => {
     .where(eq(userIpsTable.username, username))
     .orderBy(desc(userIpsTable.lastSeen));
 
-  const ipList = ipsForUser.map((r) => r.ip);
+  // A local address is shared by everyone behind the same router or proxy.
+  const ipList = ipsForUser.map((r) => r.ip).filter((ip) => !isLocal(ip));
   const altRows = ipList.length > 0
     ? await db.select().from(userIpsTable).where(inArray(userIpsTable.ip, ipList))
     : [];
@@ -67,6 +69,7 @@ router.post("/ip-bans", requireAdmin, async (req, res) => {
   const ip = String(req.body?.ip || "").trim();
   const reason = String(req.body?.reason || "");
   if (!ip) { res.status(400).json({ error: "ip required" }); return; }
+  if (isLocal(ip)) { res.status(400).json({ error: "That is a local address, which many visitors can share. It cannot be banned." }); return; }
   const actor = req.session.username || "admin";
   try {
     await db.insert(ipBansTable).values({ ip, bannedBy: actor, reason }).onConflictDoNothing();
@@ -99,7 +102,7 @@ router.post("/users/:username/ban-everything", requireAdmin, async (req, res) =>
     .select({ ip: userIpsTable.ip })
     .from(userIpsTable)
     .where(eq(userIpsTable.username, username));
-  const uniqueIps = Array.from(new Set(ipRows.map((r) => r.ip).filter(Boolean)));
+  const uniqueIps = Array.from(new Set(ipRows.map((r) => r.ip).filter((ip) => ip && !isLocal(ip))));
 
   let bannedIps = 0;
   for (const ip of uniqueIps) {

@@ -1,5 +1,6 @@
 import express, { type Express, type ErrorRequestHandler } from "express";
 import cors from "cors";
+import { trustProxy } from "./lib/client-address";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pinoHttp from "pino-http";
@@ -19,7 +20,7 @@ import { createCompanionApp } from "./companion/app";
 import { loopbackSiteOrigin } from "./companion/lib/site-connection";
 
 const app: Express = express();
-app.set("trust proxy", 1);
+app.set("trust proxy", trustProxy);
 
 app.use(
   pinoHttp({

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { brotliDecompress } from "node:zlib";
 import { SITE_URL } from "../companion/lib/maxnet";
+import { isLocal } from "./client-address";
 import { logger } from "./logger";
 
 // Turns a network address into the main city of its area, using only a file on
@@ -67,23 +68,24 @@ function find({ starts, places }: Ranges, value: number): number {
   return low ? places[low - 1]! : 0;
 }
 
-const LOCAL = /^(?:127\.|10\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|::1$|f[cd]|fe[89ab])/i;
-
-// People on the same network as the server arrive with a private address. Their
-// place is the server's own, found through the site's (dynamic) public name.
+// The server's own public address, which is where someone on its network is. Found through the site's (dynamic) name.
 let home: { until: number; ip: Promise<string | null> } | undefined;
-function homeIp(): Promise<string | null> {
+export function homeIp(): Promise<string | null> {
   if (!home || home.until < Date.now()) {
     const slow = new Promise<null>((resolve) => setTimeout(resolve, 2_000, null).unref());
-    const found = lookup(new URL(SITE_URL).hostname).then(({ address }) => (LOCAL.test(address) ? null : address), () => null);
+    const found = lookup(new URL(SITE_URL).hostname).then(({ address }) => (isLocal(address) ? null : address), () => null);
     home = { until: Date.now() + 10 * 60_000, ip: Promise.race([found, slow]) };
   }
   return home.ip;
 }
 
-/** Null when the address says nothing about a location. */
-export async function locate(ip: string): Promise<Place | null> {
-  const address = LOCAL.test(ip) ? await homeIp() : ip;
+/**
+ * Null when the address says nothing about a location. A private address means
+ * the server's own network only if the caller has reason to think so
+ * (`atHome`): a router or proxy can make everybody look local.
+ */
+export async function locate(ip: string, atHome = false): Promise<Place | null> {
+  const address = !isLocal(ip) ? ip : atHome ? await homeIp() : null;
   if (!address || !(isIPv4(address) || isIPv6(address))) return null;
   const data = await (loading ??= load());
   if (!data) return null;
