@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_title">NO SIGNAL</string>
+    <string name="offline_body">MaxNet can\'t be reached. Check your internet connection. If that works, the site itself may be down.</string>
+    <string name="old_webview">This phone\'s built-in browser is too old for MaxNet. Update \"Android System WebView\" and Chrome in the Play Store, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="no_app">No app on this phone can open that.</string>
+    <string name="mic_denied">MaxNet needs the microphone for voice. Allow it in the phone\'s settings under Apps, MaxNet, Permissions.</string>
+    <string name="call_title">In a voice channel</string>
+    <string name="call_body">Your microphone stays on while you use other apps.</string>
+    <string name="call_leave">Leave</string>
+    <string name="channel_call">Voice calls</string>
+    <string name="channel_dm">Direct messages</string>
+    <string name="channel_mention">Mentions</string>
+    <string name="channel_invite">Room invitations</string>
+    <string name="channel_news">Site news</string>
+    <string name="update_title">Update available</string>
+    <string name="update_body">MaxNet %1$s is out. Download it, then open the file to install it over this version. You stay signed in.</string>
+    <string name="update_get">Download</string>
+    <string name="later">Later</string>
+</resources>

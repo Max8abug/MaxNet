@@ -1,0 +1,443 @@
+package net.moonbat.maxnet;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebMessage;
+import android.webkit.WebMessagePort;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Arrays;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Shows Social from the site, and gives it what a web page cannot do by itself on a phone. */
+public class MainActivity extends Activity {
+    static final String PREFS = "maxnet";
+    static final String LEAVE_CALL = "leaveCall";
+    /** Whether someone is looking at the app, so nothing needs announcing. */
+    static volatile boolean visible;
+
+    private static final int MICROPHONE = 1, NOTIFICATIONS = 2, FILES = 3;
+    private static final int OLDEST_WEBVIEW = 111; // what the pages' styling needs
+    private static final String RELEASE = "https://github.com/Max8abug/MaxNet/releases/download/android/";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private FrameLayout root;
+    private WebView web;
+    private LinearLayout offline;
+    private TextView offlineText;
+    private View fullscreen;
+    private WebChromeClient.CustomViewCallback fullscreenDone;
+    private ValueCallback<Uri[]> files;
+    private PermissionRequest microphone;
+    /** The private line to the page. Only the page itself gets it, never a video or advert inside it. */
+    private WebMessagePort line;
+    private boolean lineReady, failed, inCall;
+    private JSONObject opening;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        AlertsJob.createChannels(this);
+        root = new FrameLayout(this);
+        root.setBackgroundColor(getColor(R.color.screen));
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets edge = fullscreen != null ? Insets.NONE : insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(edge.left, edge.top, edge.right, edge.bottom);
+            }
+            return insets;
+        });
+        makeOffline();
+        setContentView(root);
+        makeWeb();
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
+        remember(getIntent());
+        start();
+        if (!BuildConfig.DEBUG) checkForUpdate();
+    }
+
+    private void start() {
+        failed = false;
+        PackageInfo engine = WebView.getCurrentWebViewPackage();
+        String version = engine == null || engine.versionName == null ? "" : engine.versionName.split("\\.")[0];
+        if (version.matches("\\d+") && Integer.parseInt(version) < OLDEST_WEBVIEW) { showOffline(R.string.old_webview); return; }
+        web.loadUrl(Site.HOME);
+    }
+
+    // ------------------------------------------------------------ the page
+
+    private void makeWeb() {
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.screen));
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false); // other people's voices must play by themselves
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setUserAgentString(settings.getUserAgentString() + " MaxNetApp/" + BuildConfig.VERSION_NAME);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.setWebViewClient(new Pages());
+        web.setWebChromeClient(new Chrome());
+        web.setDownloadListener((url, agent, disposition, type, length) -> openOutside(Uri.parse(url)));
+        root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private class Pages extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (!request.isForMainFrame()) return false;
+            Uri uri = request.getUrl();
+            if (Site.isInside(uri)) return false;
+            if (Site.isOurs(uri) && "/".equals(uri.getPath())) view.loadUrl(Site.HOME); // the monitor room stays on the website
+            else openOutside(uri);
+            return true;
+        }
+        @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
+            closeLine();
+            setInCall(false);
+        }
+        @Override public void onPageFinished(WebView view, String url) {
+            if (failed) return;
+            offline.setVisibility(View.GONE);
+            web.setVisibility(View.VISIBLE);
+            if (url.startsWith(Site.HOME)) openLine(5);
+        }
+        @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
+            // The account page's Quit moves to the monitor room without loading anything.
+            Uri uri = Uri.parse(url);
+            if (Site.isOurs(uri) && !Site.isInside(uri)) main.post(() -> view.loadUrl(Site.HOME));
+        }
+        @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            if (request.isForMainFrame()) showOffline(R.string.offline_body);
+        }
+        @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+            if (request.isForMainFrame() && response.getStatusCode() >= 500) showOffline(R.string.offline_body);
+        }
+        @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, android.net.http.SslError error) {
+            handler.cancel();
+            if (error.getUrl() != null && error.getUrl().equals(view.getUrl())) showOffline(R.string.offline_body);
+        }
+        @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            // The phone ran out of memory. Start the page again rather than crash.
+            closeLine();
+            setInCall(false);
+            if (fullscreen != null) leaveFullscreen();
+            root.removeView(view);
+            view.destroy();
+            makeWeb();
+            start();
+            return true;
+        }
+    }
+
+    private class Chrome extends WebChromeClient {
+        @Override public void onPermissionRequest(PermissionRequest request) {
+            boolean voice = Site.isOurs(request.getOrigin()) && Arrays.equals(request.getResources(), new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE });
+            if (!voice) { request.deny(); return; }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { request.grant(request.getResources()); return; }
+            if (microphone != null) microphone.deny();
+            microphone = request;
+            requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, MICROPHONE);
+        }
+        @Override public void onPermissionRequestCanceled(PermissionRequest request) { if (microphone == request) microphone = null; }
+        @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> done, FileChooserParams wanted) {
+            if (files != null) files.onReceiveValue(null);
+            files = done;
+            String[] types = Arrays.stream(wanted.getAcceptTypes()).filter(type -> type.contains("/")).toArray(String[]::new);
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(types.length == 1 ? types[0] : "*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, wanted.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            if (types.length > 1) pick.putExtra(Intent.EXTRA_MIME_TYPES, types);
+            try { startActivityForResult(pick, FILES); return true; }
+            catch (ActivityNotFoundException error) { files = null; say(R.string.no_app); return false; }
+        }
+        @Override public void onShowCustomView(View view, CustomViewCallback done) {
+            if (fullscreen != null) { done.onCustomViewHidden(); return; }
+            fullscreen = view;
+            fullscreenDone = done;
+            root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+            view.setBackgroundColor(0xFF000000);
+            setBars(false);
+        }
+        @Override public void onHideCustomView() { if (fullscreen != null) leaveFullscreen(); }
+    }
+
+    private void leaveFullscreen() {
+        root.removeView(fullscreen);
+        fullscreen = null;
+        fullscreenDone.onCustomViewHidden();
+        setBars(true);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void setBars(boolean shown) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            if (shown) getWindow().getInsetsController().show(WindowInsets.Type.systemBars());
+            else getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
+        } else if (shown) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        else getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        root.requestApplyInsets();
+    }
+
+    private void openOutside(Uri uri) {
+        String scheme = uri.getScheme();
+        if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme)) return;
+        try { startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)); }
+        catch (ActivityNotFoundException error) { say(R.string.no_app); }
+    }
+
+    // ------------------------------------------------------------ talking with the page (see lib/android.ts)
+
+    private void openLine(int tries) {
+        if (lineReady || tries == 0) return;
+        closeLine();
+        WebMessagePort[] ends = web.createWebMessageChannel();
+        line = ends[0];
+        line.setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(WebMessagePort port, WebMessage message) {
+                try { if (port == line) hear(new JSONObject(message.getData())); } catch (JSONException error) { /* not ours */ }
+            }
+        }, main);
+        web.postWebMessage(new WebMessage("maxnet-app", new WebMessagePort[] { ends[1] }), Uri.parse(Site.ORIGIN));
+        WebMessagePort opened = line;
+        main.postDelayed(() -> { if (line == opened) openLine(tries - 1); }, 2000);
+    }
+
+    private void closeLine() {
+        if (line != null) line.close();
+        line = null;
+        lineReady = false;
+    }
+
+    private boolean tell(JSONObject message) {
+        if (!lineReady) return false;
+        line.postMessage(new WebMessage(message.toString()));
+        return true;
+    }
+
+    private static JSONObject message(String type) {
+        try { return new JSONObject().put("type", type); } catch (JSONException error) { throw new IllegalStateException(error); }
+    }
+
+    private void hear(JSONObject message) {
+        switch (message.optString("type")) {
+            case "ready":
+                lineReady = true;
+                break;
+            case "user":
+                boolean signedIn = !message.isNull("name");
+                CookieManager.getInstance().flush();
+                AlertsJob.follow(this, signedIn);
+                if (!signedIn) break;
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !prefs().getBoolean("asked", false)) {
+                    prefs().edit().putBoolean("asked", true).apply();
+                    requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATIONS);
+                }
+                // Only now does the page know whose conversations it may open.
+                if (opening != null && tell(opening)) opening = null;
+                break;
+            case "voice":
+                setInCall(message.optBoolean("on"));
+                break;
+            case "leaveApp":
+                moveTaskToBack(true);
+                break;
+            default:
+        }
+    }
+
+    /** Keeps the call going, with a notification, while the app is not on screen. */
+    private void setInCall(boolean now) {
+        if (now == inCall) return;
+        inCall = now;
+        web.setRendererPriorityPolicy(now ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !now);
+        Intent call = new Intent(this, CallService.class);
+        if (!now) stopService(call);
+        else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && visible) startForegroundService(call);
+    }
+
+    // ------------------------------------------------------------ the phone
+
+    private void back() {
+        if (fullscreen != null) leaveFullscreen();
+        else if (offline.getVisibility() == View.VISIBLE) moveTaskToBack(true);
+        else if (tell(message("back"))) { /* the page answers with leaveApp when there is nothing to close */ }
+        else if (web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
+    }
+
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() { back(); }
+
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+        web.onResume();
+        web.resumeTimers();
+        AlertsJob.clear(this);
+    }
+
+    @Override protected void onStop() {
+        visible = false;
+        prefs().edit().putLong("lastSeen", System.currentTimeMillis()).apply();
+        CookieManager.getInstance().flush();
+        // Off screen it neither plays nor asks the site anything, except during a call.
+        if (!inCall) { web.onPause(); web.pauseTimers(); }
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        stopService(new Intent(this, CallService.class));
+        closeLine();
+        root.removeView(web);
+        web.resumeTimers();
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra(LEAVE_CALL, false)) { tell(message("leaveVoice")); return; }
+        remember(intent);
+        if (opening != null && tell(opening)) opening = null;
+    }
+
+    /** What a tapped notification was about. */
+    private void remember(Intent intent) {
+        String source = intent.getStringExtra("source");
+        if (source == null) return;
+        try {
+            opening = message("open").put("source", source).put("target", intent.getStringExtra("target"))
+                .put("channel", intent.getStringExtra("channel")).put("id", intent.getStringExtra("id"));
+        } catch (JSONException error) { opening = null; }
+        intent.removeExtra("source");
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code != MICROPHONE || microphone == null) return;
+        PermissionRequest request = microphone;
+        microphone = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) request.grant(request.getResources());
+        else { request.deny(); say(R.string.mic_denied); }
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        if (code != FILES || files == null) return;
+        ValueCallback<Uri[]> done = files;
+        files = null;
+        Uri[] chosen = null;
+        if (result == RESULT_OK && data != null) {
+            ClipData several = data.getClipData();
+            if (several != null) {
+                chosen = new Uri[several.getItemCount()];
+                for (int i = 0; i < chosen.length; i++) chosen[i] = several.getItemAt(i).getUri();
+            } else if (data.getData() != null) chosen = new Uri[] { data.getData() };
+        }
+        // Never hand over the app's own private files, whatever the picker returned.
+        if (chosen != null && !Arrays.stream(chosen).allMatch(uri -> "content".equals(uri.getScheme()))) chosen = null;
+        done.onReceiveValue(chosen);
+    }
+
+    // ------------------------------------------------------------ no connection, and updates
+
+    private void makeOffline() {
+        int gap = Math.round(24 * getResources().getDisplayMetrics().density);
+        offline = new LinearLayout(this);
+        offline.setOrientation(LinearLayout.VERTICAL);
+        offline.setGravity(Gravity.CENTER);
+        offline.setPadding(gap, gap, gap, gap);
+        offline.setVisibility(View.GONE);
+        TextView title = new TextView(this);
+        title.setText(R.string.offline_title);
+        title.setTextSize(30);
+        offlineText = new TextView(this);
+        offlineText.setTextSize(16);
+        offlineText.setPadding(0, gap / 2, 0, gap);
+        for (TextView text : new TextView[] { title, offlineText }) {
+            text.setTypeface(android.graphics.Typeface.MONOSPACE);
+            text.setTextColor(getColor(R.color.phosphor));
+            text.setGravity(Gravity.CENTER);
+            offline.addView(text);
+        }
+        Button retry = new Button(this);
+        retry.setText(R.string.retry);
+        retry.setOnClickListener(view -> start());
+        offline.addView(retry, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(offline, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private void showOffline(int text) {
+        failed = true;
+        offlineText.setText(text);
+        web.setVisibility(View.INVISIBLE);
+        offline.setVisibility(View.VISIBLE);
+    }
+
+    /** The app is not in a store, so it looks for new versions itself, at most once a day. */
+    private void checkForUpdate() {
+        if (System.currentTimeMillis() - prefs().getLong("updateChecked", 0) < 24 * 60 * 60_000L) return;
+        new Thread(() -> {
+            try {
+                HttpURLConnection connection = (HttpURLConnection) new URL(RELEASE + "version.txt").openConnection();
+                connection.setConnectTimeout(15_000);
+                connection.setReadTimeout(15_000);
+                String line;
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()))) { line = reader.readLine(); }
+                finally { connection.disconnect(); }
+                String[] found = line.trim().split(" "); // "102 0.1.2"
+                prefs().edit().putLong("updateChecked", System.currentTimeMillis()).apply();
+                if (Integer.parseInt(found[0]) <= BuildConfig.VERSION_CODE) return;
+                main.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    new AlertDialog.Builder(this).setTitle(R.string.update_title).setMessage(getString(R.string.update_body, found[1]))
+                        .setPositiveButton(R.string.update_get, (dialog, which) -> openOutside(Uri.parse(RELEASE + "MaxNet.apk")))
+                        .setNegativeButton(R.string.later, null).show();
+                });
+            } catch (Exception error) { /* try again next time */ }
+        }).start();
+    }
+
+    private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+    private void say(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+}

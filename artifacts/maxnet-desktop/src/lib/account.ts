@@ -5,6 +5,8 @@ import { watchAccount } from "./account-sync";
 
 // The installed app shows only this interface, not the monitor room or account terminal.
 export const IN_BROWSER = !/\bElectron\//.test(navigator.userAgent);
+/** The phone app keeps the account page, which it needs for registering, but has no monitor room to quit to. */
+export const IN_ANDROID_APP = /\bMaxNetApp\//.test(navigator.userAgent);
 export const ACCOUNT_URL = "/account";
 
 /** Follows sign-ins, sign-outs and profile changes made in other MaxNet tabs. */

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test builds only: a copy of the site on this computer has no HTTPS. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true"><domain>localhost</domain></domain-config>
+</network-security-config>

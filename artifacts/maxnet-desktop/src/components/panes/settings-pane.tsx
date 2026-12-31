@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
 import { MxAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs, SCREENS } from "@/lib/maxnet";
-import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
+import { ACCOUNT_URL, IN_ANDROID_APP, IN_BROWSER } from "@/lib/account";
 import { useToast } from "@/hooks/use-toast";
 
 type ServicePreference = "website" | "companion_app" | "both";
@@ -56,7 +56,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
           </section>
         )}
         <section className="rounded-2xl border-2 border-foreground bg-card p-5">
-          <h3 className="font-display text-xl font-extrabold">This computer</h3>
+          <h3 className="font-display text-xl font-extrabold">{IN_ANDROID_APP ? "This phone" : "This computer"}</h3>
           <p className="mb-3 text-xs text-muted-foreground">Stored locally, just for this app.</p>
            <div className="flex flex-wrap items-center gap-3 border-t-2 border-dashed border-foreground/15 py-3">
              <div className="min-w-[10rem] flex-1"><p className="font-semibold">Screen</p><p className="text-xs text-muted-foreground">Green monitor, grey Windows 98, or its dark mode.</p></div>

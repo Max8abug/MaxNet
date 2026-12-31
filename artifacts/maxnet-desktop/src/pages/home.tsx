@@ -8,7 +8,8 @@ import { NotificationsColumn } from "@/components/notifications-column";
 import { ChatView } from "@/components/chat-view";
 import { VoiceBar } from "@/components/voice-bar";
 import { LoginDialog } from "@/components/login-dialog";
-import { IN_BROWSER, useSharedAccount } from "@/lib/account";
+import { IN_ANDROID_APP, IN_BROWSER, useSharedAccount } from "@/lib/account";
+import { useAndroidApp } from "@/lib/android";
 import { CreateRoomDialog, JoinRoomDialog } from "@/components/room-dialogs";
 import { MxAvatar } from "@/components/mx-avatar";
 import { NewsPane } from "@/components/panes/news-pane";
@@ -20,7 +21,7 @@ import { UsersPane } from "@/components/panes/users-pane";
 import { SettingsPane } from "@/components/panes/settings-pane";
 import { ModerationPane, type ModerationCapabilities } from "@/components/panes/moderation-pane";
 import { LoadingCards } from "@/components/panes/pane-frame";
-import { errMsg, type PaneId, type View } from "@/lib/maxnet";
+import { errMsg, useAct, type PaneId, type View } from "@/lib/maxnet";
 import { cn } from "@/lib/utils";
 
 const GlobePane = lazy(() => import("@/components/panes/globe-pane").then((module) => ({ default: module.GlobePane })));
@@ -63,6 +64,12 @@ export default function Home() {
   }, [view, capabilityQuery.isLoading, capabilities?.canOpen, user?.username]);
   useSharedAccount(user?.username, !st.isLoading);
   const voice = useVoice(user?.username);
+  const { run } = useAct();
+  useAndroidApp({
+    username: user?.username, loaded: !!state?.connected && (!!user || !state.notice) && !st.isError, inCall: !!voice.active, view, setView,
+    leaveVoice: () => void voice.leave(),
+    markRead: (id) => void run({ action: "markRead", source: "notification", target: id }).catch(() => undefined),
+  });
   const login = () => setLoginOpen(true);
 
   const online = !!state?.connected && !st.isError;
@@ -122,7 +129,7 @@ export default function Home() {
         ) : (
           <button onClick={login} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-foreground bg-card px-2 py-2 text-xs font-bold text-foreground transition " data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
         )}
-        {IN_BROWSER && (
+        {IN_BROWSER && !IN_ANDROID_APP && (
           <a href="/" title="Quit to the monitor room" className="flex flex-col items-center gap-0.5 rounded-xl border-2 border-foreground bg-card px-2.5 py-1.5 text-xs font-bold text-foreground transition " data-testid="link-quit"><Power className="h-5 w-5 text-destructive" strokeWidth={3} aria-hidden="true" />Quit</a>
         )}
       </section>

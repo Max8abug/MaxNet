@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
 import { randomUUID, randomBytes } from "node:crypto";
 import { pool } from "@workspace/db";
 import {
@@ -8,8 +8,9 @@ import {
 import {
   SITE_URL, HttpError, siteCookie, saveSiteCookie, deviceCookie, shareSession, adoptOldSession, allSiteCookies, clearAllSiteCookies, siteFetch, publicSite,
   identity, requireIdentity, normalizedUser, normalizedMessage,
-  invalidatePublicSite,
+  invalidatePublicSite, type Identity,
 } from "../lib/maxnet";
+import { inBackground } from "../lib/site-connection";
 import { appStorage } from "../../lib/app-storage";
 import { isKlipyGifUrl, newChatMediaKey, parseChatAttachment } from "../../lib/chat-attachments";
 import {
@@ -298,6 +299,41 @@ router.get("/desktop/messages", async (req, res): Promise<void> => {
   res.json(GetMessagesResponse.parse(messages));
 });
 
+const newsItem = (n: any) => ({ id: String(n.id), title: n.title || "Site news", author: n.author || "MaxNet", body: n.body || "", createdAt: new Date(n.createdAt).toISOString() });
+
+async function conversationsOf(req: Request) {
+  const { data } = await siteFetch("/dms", siteCookie(req));
+  return data.map((d: any) => ({ username: d.partner, unread: d.unread || 0, lastBody: d.lastBody || "", lastAt: new Date(d.lastAt).toISOString() }))
+    .sort((a: any, b: any) => Number(b.unread > 0) - Number(a.unread > 0) || Date.parse(b.lastAt) - Date.parse(a.lastAt));
+}
+
+/** Adds what is new to someone's notifications. */
+async function fillInbox(user: Identity, news: ReturnType<typeof newsItem>[], conversations: any[], chat: any[]) {
+  // Materialize inbox entries once; conflict keys preserve read state across polling and devices.
+  await Promise.all(news.slice(0, 20).map(n => upsertNotification({ id: `news:${n.id}`, userId: user.id, kind: "news", title: n.title, body: n.body, source: "news", target: n.id, createdAt: n.createdAt })));
+  for (const d of conversations.filter((c: any) => c.unread > 0)) {
+    await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
+  }
+  const escaped = user.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const m of chat.filter(m => m.author !== user.username && new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(m.body || ""))) {
+    await upsertNotification({ id: `global:${m.id}`, userId: user.id, kind: "mention", title: `${m.author} mentioned you in Global`, body: m.body, source: "global", target: "global", createdAt: m.createdAt });
+  }
+}
+
+// What the phone app asks for while it is closed: only what has not been read.
+router.get("/desktop/alerts", async (req, res): Promise<void> => {
+  inBackground();
+  const user = await identity(req);
+  if (!user) { res.json({ user: null, alerts: [] }); return; }
+  const [news, chat, conversations] = await Promise.all([
+    publicSite("/news", 60000), publicSite("/chat?room=lobby&limit=100", 15000), conversationsOf(req),
+  ]);
+  await fillInbox(user, news.map(newsItem), conversations, chat);
+  const alerts = (await notificationsFor(user)).filter((n) => !n.read)
+    .map(({ id, kind, title, body, source, target, channel, createdAt }: any) => ({ id, kind, title, body, source, target, channel: channel ?? null, createdAt }));
+  res.json({ user: user.username, alerts });
+});
+
 router.get("/desktop/state", async (req, res): Promise<void> => {
   const results = await Promise.allSettled([
     publicSite("/news", 60000), publicSite("/users", 30000),
@@ -308,7 +344,7 @@ router.get("/desktop/state", async (req, res): Promise<void> => {
   const rawUsers: any[] = results[1]!.status === "fulfilled" ? results[1]!.value : [];
   const user = results[2]!.status === "fulfilled" ? results[2]!.value : null;
   const chat: any[] = results[3]!.status === "fulfilled" ? results[3]!.value : [];
-  const news = rawNews.map(n => ({ id: String(n.id), title: n.title || "Site news", author: n.author || "MaxNet", body: n.body || "", createdAt: new Date(n.createdAt).toISOString() }));
+  const news = rawNews.map(newsItem);
   let conversations: any[] = [];
   let notifications: any[] = [];
   let rooms: any[] = [];
@@ -318,19 +354,9 @@ router.get("/desktop/state", async (req, res): Promise<void> => {
     await registerProfile(user);
     rooms = await roomsFor(user);
     try {
-      const { data } = await siteFetch("/dms", siteCookie(req));
-      conversations = data.map((d: any) => ({ username: d.partner, unread: d.unread || 0, lastBody: d.lastBody || "", lastAt: new Date(d.lastAt).toISOString() }))
-        .sort((a: any, b: any) => Number(b.unread > 0) - Number(a.unread > 0) || Date.parse(b.lastAt) - Date.parse(a.lastAt));
+      conversations = await conversationsOf(req);
     } catch { privateError = "Direct messages could not be refreshed. Other features remain available."; }
-    // Materialize inbox entries once; conflict keys preserve read state across polling and devices.
-    await Promise.all(news.slice(0, 20).map(n => upsertNotification({ id: `news:${n.id}`, userId: user.id, kind: "news", title: n.title, body: n.body, source: "news", target: n.id, createdAt: n.createdAt })));
-    for (const d of conversations.filter((c: any) => c.unread > 0)) {
-      await upsertNotification({ id: `dm:${d.username}:${d.lastAt}`, userId: user.id, kind: "dm", title: `${d.username} sent you a message`, body: d.lastBody, source: "dm", target: d.username, createdAt: d.lastAt });
-    }
-    const escaped = user.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    for (const m of chat.filter(m => m.author !== user.username && new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(m.body || ""))) {
-      await upsertNotification({ id: `global:${m.id}`, userId: user.id, kind: "mention", title: `${m.author} mentioned you in Global`, body: m.body, source: "global", target: "global", createdAt: m.createdAt });
-    }
+    await fillInbox(user, news, conversations, chat);
     notifications = await notificationsFor(user);
   } else {
     notifications = news.slice(0, 20).map(n => ({ id: `news:${n.id}`, kind: "news", title: n.title, body: n.body.slice(0, 200), source: "news", target: n.id, createdAt: n.createdAt, read: false }));
