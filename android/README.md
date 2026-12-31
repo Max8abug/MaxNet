@@ -20,25 +20,19 @@ someone else's.
 
 ## Publishing it
 
-1. **Once:** make the signing key on your own computer and follow what it says.
-
-   ```bash
-   bash android/make-key.sh
-   ```
-
-2. Update the live site first (`bash selfhost/update.sh`). The app needs its
-   `/companion/api/desktop/alerts`.
-3. On GitHub: **Actions > Publish Android app > Run workflow**, with a version
-   higher than the last, such as `0.1.0`.
-
-The app is then always at this address, which can be shared or linked:
-`https://github.com/Max8abug/MaxNet/releases/download/android/MaxNet.apk`
+It publishes itself. When something in this folder changes on `main`, GitHub
+builds a new version (**Actions > Publish Android app**). The site notices within
+about ten minutes of someone looking, signs it and offers it under **Start > Get
+the MaxNet apps**, at `https://moonbat.ddns.net/api/android/MaxNet.apk`.
 
 People open it on their phone and allow installing from their browser when asked.
 The app looks for a newer version once a day and offers it.
 
-If the key is lost, everyone has to uninstall the app before they can install a
-version signed with a new one.
+The site makes the signing key the first time and keeps it in
+`~/.local/share/photo-desktop/android/key` (or `ANDROID_APP_DIR`). It is not in the
+site's own backups, so copy that folder somewhere safe, and take it along when the
+site moves to another computer. If it is lost, everyone has to uninstall the app
+before they can install a version signed with a new key. Never share it.
 
 ## Working on it
 

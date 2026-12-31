@@ -2,7 +2,6 @@ plugins { id "com.android.application" version "8.13.0" }
 
 def version = (findProperty("appVersion") ?: "0.1.0").toString()
 def parts = version.tokenize(".")*.toInteger()
-def signing = System.getenv("ANDROID_KEY_FILE")
 
 android {
     namespace "net.moonbat.maxnet"
@@ -16,15 +15,6 @@ android {
         buildConfigField "String", "SITE", "\"https://moonbat.ddns.net\""
         manifestPlaceholders = [appName: "MaxNet"]
     }
-    signingConfigs {
-        if (signing) release {
-            storeFile file(signing)
-            storeType "pkcs12"
-            storePassword System.getenv("ANDROID_KEY_PASSWORD")
-            keyAlias "maxnet"
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }
-    }
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
@@ -32,7 +22,7 @@ android {
             // -Psite=http://localhost:3000 tests against a copy on this computer.
             if (findProperty("site")) buildConfigField "String", "SITE", "\"${findProperty("site")}\""
         }
-        release { if (signing) signingConfig signingConfigs.release }
+        // The release is left unsigned. The site signs it.
     }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

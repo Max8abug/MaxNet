@@ -34,6 +34,7 @@ import hiddenRoomRouter from "./hidden-room";
 import videosRouter from "./videos";
 import globeRouter from "./globe";
 import moderationRouter from "./moderation";
+import androidAppRouter from "./android-app";
 
 const router: IRouter = Router();
 
@@ -70,6 +71,7 @@ router.use(hiddenRoomRouter);
 router.use(videosRouter);
 router.use(globeRouter);
 router.use(moderationRouter);
+router.use(androidAppRouter);
 router.use(createGameSavesRouter(requireAuth));
 
 export default router;

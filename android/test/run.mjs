@@ -8,6 +8,7 @@ import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+process.env.DEBUG ??= "pw:android"; // when the driver's helper on the phone starts
 const { _android } = createRequire(import.meta.url)("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", ".."), output = path.join(here, "output");
@@ -67,6 +68,11 @@ const id = (name) => page.getByTestId(name);
 const signedIn = () => page.locator("[data-testid=phone-layout]:not(:has([data-testid=button-open-login]))", { hasText: "online" }).waitFor();
 const onTab = (name) => page.locator(`[data-testid=tab-${name}][aria-current=page]`).waitFor();
 const tests = [];
+if (process.env.SIGNED_APK) tests.push(["a phone accepts the app as the site signs it", async () => {
+  adb("install", process.env.SIGNED_APK);
+  assert.match(shell("pm path net.moonbat.maxnet"), /base\.apk/); // not opened: that would visit the real site
+  adb("uninstall", "net.moonbat.maxnet");
+}]);
 const test = (name, run) => tests.push([name, run]);
 
 test("opens Social, without a way to the monitor room", async () => {
@@ -235,11 +241,18 @@ try {
   shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
   adb("install", "-r", path.join(here, "..", "app", "build", "outputs", "apk", "debug", "app-debug.apk"));
+  // The first tap installs the driver's helper on the phone, which can take longer than a tap may.
+  const began = Date.now();
+  shell("am start -W -a android.settings.SETTINGS");
+  await device.wait({ pkg: "com.android.settings" }, { timeout: 180_000 });
+  console.log(`      the helper took ${Math.round((Date.now() - began) / 1000)} s to start`);
+  press("HOME");
   for (const [name, run] of tests) {
     try { await run(); console.log(`ok    ${name}`); }
     catch (error) {
       failed++;
       console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
+      console.log("      in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
       await picture(`fail-${failed}`).catch(() => {});
       shell("cmd statusbar collapse"); launch(); await attach().catch(() => {});
     }

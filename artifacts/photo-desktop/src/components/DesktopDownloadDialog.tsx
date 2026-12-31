@@ -13,6 +13,8 @@ type DesktopRelease = {
   assets: ReleaseAsset[];
 };
 
+type AndroidApp = { version: string; size: number };
+
 type Props = { onClose: () => void };
 type Platform = "windows" | "macos" | "linux";
 
@@ -23,7 +25,10 @@ const platforms: { id: Platform; label: string; detail: string }[] = [
 ];
 
 function isMaxNetAsset(asset: ReleaseAsset): boolean {
-  if (!asset.name.startsWith("MaxNet-")) return false;
+  return asset.name.startsWith("MaxNet-") && isOnGitHub(asset);
+}
+
+function isOnGitHub(asset: ReleaseAsset): boolean {
   try {
     const url = new URL(asset.browser_download_url);
     return url.protocol === "https:" && url.hostname === "github.com" && url.pathname.includes("/releases/download/");
@@ -47,7 +52,16 @@ function formatSize(bytes: number): string {
 
 export function DesktopDownloadDialog({ onClose }: Props) {
   const [release, setRelease] = useState<DesktopRelease | null>(null);
+  const [oldMac, setOldMac] = useState<ReleaseAsset | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "empty" | "error">("loading");
+
+  const [android, setAndroid] = useState<AndroidApp | null | "loading">("loading");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/android").then((answer) => answer.json()).then((found) => { if (active) setAndroid(found.app ?? null); }, () => { if (active) setAndroid(null); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,6 +78,8 @@ export function DesktopDownloadDialog({ onClose }: Props) {
           candidate && !candidate.draft && Array.isArray(candidate.assets) && candidate.assets.some(isMaxNetAsset),
         );
         if (!active) return;
+        // Published by legacy-mac-release.yml, apart from the other computers' app.
+        setOldMac(releases.find((candidate) => candidate?.tag_name === "mac-legacy")?.assets?.find((asset) => asset.name === "SnowLeopard-MaxNet.zip" && isOnGitHub(asset)) ?? null);
         if (!latestDesktopRelease) {
           setRelease(null);
           setStatus("empty");
@@ -101,11 +117,11 @@ export function DesktopDownloadDialog({ onClose }: Props) {
     >
       <div className="win98-window bg-[#c0c0c0] w-[440px] max-w-full max-h-full flex flex-col" role="dialog" aria-modal="true" aria-labelledby="desktop-download-title">
         <div className="bg-[#000080] text-white px-2 py-1 flex items-center justify-between text-sm">
-          <span id="desktop-download-title">Download MaxNet Desktop</span>
+          <span id="desktop-download-title">Download MaxNet</span>
           <button type="button" className="win98-button px-1.5 leading-none" aria-label="Close downloads" onClick={onClose}>x</button>
         </div>
         <div className="p-3 flex flex-col gap-3 text-sm overflow-y-auto">
-          <p className="m-0">Choose your operating system. Downloads come from the latest published desktop release.</p>
+          <p className="m-0">Choose your phone or computer.</p>
           {status === "loading" && <p role="status" className="m-0">Checking for available installers…</p>}
           {status === "empty" && <p role="status" className="m-0">No desktop installers have been published yet.</p>}
           {status === "error" && (
@@ -115,6 +131,20 @@ export function DesktopDownloadDialog({ onClose }: Props) {
           )}
           {release && <div className="win98-inset bg-[#fffdf7] px-2 py-1 text-xs">Latest desktop release: <strong>{release.tag_name}</strong></div>}
           <div className="flex flex-col gap-2">
+            <section className="win98-inset bg-[#fffdf7] p-2 flex flex-col gap-1.5" aria-label="Android downloads">
+              <div className="flex items-baseline justify-between gap-2">
+                <strong>Android</strong>
+                <span className="text-xs opacity-70">Phone app (.apk), Android 8 or newer</span>
+              </div>
+              {android === "loading" ? <span role="status" className="text-xs opacity-60">Checking…</span>
+                : android ? <>
+                  <a className="win98-button px-2 py-1 text-xs flex items-center justify-between gap-3" href="/api/android/MaxNet.apk" aria-label={"Download MaxNet " + android.version + " for Android"}>
+                    <span>MaxNet {android.version}</span>
+                    <span className="shrink-0 opacity-70">{formatSize(android.size)}</span>
+                  </a>
+                  <span className="text-xs opacity-70">Open this on your phone. Allow installing apps from your browser when it asks.</span>
+                </> : <span className="text-xs opacity-60">The phone app isn't ready yet. Try again in a few minutes.</span>}
+            </section>
             {platforms.map((platform) => {
               const assets = release?.assets.filter((asset) => matchesPlatform(asset, platform.id)) ?? [];
               return (
@@ -139,9 +169,20 @@ export function DesktopDownloadDialog({ onClose }: Props) {
                 </section>
               );
             })}
+            {oldMac && <section className="win98-inset bg-[#fffdf7] p-2 flex flex-col gap-1.5" aria-label="Old Mac downloads">
+              <div className="flex items-baseline justify-between gap-2">
+                <strong>Old Macs</strong>
+                <span className="text-xs opacity-70">Mac OS X 10.6 or newer, 64-bit Intel</span>
+              </div>
+              <a className="win98-button px-2 py-1 text-xs flex items-center justify-between gap-3" href={oldMac.browser_download_url} aria-label="Download MaxNet for old Macs">
+                <span>MaxNet for old Macs (.zip)</span>
+                <span className="shrink-0 opacity-70">{formatSize(oldMac.size)}</span>
+              </a>
+              <span className="text-xs opacity-70">An old Mac's own browser can't open this site, so download it here and copy it over with a USB stick.</span>
+            </section>}
           </div>
           {release && <a className="text-xs underline self-start" href={release.html_url} target="_blank" rel="noreferrer">Release notes</a>}
-          <p className="m-0 text-xs opacity-70">These initial installers are unsigned. Your operating system may show a security warning.</p>
+          <p className="m-0 text-xs opacity-70">The computer installers are unsigned. Your operating system may show a security warning.</p>
         </div>
       </div>
     </div>
