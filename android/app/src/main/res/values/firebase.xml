@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From google-services.json. These say which Firebase project the app belongs to. They are part of every copy
+     of the app and give no access. The key that can send notifications is only on the site's computer. -->
+<resources>
+    <string name="project_id" translatable="false">maxnet-b6a7a</string>
+    <string name="gcm_defaultSenderId" translatable="false">484247977695</string>
+    <string name="google_app_id" translatable="false">1:484247977695:android:47763e0fdbfee681ddf36a</string>
+    <string name="google_api_key" translatable="false">AIzaSyB4XazHFP1YGabLWQwbAZGsrvf5HxYq2iM</string>
+</resources>

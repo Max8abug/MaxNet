@@ -94,6 +94,7 @@ export default function Home() {
     },
     showPinboard: () => { setScreen("pinboard"); void st.refetch(); },
     markRead: (id) => void run({ action: "markRead", source: "notification", target: id }).catch(() => undefined),
+    answer: (id) => void calls.answer(id).then((name) => { if (name) setView({ kind: "chat", source: "dm", target: name }); }),
   });
   const login = () => setLoginOpen(true);
 

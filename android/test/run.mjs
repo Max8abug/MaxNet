@@ -15,7 +15,7 @@ const { _android } = createRequire(import.meta.url)("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", ".."), output = path.join(here, "output");
 mkdirSync(output, { recursive: true });
-const APP = "net.moonbat.maxnet.debug", PASSWORD = "phone-password-1", ADMIN = "Max8abug", ANN = "PhoneAnn";
+const APP = "net.moonbat.maxnet.debug", PASSWORD = "phone-password-1", ADMIN = "Max8abug", ANN = "PhoneAnn", BOB = "PhoneBob";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1e8 });
 const shell = (command) => adb("shell", command);
@@ -37,10 +37,15 @@ assert(port, printed.slice(-3000));
 const local = `http://localhost:${port}`;
 // The phone reaches the site through this, so the test can cut it off.
 const open = new Set();
-let cut = false, offered = null;
+let cut = false, offered = null, refusing = true, refused = 0;
 const relay = net.createServer((from) => {
   if (cut) { from.destroy(); return; }
   const to = net.connect(port, "localhost");
+  from.on("data", (text) => { // turns the phone away when it first says where pushes go
+    if (!refusing || !text.toString("latin1", 0, 64).startsWith("POST /companion/api/desktop/phone")) return;
+    refused++; from.unpipe(to); to.destroy();
+    from.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+  });
   from.on("data", (text) => { // the copy offers no app, so the test does that itself
     if (!offered || !text.toString("latin1", 0, 16).startsWith("GET /api/android")) return;
     const file = text.includes("MaxNet.apk") ? readFileSync(offered.file) : Buffer.from(JSON.stringify({ app: { code: offered.code, version: offered.version, size: 1 } }));
@@ -69,6 +74,12 @@ const front = () => shell("dumpsys activity activities | grep -m1 -E 'topResumed
 const inFront = () => front().includes(APP);
 const notes = () => shell("dumpsys notification --noredact").split("NotificationRecord(").filter((note) => note.includes(`pkg=${APP}`));
 const calling = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}/net.moonbat.maxnet.CallService`));
+const ringing = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}/net.moonbat.maxnet.RingService`));
+/** What the phone does when Google's push arrives. Sending a real one needs the site owner's key, so this hands the app the same thing Google's part of Android would. */
+let pushes = 0;
+// In the background: it ends only once the app has dealt with it, for which this test has to pass on what the app asks the site.
+const push = () => shell(`su 0 am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver --es google.message_id test-${Date.now()}-${++pushes} --es google.delivered_priority high --es google.original_priority high --es look 1 >/dev/null 2>&1 &`);
+const pushLog = () => shell("logcat -d -s maxnet:I | grep -i push || true");
 const press = (key) => shell(`input keyevent ${key}`);
 const allow = (id) => device.tap({ res: `com.android.permissioncontroller:id/${id}` }, { timeout: 20_000 });
 const picture = (name) => device.screenshot({ path: path.join(output, `${name}.png`) });
@@ -96,13 +107,16 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await id("input-username").fill(ANN); await id("input-password").fill(PASSWORD);
   await id("button-login").click();
   await allow("permission_allow_button");
-  await device.wait({ text: "Get messages on time?" }, { timeout: 20_000 }); await picture("2-on-time");
+  await device.wait({ text: "Get messages and calls on time?" }, { timeout: 20_000 }); await picture("2-on-time");
   await device.tap({ text: /^(Continue|CONTINUE)$/ }, { timeout: 15_000 });
   await device.tap({ text: /^(Allow|ALLOW)$/ }, { timeout: 20_000 });
   await until("the exemption", () => shell("dumpsys deviceidle whitelist").includes(APP));
   await until("the app", inFront);
   await signedIn();
   await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
+  // Google's own part of Android gives the app an address for pushes, and the app tells the site, which refuses for now.
+  await until("the phone to tell the site", () => refused > 0, 90).catch((error) => { throw new Error(error.message + ": " + pushLog()); });
+  assert.doesNotMatch(pushLog(), /push is on/);
   await wait(1500); await picture("2-signed-in");
 });
 test("the account page opens inside, and its Quit returns to Social", async () => {
@@ -148,6 +162,11 @@ test("messages are announced while it is closed, without making anyone look onli
   shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000);
   assert.equal(notes().length, count, "nothing is announced twice");
 });
+test("a phone that was turned away at first gets pushes without being opened", async () => {
+  assert(!inFront()); refusing = false;
+  await until("the phone to be known to the site", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000); return pushLog().includes("push is on"); }, 90)
+    .catch((error) => { throw new Error(error.message + ": " + pushLog()); });
+});
 test("tapping several folded together shows them in the Pinboard", async () => {
   shell("cmd statusbar expand-notifications"); await wait(1500);
   await device.tap({ text: /are you there\?/ }, { timeout: 15_000 });
@@ -169,6 +188,14 @@ test("tapping a single one opens that conversation", async () => {
   await until("the conversation", async () => (await id("text-chat-title").textContent()).includes(ADMIN));
   await page.getByText("second message").last().waitFor();
   await wait(1000); await picture("4-conversation");
+});
+test("a push brings a message within seconds", async () => {
+  press("HOME"); await until("the app to leave", () => !inFront()); await wait(1500);
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "right away" });
+  const began = Date.now(); push();
+  await until("the notification", () => notes().join().includes("right away"), 15);
+  console.log(`      after ${Date.now() - began} ms`);
+  launch(); await until("the app", inFront);
 });
 let room;
 test("voice asks for the microphone and goes on in the background", async () => {
@@ -214,6 +241,51 @@ test("someone calls, and answering starts the call", async () => {
   await id("text-call-with").waitFor(); await picture("6b-on-a-call");
   await id("button-voice-disconnect").click();
   await until("the end", async () => !calling() && (await state(call)) === "ended");
+});
+let bobs;
+const callAnn = async () => {
+  if (bobs) await ask("bob", "POST", "/companion/api/desktop/call", { action: "end", id: bobs }); // still going if a test failed
+  return bobs = (await ask("bob", "POST", "/companion/api/desktop/call", { action: "start", to: ANN })).id;
+};
+const callState = async (call) => (await ask("bob", "GET", `/companion/api/desktop/call?id=${call}`)).state;
+test("a call rings while the app is closed, and can be declined there", async () => {
+  press("HOME"); await until("the app to leave", () => !inFront()); await wait(1500);
+  const call = await callAnn(); push();
+  await until("ringing", () => ringing() && notes().join().includes(BOB), 15);
+  await wait(1500); await picture("6c-rings");
+  shell("input tap 306 427"); // the driver sees nothing of a notification over the screen, so this is where the button is (6c-rings.png)
+  await until("declined", async () => (await callState(call)) === "declined");
+  await until("quiet", () => !ringing() && !notes().some((note) => note.includes("channel=ring")));
+  assert(!inFront(), "nothing opens");
+});
+test("it stops when the caller gives up, and says who called", async () => {
+  const call = await callAnn(); push();
+  await until("ringing", ringing, 15);
+  await ask("bob", "POST", "/companion/api/desktop/call", { action: "end", id: call }); push();
+  await until("quiet", () => !ringing(), 15);
+  await until("the missed call", () => notes().join().includes(`Missed call from ${BOB}`), 15);
+});
+test("it lights up a locked phone, and answering there starts the call", async () => {
+  shell("locksettings set-pin 2580");
+  try {
+    press("POWER");
+    await until("the lock", () => /deviceLocked=1/.test(shell("dumpsys trust"))); await wait(2000);
+    const call = await callAnn(); push();
+    await until("the call screen", () => /CallActivity/.test(front()) && /mWakefulness=Awake/.test(shell("dumpsys power")), 20);
+    await wait(1500); await picture("6d-locked");
+    assert.match(shell("dumpsys trust"), /deviceLocked=1/, "still locked");
+    await device.tap({ text: /^(Answer|ANSWER)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
+    await wait(3000); await picture("6d-pin");
+    assert.equal(await callState(call), "ringing", "not answered before the phone is unlocked");
+    shell("input text 2580"); press("ENTER");
+    await until("the app", () => inFront() && /MainActivity/.test(front()), 20);
+    assert.match(shell("dumpsys trust"), /deviceLocked=0/);
+    await until("the call", calling, 40); assert.equal(await callState(call), "answered");
+    assert(!ringing());
+    await id("text-call-with").waitFor(); await picture("6e-answered");
+    await wait(1000); await id("button-voice-disconnect").click();
+    await until("the end", async () => !calling() && (await callState(call)) === "ended");
+  } finally { shell("locksettings clear --old 2580"); }
 });
 test("attaching opens the phone's picker", async () => {
   await id("button-phone-back").click();
@@ -324,6 +396,7 @@ test("signing out stops the notifications", async () => {
   await id("tab-you").click();
   await id("button-logout").click();
   await id("button-open-login").waitFor();
+  await until("the site to forget this phone", () => shell("logcat -d -s maxnet:I").includes("push is off"), 30);
   await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));
 });
 
@@ -370,6 +443,7 @@ let failed = 0;
 try {
   await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
   await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
+  await ask("bob", "POST", "/api/auth/signup", { username: BOB, password: PASSWORD });
   // A slow emulator's home screen can stop responding, and the box about it covers the app.
   shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);
@@ -399,10 +473,11 @@ try {
       console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
       console.log("      in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
       await picture(`fail-${failed}`).catch(() => {});
-      shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
+      press("WAKEUP"); shell("wm dismiss-keyguard"); shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
     } finally { clearTimeout(late); }
   }
   console.log(shell("logcat -d -s maxnet:I | tail -200"));
+  if (failed) console.log(shell("logcat -d | grep -E 'GCM|Checkin|FirebaseM|FirebaseI|AUTHENTICATION_FAILED' | tail -60 || true"));
   if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
 } finally {
   relay.close();

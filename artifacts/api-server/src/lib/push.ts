@@ -2,6 +2,7 @@ import webpush from "web-push";
 import { db, siteSettingsTable, pushSubscriptionsTable, expoPushTokensTable, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { logger } from "./logger";
+import { wakePhones } from "./phone-push";
 
 // VAPID identity — the "from" address the browser push services need so
 // they can contact us back if our subscriptions go stale. A public mailto
@@ -167,6 +168,8 @@ export async function sendPushToUser(
   } catch {}
   const prefs = user?.notificationPreferences || {};
   if (categoryEnabled(prefs, "push", payload.kind)) {
+  // Not for what the phone app doesn't show: group conversations and every message in the public chat.
+  if (["dm", "chat-mention", "site-news"].includes(payload.kind ?? "") && !payload.tag?.startsWith("dm-group:")) void wakePhones({ username }, payload.kind !== "site-news");
   try {
     const native = await db.select({
       id: expoPushTokensTable.id,

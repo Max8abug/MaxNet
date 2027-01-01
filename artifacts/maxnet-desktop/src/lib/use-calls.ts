@@ -11,6 +11,8 @@ export interface Calls {
   current: Call | null;
   start(name: string): Promise<void>;
   accept(): Promise<void>;
+  /** Accepts the call someone answered on the phone's own screen. Gives who it is with. */
+  answer(id: string): Promise<string | null>;
   decline(): Promise<void>;
   hangUp(): Promise<void>;
 }
@@ -72,15 +74,24 @@ export function useCalls(username: string | undefined, voice: VoiceApi): Calls {
     } catch (error) { problem("Couldn't call " + name, error); }
     finally { busy.current = false; }
   }, [enter, problem]);
-  const accept = async () => {
-    if (!incoming || busy.current) return;
+  const accept = async (call = incoming) => {
+    if (!call || busy.current) return;
     busy.current = true;
     try {
       if (now.current) await line.current.leave();
-      await ask(URL_, { action: "accept", id: incoming.id });
-      await enter({ id: incoming.id, with: incoming.from, state: "answered" });
+      await ask(URL_, { action: "accept", id: call.id });
+      await enter({ id: call.id, with: call.from, state: "answered" });
     } catch (error) { setIncoming(null); problem("Couldn't answer", error); }
     finally { busy.current = false; }
+  };
+  const answer = async (id: string) => {
+    if (now.current?.id === id) return now.current.with;
+    try {
+      const call = (await ask<{ incoming: Calls["incoming"] }>(URL_)).incoming;
+      if (call?.id !== id) throw new Error("That call is already over.");
+      void accept(call);
+      return call.from;
+    } catch (error) { problem("Couldn't answer", error); return null; }
   };
   const decline = async () => {
     if (!incoming) return;
@@ -137,7 +148,7 @@ export function useCalls(username: string | undefined, voice: VoiceApi): Calls {
   const ringing = incoming ? "in" : current?.state === "ringing" ? "out" : null;
   useEffect(() => ringing ? ring(ringing === "out") : undefined, [ringing]);
 
-  return { incoming, current, start, accept, decline, hangUp };
+  return { incoming, current, start, accept: () => accept(), answer, decline, hangUp };
 }
 
 /** How any part of Social calls someone. Nothing when that isn't possible, such as signed out. */

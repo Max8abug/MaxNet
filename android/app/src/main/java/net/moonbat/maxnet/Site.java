@@ -7,6 +7,8 @@ final class Site {
     static final String ORIGIN = BuildConfig.SITE;
     static final String HOME = ORIGIN + "/companion/";
     static final String ALERTS = ORIGIN + "/companion/api/desktop/alerts";
+    static final String CALL = ORIGIN + "/companion/api/desktop/call";
+    static final String PHONE = ORIGIN + "/companion/api/desktop/phone";
 
     static boolean isOurs(Uri uri) {
         Uri site = Uri.parse(ORIGIN);

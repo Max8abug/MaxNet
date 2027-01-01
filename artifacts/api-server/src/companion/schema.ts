@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS companion_calls (
   state text NOT NULL DEFAULT 'ringing', created_at timestamptz NOT NULL DEFAULT now(), answered_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS companion_call_people ON companion_calls(callee_id,caller_id,created_at);
+CREATE TABLE IF NOT EXISTS companion_phones (
+  token text PRIMARY KEY, user_id integer NOT NULL, seen_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS companion_phone_owner ON companion_phones(user_id);
 -- A call between two people is in no room, so these no longer have to name one.
 ALTER TABLE companion_voice_peers DROP CONSTRAINT IF EXISTS companion_voice_peers_room_id_fkey, DROP CONSTRAINT IF EXISTS companion_voice_peers_channel_id_fkey,
   DROP CONSTRAINT IF EXISTS companion_voice_peers_room_id_companion_rooms_id_fk, DROP CONSTRAINT IF EXISTS companion_voice_peers_channel_id_companion_channels_id_fk;
