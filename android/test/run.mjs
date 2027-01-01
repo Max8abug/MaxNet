@@ -230,14 +230,18 @@ test("someone calls, and answering starts the call", async () => {
   await id("button-voice-disconnect").click();
   await until("the end", async () => !calling() && (await state(call)) === "ended");
 });
-const callAnn = async () => (await ask("bob", "POST", "/companion/api/desktop/call", { action: "start", to: ANN })).id;
+let bobs;
+const callAnn = async () => {
+  if (bobs) await ask("bob", "POST", "/companion/api/desktop/call", { action: "end", id: bobs }); // still going if a test failed
+  return bobs = (await ask("bob", "POST", "/companion/api/desktop/call", { action: "start", to: ANN })).id;
+};
 const callState = async (call) => (await ask("bob", "GET", `/companion/api/desktop/call?id=${call}`)).state;
 test("a call rings while the app is closed, and can be declined there", async () => {
   press("HOME"); await until("the app to leave", () => !inFront()); await wait(1500);
   const call = await callAnn(); push();
   await until("ringing", () => ringing() && notes().join().includes(BOB), 15);
   await wait(1500); await picture("6c-rings");
-  await device.tap({ text: /Decline/ }, { timeout: 15_000 });
+  shell("input tap 306 427"); // the driver sees nothing of a notification over the screen, so this is where the button is (6c-rings.png)
   await until("declined", async () => (await callState(call)) === "declined");
   await until("quiet", () => !ringing() && !notes().some((note) => note.includes("channel=ring")));
   assert(!inFront(), "nothing opens");
