@@ -1,13 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DesktopState } from "@workspace/api-client-react";
-import { ChevronDown, Expand, Headphones, HeadphoneOff, LayoutGrid, MessageSquare, Mic, MicOff, PhoneOff, ScreenShare, ScreenShareOff, Volume2 } from "lucide-react";
+import { ChevronDown, Expand, Gamepad2, Headphones, HeadphoneOff, LayoutGrid, MessageSquare, Mic, MicOff, PhoneOff, ScreenShare, ScreenShareOff, Volume2 } from "lucide-react";
 import { MxAvatar } from "@/components/mx-avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import type { VoiceApi } from "@/components/voice-bar";
 import { IN_ANDROID_APP } from "@/lib/account";
 import { useNarrow } from "@/lib/phone";
+import { useActivity } from "@/lib/use-activity";
 import { cn } from "@/lib/utils";
+
+const Activities = lazy(() => import("@/components/activities"));
 
 interface Props {
   voice: VoiceApi;
@@ -33,15 +36,20 @@ export function CallStage({ voice, state, title, sub, ringing, onLeave, onMinimi
   const [everybody, setEverybody] = useState(false);
   const shown = everybody ? undefined : screens.find((one) => one.username === chosen) ?? screens[0];
   const names = screens.map((one) => one.username).join();
+  const { game, start, stop, act } = useActivity(voice.active?.room ?? "", voice.active?.channel ?? "");
+  const [choosing, setChoosing] = useState(false);
   useEffect(() => { setEverybody(false); }, [names]);
+  useEffect(() => { if (game) { setEverybody(false); setChoosing(false); setChosen(null); } }, [game?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const playing = !everybody && (choosing || (!!game && !chosen)), middle = playing || !!shown;
 
   const people = [...voice.participants].sort((a, b) => Number(b === me) - Number(a === me) || a.localeCompare(b));
+  const slim = playing; // a game needs the height
   const tile = (name: string, small?: boolean) => (
-    <Person key={name} name={name} small={small} own={name === me} url={state?.users.find((one) => one.username === name)?.avatarUrl} voice={voice} />
+    <Person key={name} name={name} small={small} slim={small && slim} own={name === me} url={state?.users.find((one) => one.username === name)?.avatarUrl} voice={voice} />
   );
   const waiting = ringing && !people.includes(ringing) && (
     <div key="ringing" className="call-tile flex h-full w-full flex-col items-center justify-center gap-2 border-dashed" data-testid="tile-ringing">
-      <span className="pulse-dot"><MxAvatar name={ringing} url={state?.users.find((one) => one.username === ringing)?.avatarUrl} size={shown ? 40 : 84} /></span>
+      <span className="pulse-dot"><MxAvatar name={ringing} url={state?.users.find((one) => one.username === ringing)?.avatarUrl} size={slim ? 24 : shown ? 40 : 84} /></span>
       <span className="max-w-full truncate px-2 text-sm font-bold">Calling {ringing}…</span>
     </div>
   );
@@ -54,20 +62,22 @@ export function CallStage({ voice, state, title, sub, ringing, onLeave, onMinimi
           <h2 className="truncate font-display text-lg font-extrabold leading-tight" data-testid="text-call-with">{title}</h2>
           <p className="truncate text-xs text-muted-foreground" data-testid="text-call-status">{sub}</p>
         </div>
-        {screens.length > 0 && everybody && <HeadButton label="Shared screen" onClick={() => setEverybody(false)}><ScreenShare className="h-4 w-4" /></HeadButton>}
-        {shown && <HeadButton label="Everybody" onClick={() => setEverybody(true)}><LayoutGrid className="h-4 w-4" /></HeadButton>}
+        {(screens.length > 0 || game) && everybody && <HeadButton label={game ? "The game" : "Shared screen"} onClick={() => setEverybody(false)}>{game ? <Gamepad2 className="h-4 w-4" /> : <ScreenShare className="h-4 w-4" />}</HeadButton>}
+        {middle && !choosing && <HeadButton label="Everybody" onClick={() => setEverybody(true)}><LayoutGrid className="h-4 w-4" /></HeadButton>}
         <Clock since={voice.since} />
       </header>
 
-      <div className={cn("min-h-0 flex-1", shown ? "px-3" : "px-1")}>
-        {shown ? (
+      <div className={cn("min-h-0 flex-1", middle ? "px-3 max-lg:px-2" : "px-1")}>
+        {middle ? (
           <div className="flex h-full min-h-0 flex-col gap-2">
-            <Screen key={shown.username} name={shown.own ? "Your screen" : shown.username + "'s screen"} stream={shown.stream} />
-            <div className="scroll-none flex h-[5.5rem] shrink-0 gap-2 overflow-x-auto p-1" data-testid="list-voice-participants">
-              {screens.filter((one) => one !== shown).map((one) => (
+            {playing ? <div className="min-h-0 flex-1"><Suspense fallback={null}><Activities game={game} people={voice.participants.length} me={me ?? ""} start={start} stop={stop} act={act} onClose={() => setChoosing(false)} /></Suspense></div>
+              : <Screen key={shown!.username} name={shown!.own ? "Your screen" : shown!.username + "'s screen"} stream={shown!.stream} />}
+            <div className={cn("scroll-none flex shrink-0 gap-2 overflow-x-auto p-1", slim ? "h-12" : "h-[5.5rem]")} data-testid="list-voice-participants">
+              {game && !playing && <button type="button" onClick={() => setChosen(null)} className="call-tile grid w-28 shrink-0 place-items-center text-xs font-bold"><Gamepad2 className="h-5 w-5" />The game</button>}
+              {screens.filter((one) => playing || one !== shown).map((one) => (
                 <button key={"screen-" + one.username} type="button" onClick={() => setChosen(one.username)} className="call-tile grid w-28 shrink-0 place-items-center text-xs font-bold"><ScreenShare className="h-5 w-5" /><span className="max-w-full truncate px-1">{one.own ? "Your screen" : one.username}</span></button>
               ))}
-              {[...people.map((name) => <div key={name} className="h-full w-28 shrink-0">{tile(name, true)}</div>), waiting && <div key="ringing" className="h-full w-36 shrink-0">{waiting}</div>]}
+              {[...people.map((name) => <div key={name} className={cn("h-full shrink-0", slim ? "max-w-44" : "w-28")}>{tile(name, true)}</div>), waiting && <div key="ringing" className="h-full w-36 shrink-0">{waiting}</div>]}
             </div>
           </div>
         ) : <Tiles>{[...people.map((name) => tile(name)), ...(waiting ? [waiting] : [])]}</Tiles>}
@@ -80,6 +90,7 @@ export function CallStage({ voice, state, title, sub, ringing, onLeave, onMinimi
         {!IN_ANDROID_APP && (!narrow || "getDisplayMedia" in (navigator.mediaDevices ?? {})) && (
           <Control on={!!voice.localScreen} label={voice.localScreen ? "Stop" : "Share"} title={voice.localScreen ? "Stop sharing" : "Share your screen"} onClick={() => void (voice.localScreen ? voice.stopScreenShare() : voice.startScreenShare())} testid="button-voice-screen-share" icon={voice.localScreen ? ScreenShareOff : ScreenShare} />
         )}
+        <Control on={choosing || (!!game && playing)} label="Play" title="Games and a whiteboard" onClick={() => { if (game) { setEverybody(false); setChosen(null); } else { setEverybody(false); setChoosing(!playing); } }} testid="button-voice-activities" icon={Gamepad2} />
         <Control on={chat.open} label="Chat" onClick={chat.toggle} testid="button-voice-chat" icon={MessageSquare} count={chat.unread} />
         <button type="button" onClick={onLeave} className="call-control border-destructive bg-destructive text-destructive-foreground" data-testid="button-voice-leave"><PhoneOff className="h-5 w-5" /><span>Leave</span></button>
       </div>
@@ -137,9 +148,16 @@ function Tiles({ children }: { children: React.ReactNode[] }) {
   );
 }
 
-function Person({ name, own, url, voice, small }: { name: string; own: boolean; url?: string | null; voice: VoiceApi; small?: boolean }) {
+function Person({ name, own, url, voice, small, slim }: { name: string; own: boolean; url?: string | null; voice: VoiceApi; small?: boolean; slim?: boolean }) {
   const talking = voice.speaking.includes(name), silent = own ? voice.muted || voice.deafened : voice.silenced.includes(name);
-  const body = (
+  const body = slim ? (
+    <div className={cn("flex h-full items-center gap-2 border-2 border-foreground/35 px-2 text-xs font-bold", talking && "talking")} data-talking={talking} data-testid={"tile-" + name}>
+      <MxAvatar name={name} url={url} size={28} className={silent ? "opacity-60" : undefined} />
+      <span className="min-w-0 truncate">{name}</span>
+      {silent ? <MicOff className="h-3.5 w-3.5 shrink-0 text-destructive" aria-label="muted" /> : <span className="meter" aria-hidden="true"><i /><i /><i /></span>}
+      {talking && <span className="sr-only">talking</span>}
+    </div>
+  ) : (
     <div className={cn("call-tile relative flex h-full w-full flex-col items-center justify-center overflow-hidden", talking && "talking")} data-talking={talking} data-testid={"tile-" + name}>
       <span className={cn("call-face", silent && "opacity-60")}><MxAvatar name={name} url={url} size={small ? 40 : 100} className="!h-full !w-full" /></span>
       <span className={cn("absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-background/75 px-2 font-bold", small ? "h-6 text-[11px]" : "h-8 text-sm")}>

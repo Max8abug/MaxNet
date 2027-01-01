@@ -3,11 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ImagePlus, Search, Send, X } from "lucide-react";
 import { sendMessage } from "@/lib/sending";
 import { fitPhoto, IMAGE_LIMIT } from "@/lib/photo";
+import { useGifSearch, type GifResult } from "@/lib/gif-search";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type ChatSource = "global" | "dm" | "room";
-type GifResult = { id: string; title: string; previewUrl: string | null; mediaUrl: string | null };
 type Attachment = { file: File; previewUrl: string; dataUrl: string | null };
 
 const ACCEPTED_IMAGES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
@@ -32,83 +32,15 @@ export function ChatComposer({
   const [error, setError] = useState<string | null>(null);
   const [gifOpen, setGifOpen] = useState(false);
   const [gifQuery, setGifQuery] = useState("");
-  const [gifResults, setGifResults] = useState<GifResult[]>([]);
-  const [gifLoading, setGifLoading] = useState(false);
-  const [gifError, setGifError] = useState<string | null>(null);
-  const [gifAppKey, setGifAppKey] = useState<string | null>(null);
-  const [gifConfigLoading, setGifConfigLoading] = useState(true);
+  const { results: gifResults, loading: gifLoading, error: gifError, ready: gifReady, checking: gifConfigLoading } = useGifSearch(gifOpen, gifQuery);
   const fileInput = useRef<HTMLInputElement>(null);
   const picks = useRef(0);
   const client = useQueryClient();
   const compact = variant === "compact";
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setGifConfigLoading(true);
-    const base = import.meta.env.BASE_URL.replace(/\/$/, "");
-    fetch(`${base}/api/desktop/gif-config`, { credentials: "include", signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error("Could not check GIF search setup.");
-        return response.json() as Promise<{ appKey?: string | null }>;
-      })
-      .then(config => setGifAppKey(typeof config.appKey === "string" ? config.appKey : null))
-      .catch(() => { if (!controller.signal.aborted) setGifAppKey(null); })
-      .finally(() => { if (!controller.signal.aborted) setGifConfigLoading(false); });
-    return () => controller.abort();
-  }, []);
-
   useEffect(() => () => {
     if (attachment?.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
   }, [attachment?.previewUrl]);
-
-  useEffect(() => {
-    const query = gifQuery.trim();
-    if (!gifOpen || !gifAppKey || !query) {
-      setGifResults([]);
-      setGifError(null);
-      setGifLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
-    const debounce = window.setTimeout(async () => {
-      setGifLoading(true);
-      setGifError(null);
-      try {
-        const params = new URLSearchParams({
-          page: "1", per_page: "24", q: query, content_filter: "medium", format_filter: "gif",
-        });
-        const response = await fetch(
-          `https://api.klipy.com/api/v1/${encodeURIComponent(gifAppKey)}/gifs/search?${params}`,
-          { headers: { Accept: "application/json" }, signal: controller.signal },
-        );
-        if (!response.ok) throw new Error(`KLIPY search failed (${response.status}).`);
-        const payload = await response.json() as {
-          result?: boolean;
-          data?: { data?: Array<{ id?: string | number; slug?: string; title?: string; file?: { md?: { gif?: { url?: string } }; sm?: { gif?: { url?: string } } } }> };
-        };
-        if (payload.result === false) throw new Error("KLIPY could not complete that search.");
-        setGifResults((payload.data?.data ?? []).map((item, index) => ({
-          id: String(item.id ?? item.slug ?? index),
-          title: item.title || "GIF",
-          previewUrl: item.file?.sm?.gif?.url || item.file?.md?.gif?.url || null,
-          mediaUrl: item.file?.md?.gif?.url || item.file?.sm?.gif?.url || null,
-        })));
-      } catch (requestError) {
-        if (!controller.signal.aborted) {
-          setGifResults([]);
-          setGifError(requestError instanceof Error ? requestError.message : "KLIPY search is unavailable.");
-        }
-      } finally {
-        if (!controller.signal.aborted) setGifLoading(false);
-      }
-    }, 350);
-    return () => {
-      window.clearTimeout(debounce);
-      window.clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [gifAppKey, gifOpen, gifQuery]);
 
   const selectFile = async (chosen?: File) => {
     if (!chosen) return;
@@ -213,16 +145,16 @@ export function ChatComposer({
           </DialogHeader>
           <div className="relative">
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <input value={gifQuery} onChange={event => setGifQuery(event.target.value)} disabled={!gifAppKey}
-              placeholder={gifAppKey ? "Search GIFs…" : "KLIPY isn't configured yet"} aria-label="Search KLIPY GIFs"
+            <input value={gifQuery} onChange={event => setGifQuery(event.target.value)} disabled={!gifReady}
+              placeholder={gifReady ? "Search GIFs…" : "KLIPY isn't configured yet"} aria-label="Search KLIPY GIFs"
               className="w-full rounded-xl border-2 border-foreground bg-background py-2.5 pl-10 pr-3 outline-none focus-visible:ring-2 focus-visible:ring-primary"
               data-testid="input-klipy-search" />
           </div>
           {gifConfigLoading && <p className="text-sm text-muted-foreground">Checking GIF search setup…</p>}
-          {!gifConfigLoading && !gifAppKey && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground" data-testid="text-klipy-disabled">GIF search is not configured. Add the KLIPY partner app key to the MaxNet companion server after it is issued; this app calls KLIPY directly.</p>}
+          {!gifConfigLoading && !gifReady && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground" data-testid="text-klipy-disabled">GIF search is not configured. Add the KLIPY partner app key to the MaxNet companion server after it is issued; this app calls KLIPY directly.</p>}
           {gifError && <p className="text-sm text-destructive" role="alert" data-testid="text-klipy-error">{gifError}</p>}
           {gifLoading && <p className="text-sm text-muted-foreground" aria-live="polite">Searching KLIPY…</p>}
-          {!gifLoading && gifAppKey && gifQuery.trim() && !gifError && gifResults.length === 0 && <p className="text-sm text-muted-foreground">No GIFs found.</p>}
+          {!gifLoading && gifReady && gifQuery.trim() && !gifError && gifResults.length === 0 && <p className="text-sm text-muted-foreground">No GIFs found.</p>}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="grid-klipy-results">
             {gifResults.map(gif => (
               <button key={gif.id} type="button" disabled={!gif.mediaUrl} onClick={() => { setAttachment(null); setSelectedGif(gif); setGifOpen(false); }}

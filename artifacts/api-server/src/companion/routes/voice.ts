@@ -6,7 +6,7 @@ import { CALL_ROOM, answerCall, callAccess, callsOf, endCall, startCall } from "
 import { channelAccess, roomAccess, ensureRoomNotMuted, isRoomMuted } from "../lib/companion";
 
 const router: IRouter = Router();
-const voiceAccess = (user: Identity, room: string, channel: string) => room === CALL_ROOM ? callAccess(user, channel) : channelAccess(user, room, channel, "voice");
+export const voiceAccess = (user: Identity, room: string, channel: string) => room === CALL_ROOM ? callAccess(user, channel) : channelAccess(user, room, channel, "voice");
 
 router.get("/desktop/call", async (req, res): Promise<void> => {
   const user = await identity(req);
