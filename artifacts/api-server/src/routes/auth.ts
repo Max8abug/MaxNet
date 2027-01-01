@@ -8,6 +8,7 @@ import { flagDevicesForUsername, getDeviceReview, getDeviceStatus, recordDeviceA
 import { beginPasswordAttempt, TOO_MANY_ATTEMPTS } from "../lib/login-limit";
 import { claimNewUsername, deleteUser, renameUser, UsernameUnavailableError } from "../lib/rename-user";
 import { findBlockedPhrase, getBlockedPhrases } from "../lib/content-filter";
+import { avatarLink, sendEmbedded } from "../lib/embedded-media";
 
 const router: IRouter = Router();
 const SERVICE_PREFERENCES = new Set(["website", "companion_app", "both"]);
@@ -33,7 +34,7 @@ router.get("/auth/me", async (req, res) => {
       id: u.id,
       username: u.username,
       isAdmin: u.isAdmin,
-      avatarUrl: u.avatarUrl,
+      avatarUrl: avatarLink(u.username, u.avatarUrl),
       bio: u.bio,
       servicePreference: u.servicePreference ?? null,
       backgroundUrl: u.backgroundUrl,
@@ -425,6 +426,10 @@ function isValidTimeZone(value: string): boolean {
   }
 }
 
+router.get("/users/:username/avatar", async (req, res) => {
+  sendEmbedded(req, res, (await findUserByUsername(String(req.params.username)))?.avatarUrl, true);
+});
+
 router.get("/users/:username", async (req, res) => {
   const u = String(req.params.username || "").trim();
   if (!u) { res.status(400).json({ error: "username required" }); return; }
@@ -434,7 +439,7 @@ router.get("/users/:username", async (req, res) => {
     user: {
       username: user.username,
       isAdmin: user.isAdmin,
-      avatarUrl: user.avatarUrl,
+      avatarUrl: avatarLink(user.username, user.avatarUrl),
       bio: user.bio,
       rank: user.rank,
       lastSeen: user.lastSeen,
@@ -467,7 +472,7 @@ router.get("/users", async (req, res) => {
     return {
       username: row.username,
       isAdmin: row.isAdmin,
-      avatarUrl: row.avatarUrl,
+      avatarUrl: avatarLink(row.username, row.avatarUrl),
       rank: row.rank,
       lastSeen: row.lastSeen,
       hasPage: !!row.pageUsername,

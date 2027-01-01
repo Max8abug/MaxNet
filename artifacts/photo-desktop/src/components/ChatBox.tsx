@@ -184,7 +184,7 @@ export function ChatBox({ onRequestLogin }: Props) {
       void refreshRoomStatuses();
     };
     poll();
-    const t = setInterval(poll, 4000);
+    const t = setInterval(poll, 2000);
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") poll();
     };

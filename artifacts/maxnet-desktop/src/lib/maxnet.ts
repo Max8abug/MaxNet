@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { announceAccountChange } from "./account-sync";
+import { forgetMessages } from "./sending";
 import {
   useDesktopAction,
   useSiteAction,
@@ -77,16 +78,18 @@ export function useAct() {
     const r = await m.mutateAsync({ data: input });
     if (!r || r.ok === false) throw new Error("The MaxNet site refused that request.");
     if (input.action === "login" || input.action === "logout") {
+      forgetMessages();
       qc.setQueryData<DesktopState>(getGetDesktopStateQueryKey(), current => current
         ? { ...current, user: null, rooms: [], conversations: [], notifications: [] }
         : current);
       await qc.resetQueries({ queryKey: ["/api/desktop/messages"] });
       await qc.resetQueries({ queryKey: ["/api/desktop/site"] });
     }
-    await qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
-    if (input.action === "send" || input.action === "deleteMessage" || input.action === "login" || input.action === "logout") {
+    const state = qc.invalidateQueries({ queryKey: getGetDesktopStateQueryKey() });
+    if (input.action === "deleteMessage" || input.action === "login" || input.action === "logout") {
       await qc.invalidateQueries({ queryKey: ["/api/desktop/messages"] });
     }
+    await state;
     if (input.action === "login" || input.action === "logout") {
       await qc.invalidateQueries({ queryKey: ["/api/desktop/site"] });
       announceAccountChange();

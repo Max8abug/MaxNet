@@ -23,6 +23,7 @@ import { expandEmojiShortcodes } from "../lib/emoji-shortcodes";
 import { normalizeGifUrl } from "../lib/gif-links";
 import { appStorage } from "../lib/app-storage";
 import { chatMediaId, chatMediaMime, newChatMediaKey, parseChatAttachment } from "../lib/chat-attachments";
+import { linked, sendEmbedded } from "../lib/embedded-media";
 
 import type { Request, RequestHandler, Response } from "express";
 export const requireDeleteMessages: RequestHandler = async (req, res, next) => {
@@ -240,6 +241,15 @@ router.get("/chat/media/:id", async (req, res) => {
   stream.pipe(res);
 });
 
+router.get("/chat/embedded/:id/:kind", async (req, res) => {
+  const id = Number(req.params.id);
+  const [message] = Number.isSafeInteger(id) && id > 0 && id < 2 ** 31
+    ? await db.select().from(chatMessagesTable).where(eq(chatMessagesTable.id, id)).limit(1) : [];
+  if (!message) { res.status(404).end(); return; }
+  if (message.room === "staff" && !(await canAccessStaffRoom(req))) { res.status(403).json({ error: "Staff room access required." }); return; }
+  sendEmbedded(req, res, req.params.kind === "video" ? message.videoUrl : message.imageUrl, message.room !== "staff");
+});
+
 router.get("/chat", async (req, res) => {
   const room = normalizeChatRoom(req.query.room);
   if (room === "staff" && !(await canAccessStaffRoom(req))) {
@@ -261,7 +271,11 @@ router.get("/chat", async (req, res) => {
   const hasMore = rows.length > limit;
   res.setHeader("X-Chat-Has-More", hasMore ? "1" : "0");
   rows.splice(limit);
-  res.json(rows.reverse().map(({ imageObjectKey: _imageKey, videoObjectKey: _videoKey, ...message }) => message));
+  res.json(rows.reverse().map(({ imageObjectKey: _imageKey, videoObjectKey: _videoKey, ...message }) => ({
+    ...message,
+    imageUrl: linked(message.imageUrl, `/api/chat/embedded/${message.id}/image`),
+    videoUrl: linked(message.videoUrl, `/api/chat/embedded/${message.id}/video`),
+  })));
 });
 
 type ZipEntry = {

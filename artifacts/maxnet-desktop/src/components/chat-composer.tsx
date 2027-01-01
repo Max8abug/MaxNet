@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Search, Send, X } from "lucide-react";
-import { useAct, errMsg } from "@/lib/maxnet";
+import { useQueryClient } from "@tanstack/react-query";
+import { ImagePlus, Search, Send, X } from "lucide-react";
+import { sendMessage } from "@/lib/sending";
 import { fitPhoto, IMAGE_LIMIT } from "@/lib/photo";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,13 +15,13 @@ const ACCEPTED_VIDEOS = new Set(["video/mp4", "video/webm"]);
 const VIDEO_LIMIT = 6 * 1024 * 1024;
 
 export function ChatComposer({
-  source, target, channel, placeholder, authenticated, variant = "standard", maxLength, testId = "message",
+  source, target, channel, placeholder, author, variant = "standard", maxLength, testId = "message",
 }: {
   source: ChatSource;
   target?: string;
   channel?: string;
   placeholder: string;
-  authenticated: boolean;
+  author: string;
   variant?: "standard" | "compact";
   maxLength: number;
   testId?: string;
@@ -38,15 +39,10 @@ export function ChatComposer({
   const [gifConfigLoading, setGifConfigLoading] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const picks = useRef(0);
-  const { run, pending } = useAct();
+  const client = useQueryClient();
   const compact = variant === "compact";
 
   useEffect(() => {
-    if (!authenticated) {
-      setGifAppKey(null);
-      setGifConfigLoading(false);
-      return;
-    }
     const controller = new AbortController();
     setGifConfigLoading(true);
     const base = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -59,7 +55,7 @@ export function ChatComposer({
       .catch(() => { if (!controller.signal.aborted) setGifAppKey(null); })
       .finally(() => { if (!controller.signal.aborted) setGifConfigLoading(false); });
     return () => controller.abort();
-  }, [authenticated]);
+  }, []);
 
   useEffect(() => () => {
     if (attachment?.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
@@ -146,23 +142,19 @@ export function ChatComposer({
     reader.readAsDataURL(file);
   };
 
-  const send = async (event?: React.FormEvent) => {
+  const send = (event?: React.FormEvent) => {
     event?.preventDefault();
     const body = draft.trim();
-    if ((!body && !attachment && !selectedGif) || pending || (attachment && !attachment.dataUrl)) return;
+    if ((!body && !attachment && !selectedGif) || (attachment && !attachment.dataUrl)) return;
     setError(null);
-    try {
-      await run({
-        action: "send", source, target, channel, body,
-        ...(attachment?.dataUrl ? { mediaDataUrl: attachment.dataUrl } : {}),
-        ...(selectedGif?.mediaUrl ? { gifUrl: selectedGif.mediaUrl } : {}),
-      });
-      setDraft("");
-      setAttachment(null);
-      setSelectedGif(null);
-    } catch (sendError) {
-      setError(errMsg(sendError));
-    }
+    sendMessage(client, { source, target, channel }, author, {
+      body,
+      ...(attachment?.dataUrl ? { mediaDataUrl: attachment.dataUrl } : {}),
+      ...(selectedGif?.mediaUrl ? { gifUrl: selectedGif.mediaUrl } : {}),
+    }, attachment?.file);
+    setDraft("");
+    setAttachment(null);
+    setSelectedGif(null);
   };
 
   const clearMedia = () => {
@@ -192,7 +184,7 @@ export function ChatComposer({
         )}
         <div className={cn("flex items-end gap-2 rounded-2xl border-2 border-foreground bg-card p-1.5", compact && "gap-1 rounded-xl border px-1 py-1")}>
           <textarea value={draft} onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send(); } }}
+            onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }}
             maxLength={maxLength} rows={1} placeholder={placeholder} aria-label={placeholder}
             className={cn("max-h-32 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-muted-foreground", compact && "max-h-24 min-h-9 px-1.5 py-2 text-xs")}
             data-testid={`input-${testId}-message`} />
@@ -205,10 +197,10 @@ export function ChatComposer({
           <button type="button" onClick={() => setGifOpen(true)} aria-label="Search GIFs" title="Search GIFs"
             className={cn("h-10 shrink-0 rounded-xl px-2 text-xs font-bold text-muted-foreground hover:bg-background hover:text-foreground", compact && "h-9 rounded-lg px-1.5")}
             data-testid={`button-${testId}-gif`}>GIF</button>
-          <button type="submit" disabled={pending || (!draft.trim() && !attachment && !selectedGif) || !!(attachment && !attachment.dataUrl)}
+          <button type="submit" disabled={(!draft.trim() && !attachment && !selectedGif) || !!(attachment && !attachment.dataUrl)}
             aria-label="Send message" className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground disabled:opacity-40", compact && "h-9 w-9 rounded-lg")}
             data-testid={`button-${testId}-send`}>
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            <Send className="h-4 w-4" />
           </button>
         </div>
         {attachment && !attachment.dataUrl && <p className="mt-1 text-[10px] text-muted-foreground">Preparing attachment…</p>}

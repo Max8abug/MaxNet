@@ -324,7 +324,7 @@ router.get("/desktop/messages", async (req, res): Promise<void> => {
   const { source, target, channel } = p.data;
   let messages: unknown[];
   if (source === "global") {
-    messages = (await publicSite("/chat?room=lobby&limit=60", 4000)).map(normalizedMessage);
+    messages = (await publicSite("/chat?room=lobby&limit=60", 1000)).map(normalizedMessage);
   } else {
     const user = await requireIdentity(req);
     if (source === "dm") {

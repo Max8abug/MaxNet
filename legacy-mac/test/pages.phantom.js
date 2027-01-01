@@ -68,6 +68,14 @@ var steps = [
   ["", function () { click("#page button", "Message"); }, function () { return has("are you around?", "#page"); }],
   ["sends a picture", function () { click("#extras button"); }, function () { return count("#attached img") === 1; }],
   ["", function () { type("#words", "look at this"); click("#writer button"); }, function () { return !count("#attached img") && arrived() && arrived()[0] === 320; }, "11-picture"],
+  ["shows a message at once, and leaves everything else on the screen alone", function () { type("#words", "nothing should blink"); page.evaluate(function () {
+    var place = document.querySelector("#page"), watch = window.watch = { lost: [], far: 0, was: document.querySelectorAll("#page .message").length };
+    document.addEventListener("DOMNodeRemoved", function (event) { var it = event.target; if (it.nodeType === 1 && (place.contains(it) || (document.querySelector("#chats").contains(it) && it.querySelector("img"))) && !/waiting/.test(it.className)) watch.lost.push(it.className + ":" + it.textContent.slice(0, 40)); }, true);
+    window.watching = setInterval(function () { watch.far = Math.max(watch.far, place.scrollHeight - place.scrollTop - place.clientHeight); }, 5);
+    document.querySelector("#writer").onsubmit();
+    watch.atOnce = place.textContent.indexOf("nothing should blink") >= 0 && !document.querySelector("#words").value;
+  }); }, function () { var watch = page.evaluate(function () { return window.watch; }); if (!count("#page .message.waiting") && +new Date() - began > 7000) { page.evaluate(function () { clearInterval(window.watching); }); if (!watch.atOnce || watch.lost.length || watch.far > 2) { console.log("      " + JSON.stringify(watch)); return false; } return count("#page .message") === watch.was + 1; } return false; }],
+  ["sends several in a row, in order", function () { page.evaluate(function () { var i; for (i = 1; i < 4; i++) { document.querySelector("#words").value = "row " + i; document.querySelector("#writer").onsubmit(); } }); }, function () { return !count("#page .message.waiting") && page.evaluate(function () { return document.querySelector("#page").textContent; }).indexOf("row 1row 2row 3") > 0; }],
   ["searches the messages", function () { click("#tools button"); type("#field-search", "DUSTING"); press("#field-search"); }, function () { return has("just dusting off", "#page") && !has("are you around?", "#page") && count("#page .message") === 1; }, "12-search"],
   ["", function () { click("#tools button"); }, function () { return has("are you around?", "#page") && !count("#find input"); }],
   ["looks for GIFs", function () { click("#extras .gif"); type("#field-gif", "cat"); press("#field-gif"); }, function () { return has("not set up", "#sheet") || count(".gifs img") === 3; }, "13-gifs"],
@@ -84,7 +92,7 @@ var steps = [
   ["", function () { clickIn("#members .member", given.friend, "button", "Mute"); }, function () { return has("muted", "#members"); }, "15-members"],
   ["", function () { clickIn("#members .member", given.friend, "button", "Unmute"); }, function () { return !has("muted", "#members"); }],
   ["", function () { clickIn("#members .member", given.friend, "button", "Kick"); }, function () { return !has(given.friend, "#members"); }],
-  ["writes and deletes in the new channel", function () { click("#tools button", "Back"); click("#channels .pill", "repairs"); type("#words", "delete me"); click("#writer button"); }, function () { return has("delete me", "#page .message"); }],
+  ["writes and deletes in the new channel", function () { click("#tools button", "Back"); click("#channels .pill", "repairs"); type("#words", "delete me"); click("#writer button"); }, function () { return has("delete me", "#page .message .text") && count("#page .message .bin") === 1; }],
   ["", function () { clickIn("#page .message", "delete me", ".bin"); }, function () { return !has("delete me", "#page"); }],
   ["shows the channels again after another page", function () { click("#menu .item", "News"); click("#chats .item", "Beiger"); }, function () { return count("#channels .pill") === 2; }],
   ["leaves a room", function () { click("#chats .item", given.room + " two"); click("#tools button[title^='Members']"); click("#page button", "Leave this room"); }, function () { return has("Global", "#title") && !has(given.room + " two", "#chats"); }],
@@ -114,7 +122,7 @@ var steps = [
   ["creates an account", function () { click("#me button"); click("#page button", "Create an account"); type("#field-name", "new_" + given.user); type("#field-password", given.password); type("#field-again", given.password); click("#page button.main"); }, function () { return has("new_" + given.user, "#me") && has("Global", "#title") && !has("Staff tools", "#menu"); }],
   ["shows staff their tools", function () { click("#me button"); }, function () { return has("Sign in", "#me"); }],
   ["", function () { signIn(given.admin, given.adminPassword); }, function () { return has("Staff tools", "#menu") && has(given.admin, "#me"); }],
-  ["deletes a message in Global", function () { type("#words", "a slip, " + given.user); click("#writer button"); }, function () { return has("a slip, " + given.user, "#page"); }],
+  ["deletes a message in Global", function () { type("#words", "a slip, " + given.user); click("#writer button"); }, function () { return page.evaluate(function (words) { var all = document.querySelectorAll("#page .message"), it = all[all.length - 1]; return it.textContent.indexOf(words) >= 0 && !!it.querySelector(".bin"); }, "a slip, " + given.user); }],
   ["", function () { clickIn("#page .message", "a slip, " + given.user, ".bin"); }, function () { return !has("a slip, " + given.user, "#page"); }],
   ["posts news with a picture", function () { click("#menu .item", "News"); }, function () { return count("#tools button") === 1; }],
   ["", function () { click("#tools button"); type("#field-title", "From the iMac " + given.user); type("#field-body", "Posted in 2009"); click("#page button.start"); }, function () { return count(".thumb img") === 1; }, "24-post-news"],

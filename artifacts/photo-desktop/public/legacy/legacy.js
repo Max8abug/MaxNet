@@ -27,10 +27,27 @@
     while (place.firstChild) place.removeChild(place.firstChild);
     for (var i = 0; i < inside.length; i++) if (inside[i]) place.appendChild(inside[i]);
   }
+  /** Like fill, but what is there already stays where it is. Taking a picture out and putting it back makes old browsers blink and lose their place. */
+  function settle(place, inside) {
+    var i, at = place.firstChild, next;
+    for (i = 0; i < inside.length; i++) if (inside[i]) inside[i].stays = true;
+    while (at) { next = at.nextSibling; if (!at.stays) place.removeChild(at); at = next; }
+    at = place.firstChild;
+    for (i = 0; i < inside.length; i++) if (inside[i]) {
+      inside[i].stays = false;
+      if (inside[i] === at) at = at.nextSibling; else place.insertBefore(inside[i], at);
+    }
+  }
+  var kept = {};
+  /** For one drawing of a list: gives back the piece made last time when nothing about it changed. */
+  function keeper(list) {
+    var old = kept[list] || {}, now = kept[list] = {};
+    return function (key, build) { key = JSON.stringify(key); return (now[key] = now[key] || old[key] || build()); };
+  }
   function unless(place, key, build) { // draws only what changed: pictures blink when they are drawn again
     key = JSON.stringify(key);
     if ($(place).drawnFrom === key) return;
-    $(place).drawnFrom = key; fill($(place), build());
+    $(place).drawnFrom = key; settle($(place), build());
   }
   function minute() { return Math.floor(+new Date() / 60000); }
   function svg(tag, options, inside) {
@@ -131,14 +148,16 @@
     for (i = 0; i < parts.length; i++) if (parts[i]) out.push(parts[i]);
     return (out.length > 1 ? out[0].charAt(0) + out[1].charAt(0) : String(name || "?").slice(0, 2)).toUpperCase();
   }
+  var loaded = {}; // pictures this page has shown before, which need no initials in their place
   function face(name, kind, url) { // kind: "small", or "lit" and "dim" for who is online and who isn't
     var who = url === undefined ? person(name) : null, it = make("span", { className: "face " + (kind || "") }, initials(name)), image;
     url = url || (who && who.avatarUrl);
     if (kind === "lit" || kind === "dim") it.title = kind === "lit" ? "online" : "offline";
     if (url) {
       image = make("img", { alt: "" });
-      image.onload = function () { fill(it, [image]); };
+      image.onload = function () { loaded[url] = true; if (image.parentNode !== it) fill(it, [image]); };
       image.src = local(url);
+      if (loaded[url]) fill(it, [image]);
     }
     return it;
   }
@@ -244,16 +263,19 @@
     unless("chats", [!state, view, user && user.username, all, faces, minute()], chats);
   }
   function chats() {
-    var out = [], i, one, user = state && state.user, rooms, people;
+    var out = [], i, one, user = state && state.user, rooms, people, keep = keeper("chats");
+    function chat(to, count, kind, name, about, at, url) { // kind: who is online, for people
+      return keep([to, same(view, to), count, kind, name, about, at && ago(at), url], function () { return item(to, count, face(name, kind, url), name, about, at); });
+    }
     function unreadFirst(a, b) { return (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || when(b.lastAt) - when(a.lastAt) || String(a.name).localeCompare(String(b.name)); }
     out.push(item({ kind: "chat", source: "global" }, 0, framed("global", "second"), "Global", "Everyone on MaxNet"));
     if (user) {
       rooms = state.rooms.slice().sort(unreadFirst); people = state.conversations.slice().sort(unreadFirst);
       out.push(make("div", { className: "heading" }, [icon("users"), make("span", { title: "Start a room", click: function () { go({ kind: "newroom" }); } }, icon("plus")), make("span", { click: join }, "join"), "Rooms"]));
-      for (i = 0; i < rooms.length; i++) { one = rooms[i]; out.push(item({ kind: "chat", source: "room", target: one.id }, one.unread, face(one.name, "", one.avatarUrl || null), one.name, one.members.length + (one.members.length === 1 ? " member" : " members"))); }
+      for (i = 0; i < rooms.length; i++) { one = rooms[i]; out.push(chat({ kind: "chat", source: "room", target: one.id }, one.unread, "", one.name, one.members.length + (one.members.length === 1 ? " member" : " members"), null, one.avatarUrl || null)); }
       if (!rooms.length) out.push(make("div", { className: "none soft" }, "No rooms yet. Press + to start one, or join with a code."));
       out.push(make("div", { className: "heading" }, [icon("direct"), make("span", { title: "New message", click: function () { go({ kind: "users" }); } }, icon("plus")), "Direct"]));
-      for (i = 0; i < people.length; i++) { one = people[i]; out.push(item({ kind: "chat", source: "dm", target: one.username }, one.unread, face(one.username, presence(one.username)), one.username, one.lastBody, one.lastAt)); }
+      for (i = 0; i < people.length; i++) { one = people[i]; out.push(chat({ kind: "chat", source: "dm", target: one.username }, one.unread, presence(one.username), one.username, one.lastBody, one.lastAt, (person(one.username) || {}).avatarUrl || null)); }
       if (!people.length) out.push(make("div", { className: "none soft" }, "Quiet in here. Press + to message someone."));
     } else if (state) out.push(make("div", { className: "none soft", css: "padding-top:16px" }, "Sign in to see your private rooms and messages."));
     return out;
@@ -282,7 +304,9 @@
     }
     for (var i = 0; i < all.length; i++) if (!all[i].read) unread++;
     unless("pins", [filter, all, user && user.username, minute()], function () {
-      for (var i = 0; i < all.length && out.length < 60; i++) if (filter === "all" || (filter === "unread" ? !all[i].read : all[i].kind === filter)) out.push(pin(all[i]));
+      var keep = keeper("pins");
+      function kept(one) { return keep([one, user && user.username, ago(one.createdAt)], function () { return pin(one); }); }
+      for (var i = 0; i < all.length && out.length < 60; i++) if (filter === "all" || (filter === "unread" ? !all[i].read : all[i].kind === filter)) out.push(kept(all[i]));
       return out.length ? out : [make("div", { className: "empty soft" }, "Nothing pinned here.")];
     });
     unless("filters", filter, function () {
@@ -350,8 +374,8 @@
     var words = $("words");
     drafts[draftKey()] = words.value;
     if (draftKey(to) !== draftKey()) before = view;
-    view = to; drawn = ""; atEnd = true; asked++; opened = null; lastRead = 0; latest = null; finding = null; chosen = null; aim = null;
-    fill($("page"), []); wipe("tools"); edge(); wipe("channels"); open("find", []); open("sheet", []); attach(null); $("page").scrollTop = 0;
+    view = to; drawn = ""; atEnd = true; asked++; opened = null; lastRead = 0; latest = null; finding = null; chosen = null; aim = null; kept.page = null;
+    fill($("page"), []); wipe("tools"); edge(); wipe("channels"); open("find", []); open("sheet", []); attach(null); $("page").scrollTop = 0; there = [];
     $("writer").style.display = "none";
     notice("");
     words.value = drafts[draftKey()] || "";
@@ -394,9 +418,9 @@
   var LITTLE = "max-width:420px;margin:30px auto";
   /** Pages have an icon and their line above the name, conversations a face and theirs below it. */
   function title(name, about, kind, url) {
-    var chat = view.kind === "chat";
-    fill($("title"), [document.createTextNode(shown(name))]); fill($("about"), [document.createTextNode(shown(about))]);
-    $("head").className = "bar lit-bar" + (chat ? "" : " pane") + ($("tools").firstChild ? " tooled" : "");
+    var chat = view.kind === "chat", look = "bar lit-bar" + (chat ? "" : " pane") + ($("tools").firstChild ? " tooled" : "");
+    unless("title", name, function () { return [document.createTextNode(shown(name))]; }); unless("about", about, function () { return [document.createTextNode(shown(about))]; });
+    if ($("head").className !== look) $("head").className = look;
     unless("badge", [chat, view.kind, name, kind, url], function () { return [!chat || kind === "global" ? framed(chat ? "global" : { signin: "into", signup: "into", join: "users", newroom: "users", room: "users", moderation: "shield", flagchat: "shield" }[view.kind] || ON[view.kind] || view.kind, chat ? "second" : "") : face(name, kind, url)]; });
   }
   var attached = null; // { media: a picture's data: address } or { gif, preview, title }
@@ -425,7 +449,43 @@
     open("sheet", [make("div", { className: "row" }, [press("Close", function () { open("sheet", []); }), make("div", { css: "overflow:hidden" }, find)]), found, make("div", { className: "soft" }, "GIFs by KLIPY")]);
     find.focus();
   }
-  function writer(hint, most, send, extras) { // extras: 1 for pictures, 2 for GIFs as well
+  /* Messages are shown before the site has them, and go out one after the other. */
+  var waiting = [], sending = false, sent = 0;
+  function post(text, more, to, known) {
+    waiting.push({ id: "waiting-" + (++sent), key: draftKey(), to: to, text: text, more: more, known: known, author: state.user.username, at: new Date().toISOString(), problem: "" });
+    atEnd = true; deliver(); if (latest) latest();
+  }
+  function deliver() {
+    var i, one = null;
+    for (i = 0; i < waiting.length && !one; i++) if (!waiting[i].problem && !waiting[i].gone) one = waiting[i];
+    if (sending || !one) return;
+    if (!state.user || state.user.username !== one.author) { drop(one); deliver(); return; } // signed out meanwhile
+    sending = true;
+    act({ action: "send", source: one.to.source, target: one.to.target, channel: one.to.channel, body: one.text, mediaDataUrl: one.more.media, gifUrl: one.more.gif }, function (problem) {
+      var soon = /^Please wait (\d+)s before sending/.exec(problem || ""); // Global has a short pause between messages
+      if (soon) { setTimeout(function () { sending = false; deliver(); }, soon[1] * 1000); return; }
+      sending = false; one.problem = problem || ""; one.gone = problem ? 0 : +new Date(); deliver();
+      if (one.key !== draftKey()) { if (!problem) drop(one); } else if (problem) { if (latest) latest(); } else page();
+    });
+  }
+  function queued() { var out = [], i; for (i = 0; i < waiting.length; i++) out.push(waiting[i].id, waiting[i].problem); return out; }
+  var ours = {}; // pictures sent from here, which needn't be fetched again
+  function drop(one) { var left = [], i; for (i = 0; i < waiting.length; i++) if (waiting[i] !== one) left.push(waiting[i]); waiting = left; }
+  /** What the site doesn't have yet. A message is there once one from the same person arrived that wasn't there before. */
+  function unsent(all) {
+    var out = [], taken = {}, i, j, one, found, mine = [], id;
+    for (i = 0; i < waiting.length; i++) if (waiting[i].key === draftKey() && state.user && waiting[i].author === state.user.username) mine.push(waiting[i]);
+    for (i = 0; i < mine.length; i++) {
+      one = mine[i]; found = null;
+      for (j = 0; j < all.length && !found && !one.problem; j++) if (all[j].author === one.author && !one.known[all[j].id] && !taken[all[j].id]) found = all[j].id;
+      if (found) { taken[found] = true; if (one.more.media) ours[found] = one.more.media; }
+      if (found && one.gone) { drop(one); for (id = 0; id < waiting.length; id++) waiting[id].known[found] = true; }
+      else if (one.gone && +new Date() - one.gone > 15000) drop(one); // somebody deleted it at once
+      else if (!found) out.push(one);
+    }
+    return out;
+  }
+  function writer(hint, most, send, extras, quick) { // extras: 1 for pictures, 2 for GIFs as well; quick: doesn't wait for the site
     unless("extras", extras || 0, function () { return [extras ? small("image", "Send a picture", pick) : null, extras > 1 ? press("GIF", gifs, "small gif", { title: "Search GIFs" }) : null]; });
     $("box").className = "extras" + (extras || 0);
     $("writer").style.display = "block"; dress();
@@ -434,6 +494,7 @@
     $("writer").onsubmit = function () {
       var text = words.value.replace(/^\s+|\s+$/g, "").slice(0, most), key = draftKey();
       if ((!text && !attached) || button.disabled) return false;
+      if (quick) { send(text, null, attached || {}); drafts[key] = ""; words.value = ""; if ($("notice").style.display !== "none") notice(""); if (attached) attach(null); return false; }
       button.disabled = true;
       send(text, function (problem) {
         button.disabled = false;
@@ -454,9 +515,12 @@
       if (problem) { if (!drawn) fill($("page"), [empty("No answer.", problem)]); else notice(problem); return; }
       if (drawn && $("notice").style.display !== "none") notice("");
       latest = function () {
-        var now = JSON.stringify([answer, can, finding]) + minute(), place = $("page"), top = place.scrollTop;
+        var now = JSON.stringify([answer, can, finding, queued()]) + minute(), place = $("page"), top = place.scrollTop, mark = place.firstChild, from;
         if (now === drawn) return;
-        drawn = now; fill(place, draw(answer)); place.scrollTop = top;
+        while (mark && mark.offsetTop + mark.offsetHeight <= top) mark = mark.nextSibling; // what somebody reading older messages is looking at
+        from = mark ? mark.offsetTop : 0;
+        drawn = now; settle(place, draw(answer));
+        place.scrollTop = mark && mark.parentNode === place ? top + mark.offsetTop - from : top;
         follow();
       };
       latest();
@@ -489,7 +553,7 @@
 
   var draw = {
     chat: function () {
-      var user = state && state.user, here = room(), list = channels(here), channel = null, i, path = "messages?source=" + view.source, name, about, kind = "global", url, most = 500, canDelete = view.source === "global" && !!may.canDeleteMessages;
+      var user = state && state.user, here = room(), list = channels(here), channel = null, i, path = "messages?source=" + view.source, name, about, kind = "global", url, most = 500, canDelete = view.source === "global" && !!may.canDeleteMessages, keep;
       if (view.source === "room") {
         if (!state) return;
         if (!here) { title("Room", ""); fill($("page"), [empty("That room is gone.", "You may have left it, or it was removed.")]); return; }
@@ -516,11 +580,31 @@
           view.source === "dm" ? small("users", "Profile", visit(view.target)) : null];
       });
       if (user && $("writer").style.display === "none") writer("Say something in " + name, most, function (text, done, more) {
-        act({ action: "send", source: view.source, target: view.target || undefined, channel: channel ? channel.id : undefined, body: text, mediaDataUrl: more.media, gifUrl: more.gif }, done);
-      }, 2);
+        var known = {}, i; for (i = 0; i < there.length; i++) known[there[i].id] = true;
+        post(text, more, { source: view.source, target: view.target || undefined, channel: channel ? channel.id : undefined }, known);
+      }, 2, true);
       function erase(one) { return bin("this message from " + one.author, view.source === "global" ? gone("/chat/" + one.id) : function (done) { act({ action: "deleteMessage", source: "room", target: here.id, channel: channel.id, messageId: one.id }, done); }); }
+      function message(one, first) {
+        var mine = !!user && one.author === user.username, it = keep([one, first, canDelete, mine, first && (person(one.author) || {}).avatarUrl], function () {
+          var age = first ? make("small", {}, "") : null;
+          var made = make("div", { className: "message" + (first ? " first" : "") }, [canDelete ? erase(one) : null, first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, mine ? "mine" : ""), " ", age]) : null,
+            one.roomInvite ? invitation(one.roomInvite, mine) : one.body ? words(one.body) : null, picture(one.imageUrl && ours[one.id] || one.imageUrl), one.videoUrl ? make("div", { className: "soft" }, "[A video, for newer computers]") : null]);
+          made.age = age;
+          return made;
+        });
+        if (it.age && it.age.said !== ago(one.createdAt)) { it.age.said = ago(one.createdAt); say(it.age, it.age.said); }
+        return it;
+      }
+      function unsaid(one, first) {
+        return keep([one.id, first, one.problem], function () {
+          return make("div", { className: "message waiting" + (first ? " first" : "") }, [first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, "mine"), " ", make("small", {}, "just now")]) : null, one.text ? words(one.text) : null,
+            one.more.media || one.more.gif ? picture(one.more.media || one.more.gif) : null,
+            one.problem ? make("div", { className: "error" }, ["Not sent. " + one.problem + " ", press("Try again", function () { one.problem = ""; deliver(); latest(); }), " ", press("Discard", function () { drop(one); latest(); })]) : null]);
+        });
+      }
       show(function (done) { call("GET", path, null, done); }, function (all) {
-        var out = [], before, one, first, looking = (finding || "").toLowerCase(), shownToo = [];
+        var out = [], before, one, first, looking = (finding || "").toLowerCase(), shownToo = [], late = unsent(all);
+        there = all; keep = keeper("page");
         if (looking) {
           for (i = 0; i < all.length; i++) if ((all[i].author + "\n" + all[i].body).toLowerCase().indexOf(looking) >= 0) shownToo.push(all[i]);
           all = shownToo;
@@ -529,12 +613,17 @@
         for (i = 0; i < all.length; i++) {
           one = all[i];
           first = !before || before.author !== one.author || when(one.createdAt) - when(before.createdAt) > 300000;
-          out.push(make("div", { className: "message" + (first ? " first" : "") }, [canDelete ? erase(one) : null, first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, user && one.author === user.username ? "mine" : ""), " ", make("small", {}, ago(one.createdAt))]) : null,
-            one.roomInvite ? invitation(one.roomInvite, user && one.author === user.username) : one.body ? words(one.body) : null, picture(one.imageUrl), one.videoUrl ? make("div", { className: "soft" }, "[A video, for newer computers]") : null]));
+          out.push(message(one, first));
           before = one;
         }
+        for (i = 0; i < late.length && !looking; i++) {
+          one = late[i];
+          first = !before || before.author !== one.author || when(one.at) - when(before.createdAt) > 300000;
+          out.push(unsaid(one, first));
+          before = { author: one.author, createdAt: one.at };
+        }
         read(channel);
-        if (out.length) out.push(make("div", { className: "end" }));
+        if (out.length) out.push(keep("end", function () { return make("div", { className: "end" }); }));
         return out.length ? out : [empty("Blank page.", "Nobody has said anything here yet. Be first.")];
       });
     },
@@ -973,7 +1062,7 @@
     });
   }
   function page() { draw[view.kind](); }
-  var opened = null, lastRead = 0;
+  var opened = null, lastRead = 0, there = []; // the messages of the conversation that is open
   function read(channel) {
     opened = channel;
     if (+new Date() - lastRead < 3000) return;
@@ -1049,6 +1138,6 @@
   window.onresize = function () { edge(); follow(); };
   setInterval(clock, 1000);
   setInterval(refresh, 15000);
-  setInterval(function () { if (view.kind === "chat" || view.kind === "network" || view.kind === "thread") page(); }, 5000);
+  setInterval(function () { if (view.kind === "chat" || view.kind === "network" || view.kind === "thread") page(); }, 3000);
   setInterval(watchGlobal, 10000);
 }());
