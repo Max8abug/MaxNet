@@ -39,6 +39,11 @@ public class PushService extends FirebaseMessagingService {
         } catch (RuntimeException error) { MainActivity.note("no push: " + error); }
     }
 
+    /** Google or the site can turn this phone away at first. Without this, calls wouldn't ring until someone opened the app again. */
+    static void retry(Context context) {
+        if (prefs(context).getBoolean("signedIn", false) && !prefs(context).contains("pushToken")) follow(context, true);
+    }
+
     private static void tell(Context context, String token, boolean on) {
         new Thread(() -> {
             try {
@@ -46,7 +51,7 @@ public class PushService extends FirebaseMessagingService {
                 Alerts.ask(Site.PHONE, on ? cookie() : null, new JSONObject().put("token", token).put("on", on));
                 if (on) prefs(context).edit().putString("pushToken", token).apply();
                 MainActivity.note("push is " + (on ? "on" : "off"));
-            } catch (Exception error) { MainActivity.note("push not told: " + error); } // again when the app next opens
+            } catch (Exception error) { MainActivity.note("push not told: " + error); } // the job tries again
         }).start();
     }
 

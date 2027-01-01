@@ -37,10 +37,15 @@ assert(port, printed.slice(-3000));
 const local = `http://localhost:${port}`;
 // The phone reaches the site through this, so the test can cut it off.
 const open = new Set();
-let cut = false, offered = null;
+let cut = false, offered = null, refusing = true, refused = 0;
 const relay = net.createServer((from) => {
   if (cut) { from.destroy(); return; }
   const to = net.connect(port, "localhost");
+  from.on("data", (text) => { // turns the phone away when it first says where pushes go
+    if (!refusing || !text.toString("latin1", 0, 64).startsWith("POST /companion/api/desktop/phone")) return;
+    refused++; from.unpipe(to); to.destroy();
+    from.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+  });
   from.on("data", (text) => { // the copy offers no app, so the test does that itself
     if (!offered || !text.toString("latin1", 0, 16).startsWith("GET /api/android")) return;
     const file = text.includes("MaxNet.apk") ? readFileSync(offered.file) : Buffer.from(JSON.stringify({ app: { code: offered.code, version: offered.version, size: 1 } }));
@@ -74,6 +79,7 @@ const ringing = () => /isForeground=true/.test(shell(`dumpsys activity services 
 let pushes = 0;
 // In the background: it ends only once the app has dealt with it, for which this test has to pass on what the app asks the site.
 const push = () => shell(`su 0 am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver --es google.message_id test-${Date.now()}-${++pushes} --es google.delivered_priority high --es google.original_priority high --es look 1 >/dev/null 2>&1 &`);
+const pushLog = () => shell("logcat -d -s maxnet:I | grep -i push || true");
 const press = (key) => shell(`input keyevent ${key}`);
 const allow = (id) => device.tap({ res: `com.android.permissioncontroller:id/${id}` }, { timeout: 20_000 });
 const picture = (name) => device.screenshot({ path: path.join(output, `${name}.png`) });
@@ -108,8 +114,9 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await until("the app", inFront);
   await signedIn();
   await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
-  // Google's own part of Android gives the app an address for pushes, and the app tells the site.
-  await until("the phone to be known to the site", () => shell("logcat -d -s maxnet:I").includes("push is on"), 90).catch((error) => { throw new Error(error.message + ": " + shell("logcat -d -s maxnet:I | grep -i push || true")); });
+  // Google's own part of Android gives the app an address for pushes, and the app tells the site, which refuses for now.
+  await until("the phone to tell the site", () => refused > 0, 90).catch((error) => { throw new Error(error.message + ": " + pushLog()); });
+  assert.doesNotMatch(pushLog(), /push is on/);
   await wait(1500); await picture("2-signed-in");
 });
 test("the account page opens inside, and its Quit returns to Social", async () => {
@@ -154,6 +161,11 @@ test("messages are announced while it is closed, without making anyone look onli
   shell("cmd statusbar collapse");
   shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000);
   assert.equal(notes().length, count, "nothing is announced twice");
+});
+test("a phone that was turned away at first gets pushes without being opened", async () => {
+  assert(!inFront()); refusing = false;
+  await until("the phone to be known to the site", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000); return pushLog().includes("push is on"); }, 90)
+    .catch((error) => { throw new Error(error.message + ": " + pushLog()); });
 });
 test("tapping several folded together shows them in the Pinboard", async () => {
   shell("cmd statusbar expand-notifications"); await wait(1500);
@@ -465,6 +477,7 @@ try {
     } finally { clearTimeout(late); }
   }
   console.log(shell("logcat -d -s maxnet:I | tail -200"));
+  if (failed) console.log(shell("logcat -d | grep -E 'GCM|Checkin|FirebaseM|FirebaseI|AUTHENTICATION_FAILED' | tail -60 || true"));
   if (failed) console.log(shell("logcat -d -t 400 | grep -E 'AndroidRuntime|chromium' | tail -60 || true"));
 } finally {
   relay.close();

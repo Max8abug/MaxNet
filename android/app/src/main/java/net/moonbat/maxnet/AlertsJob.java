@@ -51,6 +51,7 @@ public class AlertsJob extends JobService {
         String cookie = CookieManager.getInstance().getCookie(Site.ALERTS);
         MainActivity.note("looks for messages" + (MainActivity.visible ? ", but is open" : cookie == null ? ", but is signed out" : ""));
         if (MainActivity.visible || cookie == null) return false;
+        PushService.retry(this);
         work = new Thread(() -> {
             try { Alerts.look(this, cookie); } catch (Exception error) { MainActivity.note("no messages: " + error); } // the next run catches up
             try { if (!MainActivity.visible) Updates.announce(this); } catch (Exception error) { MainActivity.note("no update: " + error); }
