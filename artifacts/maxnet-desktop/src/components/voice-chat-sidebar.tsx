@@ -6,6 +6,8 @@ import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { FullscreenImage } from "@/components/fullscreen-image";
 import { cn } from "@/lib/utils";
+import { MessageStatus } from "@/components/message-status";
+import { useWithWaiting } from "@/lib/sending";
 import { ChatComposer } from "@/components/chat-composer";
 
 export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState["rooms"][number]; state?: DesktopState; onLogin: () => void }) {
@@ -19,9 +21,10 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
   const username = state?.user?.username;
   const params: GetMessagesParams = { source: "room", target: room.id, channel: selected || undefined };
   const messages = useGetMessages(params, {
-    query: { queryKey: getGetMessagesQueryKey(params), enabled: !!selected, refetchInterval: 4000 },
+    query: { queryKey: getGetMessagesQueryKey(params), enabled: !!selected, refetchInterval: 2000 },
   });
-  const lastId = messages.data?.at(-1)?.id;
+  const list = useWithWaiting(params, messages.data, username);
+  const lastId = list.at(-1)?.id;
 
   useEffect(() => {
     if (!channels.some(channel => channel.id === selected)) setSelected(channels[0]?.id ?? "");
@@ -35,11 +38,11 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
   useEffect(() => {
     if (!selected || !username) return;
     runRef.current({ action: "markRead", source: "room", target: room.id, channel: selected }).catch(() => {});
-  }, [room.id, selected, username]);
+  }, [room.id, selected, username, room.unread > 0]);
 
   return (
     <>
-    <aside className="flex min-h-[270px] min-w-0 flex-col border-t-2 border-foreground bg-card/35 lg:min-h-0 lg:border-l-2 lg:border-t-0" data-testid="voice-text-sidebar">
+    <aside className="flex min-h-[270px] min-w-0 flex-col bg-card/35 lg:min-h-0 lg:border-l-2 lg:border-foreground" data-testid="voice-text-sidebar">
       <header className="flex items-center gap-2 border-b border-foreground/20 px-3 py-2.5">
         <Hash className="h-4 w-4 shrink-0 text-muted-foreground" />
         {channels.length > 1 ? (
@@ -67,9 +70,9 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
                 <p>Couldn't load channel messages.</p>
                 <button className="mt-1 underline" onClick={() => messages.refetch()}>Try again</button>
               </div>
-            ) : !messages.data?.length ? (
+            ) : !list.length ? (
               <p className="py-6 text-center text-xs text-muted-foreground">No messages yet. Say hello.</p>
-            ) : messages.data.map(message => {
+            ) : list.map(message => {
               const author = state?.users.find(user => user.username === message.author);
               return (
                 <article key={message.id} className="flex min-w-0 gap-2" data-testid={"voice-text-message-" + message.id}>
@@ -82,6 +85,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
                     {message.body && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body}</p>}
                     {message.imageUrl && <><FullscreenImage src={message.imageUrl} alt={"picture from " + message.author} className="mt-1"><img src={message.imageUrl} alt="" className="max-h-32 rounded-lg border border-foreground/30" loading="lazy" /></FullscreenImage>{message.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                     {message.videoUrl && <video src={message.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-32 max-w-full rounded-lg border border-foreground/30" />}
+                    {"waiting" in message && <MessageStatus message={message} />}
                   </div>
                 </article>
               );
@@ -90,7 +94,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
 
           {state?.user ? (
             <ChatComposer source="room" target={room.id} channel={selected} placeholder="Message the room…"
-              authenticated variant="compact" maxLength={2000} testId="voice-text" />
+              author={state.user.username} variant="compact" maxLength={2000} testId="voice-text" />
           ) : (
             <form className="border-t border-foreground/20 p-2.5">
               <button type="button" onClick={onLogin} className="w-full rounded-xl border border-dashed border-foreground/40 px-2 py-2 text-xs font-semibold hover:bg-background">Sign in to chat</button>

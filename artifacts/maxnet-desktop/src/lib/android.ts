@@ -1,13 +1,35 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { View } from "./maxnet";
 
 // The private line to the Android app around this page (android/.../MainActivity.java).
 // Everywhere else nothing ever arrives here.
-type Heard = { type: "open"; source: string; target?: string; channel?: string; id?: string } | { type: "back" } | { type: "leaveVoice" };
+type Heard = { type: "open"; source: string; target?: string; channel?: string; id?: string } | { type: "back" } | { type: "leaveVoice" } | { type: "canUpdate" } | { type: "update"; result: UpdateResult };
+export type UpdateResult = "none" | "found" | "failed";
 
 let port: MessagePort | null = null;
 let hear: ((message: Heard) => void) | null = null;
 const latest = new Map<string, object>();
+
+export const APP_VERSION = /\bMaxNetApp\/([\w.]+)/.exec(navigator.userAgent)?.[1] ?? null;
+let canUpdate = false;
+const askers = new Set<(result: UpdateResult | null) => void>();
+
+/** Lets someone look for a newer app by hand. When there is one, the app itself offers it. */
+export function useAppUpdate() {
+  const [able, setAble] = useState(canUpdate), [result, setResult] = useState<UpdateResult | "looking" | null>(null);
+  useEffect(() => {
+    const hearResult = (next: UpdateResult | null) => { setAble(canUpdate); if (next) setResult(next); };
+    askers.add(hearResult);
+    hearResult(null);
+    return () => { askers.delete(hearResult); };
+  }, []);
+  useEffect(() => {
+    if (result !== "looking") return undefined;
+    const timer = setTimeout(() => setResult("failed"), 50_000);
+    return () => clearTimeout(timer);
+  }, [result]);
+  return { able, result, check: () => { setResult("looking"); port?.postMessage('{"type":"checkUpdate"}'); } };
+}
 
 const send = (message: { type: string }) => {
   latest.set(message.type, message);
@@ -19,7 +41,12 @@ if (/\bMaxNetApp\//.test(navigator.userAgent)) {
     // The app itself has no window. A video or other page in a frame does.
     if (event.data !== "maxnet-app" || event.source || !event.ports[0]) return;
     port = event.ports[0];
-    port.onmessage = ({ data }) => hear?.(JSON.parse(data));
+    port.onmessage = ({ data }) => {
+      const message = JSON.parse(data) as Heard;
+      if (message.type === "canUpdate") { canUpdate = true; askers.forEach((tell) => tell(null)); }
+      else if (message.type === "update") askers.forEach((tell) => tell(message.result));
+      else hear?.(message);
+    };
     port.postMessage('{"type":"ready"}');
     for (const type of ["voice", "user"]) if (latest.has(type)) port.postMessage(JSON.stringify(latest.get(type)));
   });

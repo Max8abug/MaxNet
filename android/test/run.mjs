@@ -146,10 +146,12 @@ test("Back closes a dialog, then a page, then the app", async () => {
 });
 test("messages are announced while it is closed, without making anyone look online", async () => {
   const seen = async () => (await ask("admin", "GET", "/api/users")).find((user) => user.username === ANN).lastSeen;
+  await wait(4000); // what the page asked while the app was still sliding away counts as being there
   const before = await seen();
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "are you there?" });
   await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "global", body: `hello @${ANN}` });
-  await wait(16_000); // the site keeps the public chat for 15 seconds
+  // The site keeps the public chat for 15 seconds, and writes down when somebody was there at most every 30.
+  await wait(Math.max(16_000, Date.parse(before) + 32_000 - Date.now()));
   // The emulator's Wi-Fi drops out at times. A phone would look again later, and so does this.
   await until("both notifications", async () => {
     shell(`cmd jobscheduler run -f ${APP} 1`); await wait(5000);
@@ -163,7 +165,8 @@ test("messages are announced while it is closed, without making anyone look onli
   assert.equal(notes().length, count, "nothing is announced twice");
 });
 test("a phone that was turned away at first gets pushes without being opened", async () => {
-  assert(!inFront()); refusing = false;
+  refusing = false; // first, or everything after this fails too when this does
+  assert(!inFront());
   await until("the phone to be known to the site", async () => { shell(`cmd jobscheduler run -f ${APP} 1`); await wait(4000); return pushLog().includes("push is on"); }, 90)
     .catch((error) => { throw new Error(error.message + ": " + pushLog()); });
 });
@@ -239,7 +242,7 @@ test("someone calls, and answering starts the call", async () => {
   const call = await ring("accept");
   await until("the call", calling); assert.equal(await state(call), "answered");
   await id("text-call-with").waitFor(); await picture("6b-on-a-call");
-  await id("button-voice-disconnect").click();
+  await id("button-voice-leave").click();
   await until("the end", async () => !calling() && (await state(call)) === "ended");
 });
 let bobs;
@@ -283,7 +286,7 @@ test("it lights up a locked phone, and answering there starts the call", async (
     await until("the call", calling, 40); assert.equal(await callState(call), "answered");
     assert(!ringing());
     await id("text-call-with").waitFor(); await picture("6e-answered");
-    await wait(1000); await id("button-voice-disconnect").click();
+    await wait(1000); await id("button-voice-leave").click();
     await until("the end", async () => !calling() && (await callState(call)) === "ended");
   } finally { shell("locksettings clear --old 2580"); }
 });
@@ -423,6 +426,14 @@ if (process.env.NEWER_APKS) {
     }, 90).finally(() => console.log(`      ${version}: Android asked ${asked.join(", ") || "nothing"}`));
     return asked;
   };
+  test("looks for a newer version when someone asks", async () => {
+    offered = null; await id("tab-you").click();
+    assert.match(await id("text-app-version").textContent(), /^Version \d+\.\d+\.\d+/);
+    await id("button-check-update").click(); await page.getByText("You have the newest version.").waitFor(); await picture("11-no-update");
+    offer("0.2.0"); await id("button-check-update").click();
+    await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture("11-asked-update");
+    press("BACK"); await id("tab-chats").click();
+  });
   test("a newer version is offered and installs", async () => {
     await update("0.2.0");
     await until("a notification to open it again", () => notes().join().includes("now version 0.2.0")); await picture("11-updated");

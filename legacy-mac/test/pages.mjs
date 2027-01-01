@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { largePicture, setUp } from "./people.mjs";
+import { largePicture, setUp, sidewaysPhoto } from "./people.mjs";
 
 const output = path.join(path.dirname(fileURLToPath(import.meta.url)), "output");
 rmSync(output, { recursive: true, force: true });
@@ -28,6 +28,7 @@ phantom.stdout.on("data", async (text) => {
       for (const one of invites) await act("friend", { action: "joinRoom", code: one.inviteCode });
     }
     else if (line === "DO flag") await act("friend", { action: "send", source: "global", body: `kys, friend of ${user}` });
+    else if (line === "DO photo") await act("friend", { action: "send", source: "dm", target: user, body: "from my phone", mediaDataUrl: sidewaysPhoto });
     else if (line === "DO report") {
       const sent = (await ask("friend", "GET", `/api/dms/${user}`)).find((one) => one.fromUser === user);
       await ask("friend", "POST", "/api/dms/report", { messageId: sent.id, reason: `reported by a test ${user}` });

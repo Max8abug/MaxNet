@@ -81,7 +81,8 @@ export default function Home() {
   const voice = useVoice(user?.username);
   const calls = useCalls(user?.username, voice);
   const { start } = calls;
-  const caller = useMemo(() => user && { me: user.username, start: (name: string) => void start(name) }, [user?.username, start]);
+  const ending = useRef(calls.hangUp); ending.current = calls.hangUp;
+  const caller = useMemo(() => user && { me: user.username, start: (name: string) => { setView({ kind: "chat", source: "dm", target: name }); void start(name); }, current: calls.current, hangUp: () => void ending.current() }, [user?.username, start, calls.current]); // eslint-disable-line react-hooks/exhaustive-deps
   const { run } = useAct();
   const onYou = view.kind === "pane" && view.pane === "settings";
   useAndroidApp({
@@ -116,6 +117,9 @@ export default function Home() {
     : view.pane === "moderation" ? <ModerationPane state={state} capabilities={capabilities} capabilitiesLoading={capabilityQuery.isLoading} capabilitiesError={capabilityQuery.error} retryCapabilities={() => capabilityQuery.refetch()} />
     : <SettingsPane state={state} onLogin={login} />;
 
+  // The screen of the call says all of this itself, and so does the one to join it from.
+  const atLobby = !voice.active && view.kind === "chat" && view.source === "room" && !!state?.rooms.some((room) => room.id === view.target && room.channels.some((one) => one.id === view.channel && one.kind === "voice"));
+  const atCall = atLobby || view.kind === "chat" && !!voice.active && (view.source === "room" ? view.target === voice.active.room && view.channel === voice.active.channel : view.source === "dm" && calls.current?.with === view.target);
   const picker = <ConversationPicker state={state} view={view} setView={setView} signedIn={!!user} onLogin={login} onCreate={() => setCreateOpen(true)} onJoin={() => setJoinOpen(true)} />;
   const statusLine = (
           <p className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] font-bold" data-testid="status-connection">
@@ -145,7 +149,6 @@ export default function Home() {
     ] as const;
     const current = screen !== "view" ? screen : onYou ? "you" : tab;
     const inChat = screen === "view" && view.kind === "chat";
-    const atCall = inChat && view.source === "room" && !!voice.active && view.target === voice.active.room && view.channel === voice.active.channel;
     return (
       <CallContext.Provider value={caller}><div className="flex h-[100dvh] flex-col overflow-hidden bg-card" data-testid="phone-layout">
         {screen !== "view" && (
@@ -181,7 +184,7 @@ export default function Home() {
               </PhoneBack.Provider>
             )}
         </div>
-        {!atCall && <div className="shrink-0 empty:hidden [&>*]:mt-2"><VoiceBar voice={voice} calls={calls} state={state} setView={setView} /></div>}
+        {!(inChat && atCall) && <div className="shrink-0 empty:hidden [&>*]:mt-2"><VoiceBar voice={voice} calls={calls} state={state} setView={setView} /></div>}
         {/* A conversation gets the whole screen, above all with the keyboard open. */}
         {!inChat && (
           <nav className="grid shrink-0 grid-cols-4 border-t-2 border-foreground bg-card" aria-label="Main">
@@ -200,6 +203,7 @@ export default function Home() {
     );
   }
 
+  const wide = atCall && !!voice.active; // a call takes the Pinboard's place as well
   return (
     <CallContext.Provider value={caller}><div className="flex min-h-[100dvh] flex-col gap-3 p-3 lg:grid lg:h-[100dvh] lg:grid-cols-[272px_minmax(0,1fr)_300px] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden">
       {/* clock, upper left */}
@@ -245,19 +249,19 @@ export default function Home() {
       {/* conversation picker */}
       <aside className="sticker order-3 flex max-h-[45vh] min-h-0 flex-col rounded-2xl bg-sidebar pt-2 lg:order-none lg:max-h-none">
         {picker}
-        <VoiceBar voice={voice} calls={calls} state={state} setView={setView} />
+        {!atCall && <VoiceBar voice={voice} calls={calls} state={state} setView={setView} />}
       </aside>
 
       {/* main box */}
-      <main className="sticker order-2 flex h-[75vh] min-h-0 flex-col overflow-hidden rounded-2xl bg-card lg:order-none lg:h-auto">
+      <main className="sticker order-2 flex h-[75vh] min-h-0 flex-col overflow-hidden rounded-2xl bg-card lg:order-none lg:h-auto" style={wide ? { gridColumn: "span 2" } : undefined}>
         {notice}
         <div key={view.kind === "pane" ? view.pane : "chat"} className="pop min-h-0 flex-1">{main}</div>
       </main>
 
       {/* notifications */}
-      <aside className="sticker order-4 flex max-h-[60vh] min-h-0 flex-col rounded-2xl bg-sidebar lg:order-none lg:max-h-none" data-testid="column-notifications" aria-label={unreadN + " unread notifications"}>
+      {!wide && <aside className="sticker order-4 flex max-h-[60vh] min-h-0 flex-col rounded-2xl bg-sidebar lg:order-none lg:max-h-none" data-testid="column-notifications" aria-label={unreadN + " unread notifications"}>
         <NotificationsColumn state={state} setView={setView} signedIn={!!user} />
-      </aside>
+      </aside>}
 
       {dialogs}
     </div></CallContext.Provider>

@@ -198,10 +198,13 @@ export async function publicSite(path: string, ttl = 15000): Promise<any> {
   return task;
 }
 
+// The site names its own files without its address, which a companion running elsewhere has to add.
+const onSite = (url: unknown) => typeof url !== "string" ? null : url.startsWith("/api/") && !siteConnection() ? SITE_URL + url : url;
+
 export const normalizedUser = (u: any) => ({
   username: String(u.username),
   online: !!u.lastSeen && Date.now() - new Date(u.lastSeen).getTime() < 5 * 60_000,
-  avatarUrl: typeof u.avatarUrl === "string" ? u.avatarUrl : null,
+  avatarUrl: onSite(u.avatarUrl),
   bio: typeof u.bio === "string" ? u.bio : null,
   timeZone: typeof u.timeZone === "string" ? u.timeZone : null,
   servicePreference: u.servicePreference === "website" || u.servicePreference === "companion_app" || u.servicePreference === "both"
@@ -213,7 +216,7 @@ export const normalizedUser = (u: any) => ({
 export const normalizedMessage = (m: any) => ({
   id: String(m.id), author: String(m.author ?? m.fromUser ?? ""), body: String(m.body ?? ""),
   createdAt: new Date(m.createdAt).toISOString(),
-  imageUrl: typeof m.imageUrl === "string" ? m.imageUrl : null,
-  videoUrl: typeof m.videoUrl === "string" ? m.videoUrl : null,
+  imageUrl: onSite(m.imageUrl),
+  videoUrl: onSite(m.videoUrl),
   ...(m.roomInvite ? { roomInvite: m.roomInvite } : {}),
 });

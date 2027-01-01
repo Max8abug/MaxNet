@@ -98,7 +98,7 @@ export function DMs({ initialPeer }: { initialPeer?: string } = {}) {
       void loadConversations();
     };
     void tick();
-    const timer = setInterval(tick, 4000);
+    const timer = setInterval(tick, 2000);
     return () => { alive = false; clearInterval(timer); };
   }, [selection]);
 

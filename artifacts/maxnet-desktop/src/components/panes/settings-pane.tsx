@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { DesktopState } from "@workspace/api-client-react";
-import { Settings2, Loader2, LogOut, Globe } from "lucide-react";
+import { Settings2, Loader2, LogOut, Globe, RotateCw } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
 import { ProfileAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs, SCREENS } from "@/lib/maxnet";
 import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
+import { APP_VERSION, useAppUpdate } from "@/lib/android";
 import { useNarrow } from "@/lib/phone";
 import { useToast } from "@/hooks/use-toast";
 
@@ -72,9 +73,27 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
            <Row label="24-hour clock" sub="Switch the desk clock off AM/PM."><Switch checked={prefs.h24} onCheckedChange={(v) => upd({ h24: v })} data-testid="switch-24h" /></Row>
            <Row label="Compact messages" sub="Tighter spacing in chats."><Switch checked={prefs.compact} onCheckedChange={(v) => upd({ compact: v })} data-testid="switch-compact" /></Row>
         </section>
+        {APP_VERSION && <AppVersion />}
         {state?.siteUrl && <p className="text-center font-mono text-xs text-muted-foreground">connected to {state.siteUrl}</p>}
       </div>
     </PaneFrame>
+  );
+}
+function AppVersion() {
+  const { able, result, check } = useAppUpdate();
+  const said = !able ? "It looks for a newer version by itself." : result === "looking" ? "Looking…" : result === "none" ? "You have the newest version." : result === "failed" ? "Couldn't look just now. Try again in a moment."
+    : result === "found" ? "There is a newer version. Your phone is asking about it." : "It also looks by itself, about once an hour.";
+  return (
+    <section className="rounded-2xl border-2 border-foreground bg-card p-5" data-testid="section-app-version">
+      <h3 className="font-display text-xl font-extrabold">MaxNet app</h3>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <div className="min-w-[10rem] flex-1">
+          <p className="font-semibold" data-testid="text-app-version">Version {APP_VERSION}</p>
+          <p className={"text-xs " + (result === "failed" ? "text-destructive" : "text-muted-foreground")} role="status" data-testid="text-app-update">{said}</p>
+        </div>
+        {able && <button type="button" disabled={result === "looking"} onClick={check} className="sticker sticker-hover flex min-h-11 items-center gap-2 px-4 text-sm font-bold" data-testid="button-check-update">{result === "looking" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}Check for updates</button>}
+      </div>
+    </section>
   );
 }
 function Row({ label, sub, children }: { label: string; sub: string; children: React.ReactNode }) {

@@ -9,6 +9,7 @@ import { sendPushToUser } from "../lib/push";
 import { expandEmojiShortcodes } from "../lib/emoji-shortcodes";
 import { appStorage } from "../lib/app-storage";
 import { chatMediaId, chatMediaMime, newChatMediaKey, parseChatAttachment } from "../lib/chat-attachments";
+import { avatarLink, linked, sendEmbedded } from "../lib/embedded-media";
 import { invitesIn, onMessageSent } from "../lib/room-invites";
 import { normalizeGifUrl } from "../lib/gif-links";
 
@@ -19,24 +20,25 @@ onMessageSent((from, to, text, title, url) => {
   void sendPushToUser(to, { title, body: text, tag: `dm:${from}`, kind: "dm", url }).catch(() => {});
 });
 
-function dmsWithMediaUrl<T extends { imageObjectKey?: string | null; videoObjectKey?: string | null; imageUrl?: string | null; videoUrl?: string | null }>(row: T) {
+function dmsWithMediaUrl<T extends { id: number; imageObjectKey?: string | null; videoObjectKey?: string | null; imageUrl?: string | null; videoUrl?: string | null }>(row: T) {
   const { imageObjectKey, videoObjectKey, ...publicRow } = row;
   const imageId = chatMediaId("dms", imageObjectKey);
   const videoId = chatMediaId("dms", videoObjectKey);
   return {
     ...publicRow,
-    imageUrl: imageId ? `/api/dms/media/${imageId}` : publicRow.imageUrl,
-    videoUrl: videoId ? `/api/dms/media/${videoId}` : publicRow.videoUrl,
+    imageUrl: imageId ? `/api/dms/media/${imageId}` : linked(publicRow.imageUrl, `/api/dms/embedded/${row.id}/image`),
+    videoUrl: videoId ? `/api/dms/media/${videoId}` : linked(publicRow.videoUrl, `/api/dms/embedded/${row.id}/video`),
   };
 }
 
 router.get("/dms/contacts", requireAuth, async (_req, res) => {
-  res.json(await db.select({
+  const contacts = await db.select({
     username: usersTable.username,
     avatarUrl: usersTable.avatarUrl,
     rank: usersTable.rank,
     isAdmin: usersTable.isAdmin,
-  }).from(usersTable));
+  }).from(usersTable);
+  res.json(contacts.map((one) => ({ ...one, avatarUrl: avatarLink(one.username, one.avatarUrl) })));
 });
 
 async function groupForUser(id: number, username: string) {
@@ -188,6 +190,21 @@ router.delete("/dms/moderation/messages/:id", requireAdmin, async (req, res) => 
   res.json({ ok: true });
 });
 
+async function mayRead(message: typeof dmsTable.$inferSelect, username: string): Promise<boolean> {
+  if (!message.groupId) return message.fromUser === username || message.toUser === username;
+  const [member] = await db.select({ username: dmGroupMembersTable.username }).from(dmGroupMembersTable).where(and(
+    eq(dmGroupMembersTable.groupId, message.groupId), eq(dmGroupMembersTable.username, username),
+  )).limit(1);
+  return !!member;
+}
+
+router.get("/dms/embedded/:id/:kind", requireAuth, async (req, res) => {
+  const id = Number(req.params.id);
+  const [message] = Number.isSafeInteger(id) && id > 0 && id < 2 ** 31 ? await db.select().from(dmsTable).where(eq(dmsTable.id, id)).limit(1) : [];
+  if (!message || !(await mayRead(message, req.session.username!))) { res.status(404).end(); return; }
+  sendEmbedded(req, res, req.params.kind === "video" ? message.videoUrl : message.imageUrl, false);
+});
+
 router.get("/dms/media/:id", requireAuth, async (req, res) => {
   const id = String(req.params.id || "");
   const mime = chatMediaMime(id);
@@ -200,17 +217,7 @@ router.get("/dms/media/:id", requireAuth, async (req, res) => {
     [message] = await db.select().from(dmsTable).where(eq(dmsTable.videoObjectKey, `dms/${imageKey}`)).limit(1);
     objectKey = message?.videoObjectKey;
   }
-  if (!message || !objectKey) { res.status(404).end(); return; }
-  if (message.groupId) {
-    const [member] = await db.select({ username: dmGroupMembersTable.username }).from(dmGroupMembersTable).where(and(
-      eq(dmGroupMembersTable.groupId, message.groupId),
-      eq(dmGroupMembersTable.username, req.session.username!),
-    )).limit(1);
-    if (!member) { res.status(404).end(); return; }
-  } else if (message.fromUser !== req.session.username && message.toUser !== req.session.username) {
-    res.status(404).end();
-    return;
-  }
+  if (!message || !objectKey || !(await mayRead(message, req.session.username!))) { res.status(404).end(); return; }
   res.setHeader("Content-Type", mime);
   res.setHeader("Content-Disposition", "inline");
   res.setHeader("X-Content-Type-Options", "nosniff");

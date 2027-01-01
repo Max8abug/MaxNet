@@ -3,10 +3,10 @@ import { pool } from "@workspace/db";
 import { VoiceActionBody, GetVoiceEventsQueryParams, GetVoiceEventsResponse } from "../validation";
 import { identity, requireIdentity, HttpError, type Identity } from "../lib/maxnet";
 import { CALL_ROOM, answerCall, callAccess, callsOf, endCall, startCall } from "../lib/calls";
-import { channelAccess, ensureRoomNotMuted, isRoomMuted } from "../lib/companion";
+import { channelAccess, roomAccess, ensureRoomNotMuted, isRoomMuted } from "../lib/companion";
 
 const router: IRouter = Router();
-const voiceAccess = (user: Identity, room: string, channel: string) => room === CALL_ROOM ? callAccess(user, channel) : channelAccess(user, room, channel, "voice");
+export const voiceAccess = (user: Identity, room: string, channel: string) => room === CALL_ROOM ? callAccess(user, channel) : channelAccess(user, room, channel, "voice");
 
 router.get("/desktop/call", async (req, res): Promise<void> => {
   const user = await identity(req);
@@ -21,6 +21,16 @@ router.post("/desktop/call", async (req, res): Promise<void> => {
   if (typeof id !== "string" || !["accept", "decline", "end"].includes(String(action))) throw new HttpError(400, "Invalid call.");
   if (action === "end") await endCall(user, id); else await answerCall(user, id, action === "accept");
   res.json({ ok: true });
+});
+
+/** Who is in each voice channel of a room, for its members. */
+router.get("/desktop/voice/people", async (req, res): Promise<void> => {
+  const user = await requireIdentity(req), room = typeof req.query.room === "string" ? req.query.room : "";
+  await roomAccess(user, room);
+  const { rows } = await pool.query(`SELECT channel_id,array_agg(username ORDER BY username) AS people FROM companion_voice_peers
+    WHERE room_id=$1 AND last_seen>now()-interval '35 seconds' GROUP BY channel_id`, [room]);
+  res.setHeader("Cache-Control", "no-store");
+  res.json(Object.fromEntries(rows.map((row) => [row.channel_id, row.people])));
 });
 
 router.get("/desktop/voice", async (req, res): Promise<void> => {

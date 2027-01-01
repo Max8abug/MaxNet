@@ -12,7 +12,7 @@ import { largePicture, setUp } from "./people.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url)), output = path.join(here, "output"), folder = mkdtempSync(path.join(tmpdir(), "maxnet-app-"));
 mkdirSync(output, { recursive: true });
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const { user, friend, password, room, act } = await setUp(process.env.SITE);
+const { user, friend, password, room, ask, act } = await setUp(process.env.SITE);
 async function until(what, check, seconds = 25) {
   let last;
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(250)) { last = await check(); if (last) return last; }
@@ -58,7 +58,12 @@ const tests = {
     await choose("large.png", largePicture(2600, 1300));
     assert.equal(await until("the picture, ready to send", () => about("#attached img")), "2048,1024,data:image/jpeg;");
     await js(`document.querySelector("#writer").onsubmit();""`);
-    assert.match(await until("the picture in the conversation", () => about("#page .picture")), /^2048,1024,http/); await picture("app-picture");
+    assert.match(await until("the picture in the conversation", () => about("#page .picture")), /^2048,1024,/); await picture("app-picture");
+    await until("it to be sent", () => js(`document.querySelectorAll("#page .message").length && !document.querySelectorAll("#page .waiting").length ? "yes" : ""`));
+    // The page goes on showing its own copy, so this asks for what the others get.
+    const sent = (await ask("friend", "GET", `/api/dms/${user}`)).filter((one) => one.fromUser === user && one.imageUrl).pop();
+    await js(`window.served=new Image();served.src=${JSON.stringify(sent.imageUrl)};""`);
+    await until("the site's copy", async () => (await js(`[served.naturalWidth,served.naturalHeight].join()`)) === "2048,1024");
   },
   "makes a profile picture square": async () => {
     await press("#menu .item", "Settings"); await until("the button", () => text("#mypicture button")); await press("#mypicture button", "Change picture");
