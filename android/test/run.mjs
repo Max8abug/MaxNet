@@ -254,18 +254,26 @@ test("it stops when the caller gives up, and says who called", async () => {
   await until("the missed call", () => notes().join().includes(`Missed call from ${BOB}`), 15);
 });
 test("it lights up a locked phone, and answering there starts the call", async () => {
-  press("SLEEP"); await wait(3000);
-  const call = await callAnn(); push();
-  await until("the call screen", () => /CallActivity/.test(front()) && /mWakefulness=Awake/.test(shell("dumpsys power")), 20);
-  await wait(1500); await picture("6d-locked");
-  assert.match(shell("dumpsys window"), /isKeyguardShowing=true|mDreamingLockscreen=true|mShowingLockscreen=true/, "still locked");
-  await device.tap({ text: /^(Answer|ANSWER)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
-  await until("the app", () => inFront() && /MainActivity/.test(front()), 20);
-  await until("the call", calling, 40); assert.equal(await callState(call), "answered");
-  assert(!ringing());
-  await id("text-call-with").waitFor(); await picture("6e-answered");
-  await wait(1000); await id("button-voice-disconnect").click();
-  await until("the end", async () => !calling() && (await callState(call)) === "ended");
+  shell("locksettings set-pin 2580");
+  try {
+    press("POWER");
+    await until("the lock", () => /deviceLocked=1/.test(shell("dumpsys trust"))); await wait(2000);
+    const call = await callAnn(); push();
+    await until("the call screen", () => /CallActivity/.test(front()) && /mWakefulness=Awake/.test(shell("dumpsys power")), 20);
+    await wait(1500); await picture("6d-locked");
+    assert.match(shell("dumpsys trust"), /deviceLocked=1/, "still locked");
+    await device.tap({ text: /^(Answer|ANSWER)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
+    await wait(3000); await picture("6d-pin");
+    assert.equal(await callState(call), "ringing", "not answered before the phone is unlocked");
+    shell("input text 2580"); press("ENTER");
+    await until("the app", () => inFront() && /MainActivity/.test(front()), 20);
+    assert.match(shell("dumpsys trust"), /deviceLocked=0/);
+    await until("the call", calling, 40); assert.equal(await callState(call), "answered");
+    assert(!ringing());
+    await id("text-call-with").waitFor(); await picture("6e-answered");
+    await wait(1000); await id("button-voice-disconnect").click();
+    await until("the end", async () => !calling() && (await callState(call)) === "ended");
+  } finally { shell("locksettings clear --old 2580"); }
 });
 test("attaching opens the phone's picker", async () => {
   await id("button-phone-back").click();
