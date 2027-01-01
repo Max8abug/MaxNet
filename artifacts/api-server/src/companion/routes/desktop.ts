@@ -18,7 +18,8 @@ import {
   setRoomModerator, moderateRoomMember,
   deleteRoomMessage, upsertNotification, updateNewsNotifications, notificationsFor, markRead,
 } from "../lib/companion";
-import { MISSED_TEXT } from "../lib/calls";
+import { MISSED_TEXT, callsOf } from "../lib/calls";
+import { wakePhones } from "../../lib/phone-push";
 import { INVITE_TEXT, invitePerson, inviteText } from "../../lib/room-invites";
 
 const router: IRouter = Router();
@@ -102,6 +103,7 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
             const escaped = member.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
             if (new RegExp(`(^|\\s)@${escaped}(?=$|\\s|[.,!?:;])`, "i").test(body)) {
               await upsertNotification({ id: `room:${rows[0].id}`, userId: member.user_id, kind: "mention", title: `${user.username} mentioned you`, body, source: "room", target, channel });
+              void wakePhones({ id: member.user_id }, true);
             }
           }
         } catch (error) {
@@ -182,6 +184,7 @@ router.post("/desktop/action", async (req, res): Promise<void> => {
         const person = await invitePerson(user, name, { id: target, name: room.name }, code);
         if ("error" in person) throw new HttpError(400, person.error);
         await upsertNotification({ id: `invite:${code}`, userId: person.id, kind: "invite", title: `Invitation to ${room.name}`, body: `${user.username} invited you to join their room.`, source: "room", target, inviteCode: code });
+        void wakePhones({ id: person.id }, true); // again, now that there is something to show
         res.json({ ok: true, id: person.username });
         return;
       }
@@ -364,18 +367,19 @@ async function fillInbox(user: Identity, news: ReturnType<typeof newsItem>[], co
   }
 }
 
-// What the phone app asks for while it is closed: only what has not been read.
+// What the phone app asks for while it is closed: who is calling, and only what has not been read.
 router.get("/desktop/alerts", async (req, res): Promise<void> => {
   inBackground();
   const user = await identity(req);
   if (!user) { res.json({ user: null, alerts: [] }); return; }
+  const { incoming } = await callsOf(user);
   const [news, chat, conversations] = await Promise.all([
     publicSite("/news", 60000), publicSite("/chat?room=lobby&limit=100", 15000), conversationsOf(req),
   ]);
   await fillInbox(user, news.map(newsItem), conversations, chat);
   const alerts = (await notificationsFor(user)).filter((n) => !n.read)
     .map(({ id, kind, title, body, source, target, channel, createdAt }: any) => ({ id, kind, title, body, source, target, channel: channel ?? null, createdAt }));
-  res.json({ user: user.username, alerts });
+  res.json({ user: user.username, call: incoming, alerts });
 });
 
 router.get("/desktop/state", async (req, res): Promise<void> => {

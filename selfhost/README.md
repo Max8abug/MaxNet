@@ -119,6 +119,10 @@ Replit previews use their App Storage bucket instead. Creating a bucket in
 Replit does not provision storage on your own server or transfer files there.
 Development and self-hosted production uploads remain separate.
 
+The Android app's calls and instant notifications need a private key from Firebase in
+`~/.local/share/photo-desktop/firebase-key.json` (see `android/README.md`). It is not in
+the site's backups.
+
 Companion GIF search is optional. After KLIPY issues a partner app key, set
 `KLIPY_APP_KEY` in `selfhost/.env` and restart the site. Search requests and GIF
 media load directly from KLIPY in the user's app; MaxNet does not proxy or cache

@@ -15,7 +15,7 @@ const { _android } = createRequire(import.meta.url)("playwright");
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", ".."), output = path.join(here, "output");
 mkdirSync(output, { recursive: true });
-const APP = "net.moonbat.maxnet.debug", PASSWORD = "phone-password-1", ADMIN = "Max8abug", ANN = "PhoneAnn";
+const APP = "net.moonbat.maxnet.debug", PASSWORD = "phone-password-1", ADMIN = "Max8abug", ANN = "PhoneAnn", BOB = "PhoneBob";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const adb = (...args) => execFileSync("adb", args, { encoding: "utf8", maxBuffer: 1e8 });
 const shell = (command) => adb("shell", command);
@@ -69,6 +69,10 @@ const front = () => shell("dumpsys activity activities | grep -m1 -E 'topResumed
 const inFront = () => front().includes(APP);
 const notes = () => shell("dumpsys notification --noredact").split("NotificationRecord(").filter((note) => note.includes(`pkg=${APP}`));
 const calling = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}/net.moonbat.maxnet.CallService`));
+const ringing = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}/net.moonbat.maxnet.RingService`));
+/** What the phone does when Google's push arrives. Sending a real one needs the site owner's key, so this hands the app the same thing Google's part of Android would. */
+let pushes = 0;
+const push = () => shell(`su 0 am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver --es google.message_id test-${Date.now()}-${++pushes} --es google.delivered_priority high --es google.original_priority high --es look 1`);
 const press = (key) => shell(`input keyevent ${key}`);
 const allow = (id) => device.tap({ res: `com.android.permissioncontroller:id/${id}` }, { timeout: 20_000 });
 const picture = (name) => device.screenshot({ path: path.join(output, `${name}.png`) });
@@ -103,6 +107,8 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await until("the app", inFront);
   await signedIn();
   await until("the job", () => shell("dumpsys jobscheduler").includes(`${APP}/net.moonbat.maxnet.AlertsJob`));
+  // Google's own part of Android gives the app an address for pushes, and the app tells the site.
+  await until("the phone to be known to the site", () => shell("logcat -d -s maxnet:I").includes("push is on"), 90).catch((error) => { throw new Error(error.message + ": " + shell("logcat -d -s maxnet:I | grep -i push || true")); });
   await wait(1500); await picture("2-signed-in");
 });
 test("the account page opens inside, and its Quit returns to Social", async () => {
@@ -170,6 +176,14 @@ test("tapping a single one opens that conversation", async () => {
   await page.getByText("second message").last().waitFor();
   await wait(1000); await picture("4-conversation");
 });
+test("a push brings a message within seconds", async () => {
+  press("HOME"); await until("the app to leave", () => !inFront()); await wait(1500);
+  await ask("admin", "POST", "/companion/api/desktop/action", { action: "send", source: "dm", target: ANN, body: "right away" });
+  const began = Date.now(); push();
+  await until("the notification", () => notes().join().includes("right away"), 15);
+  console.log(`      after ${Date.now() - began} ms`);
+  launch(); await until("the app", inFront);
+});
 let room;
 test("voice asks for the microphone and goes on in the background", async () => {
   room = await ask("ann", "POST", "/companion/api/desktop/action", { action: "createRoom", name: "Phone room" });
@@ -214,6 +228,39 @@ test("someone calls, and answering starts the call", async () => {
   await id("text-call-with").waitFor(); await picture("6b-on-a-call");
   await id("button-voice-disconnect").click();
   await until("the end", async () => !calling() && (await state(call)) === "ended");
+});
+const callAnn = async () => (await ask("bob", "POST", "/companion/api/desktop/call", { action: "start", to: ANN })).id;
+const callState = async (call) => (await ask("bob", "GET", `/companion/api/desktop/call?id=${call}`)).state;
+test("a call rings while the app is closed, and can be declined there", async () => {
+  press("HOME"); await until("the app to leave", () => !inFront()); await wait(1500);
+  const call = await callAnn(); push();
+  await until("ringing", () => ringing() && notes().join().includes(BOB), 15);
+  await wait(1500); await picture("6c-rings");
+  await device.tap({ text: "Decline" }, { timeout: 15_000 });
+  await until("declined", async () => (await callState(call)) === "declined");
+  await until("quiet", () => !ringing() && !notes().some((note) => note.includes("channel=ring")));
+  assert(!inFront(), "nothing opens");
+});
+test("it stops when the caller gives up, and says who called", async () => {
+  const call = await callAnn(); push();
+  await until("ringing", ringing, 15);
+  await ask("bob", "POST", "/companion/api/desktop/call", { action: "end", id: call }); push();
+  await until("quiet", () => !ringing(), 15);
+  await until("the missed call", () => notes().join().includes(`Missed call from ${BOB}`), 15);
+});
+test("it lights up a locked phone, and answering there starts the call", async () => {
+  press("SLEEP"); await wait(3000);
+  const call = await callAnn(); push();
+  await until("the call screen", () => /CallActivity/.test(front()) && /mWakefulness=Awake/.test(shell("dumpsys power")), 20);
+  await wait(1500); await picture("6d-locked");
+  assert.match(shell("dumpsys window"), /isKeyguardShowing=true|mDreamingLockscreen=true|mShowingLockscreen=true/, "still locked");
+  await device.tap({ text: /^(Answer|ANSWER)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
+  await until("the app", () => inFront() && /MainActivity/.test(front()), 20);
+  await until("the call", calling, 40); assert.equal(await callState(call), "answered");
+  assert(!ringing());
+  await id("text-call-with").waitFor(); await picture("6e-answered");
+  await id("button-voice-disconnect").click();
+  await until("the end", async () => !calling() && (await callState(call)) === "ended");
 });
 test("attaching opens the phone's picker", async () => {
   await id("button-phone-back").click();
@@ -324,6 +371,7 @@ test("signing out stops the notifications", async () => {
   await id("tab-you").click();
   await id("button-logout").click();
   await id("button-open-login").waitFor();
+  await until("the site to forget this phone", () => shell("logcat -d -s maxnet:I").includes("push is off"), 30);
   await until("the job to stop", () => !shell("dumpsys jobscheduler").match(new RegExp(`JOB #\\S+: \\S+ ${APP}/net\\.moonbat\\.maxnet\\.AlertsJob`)));
 });
 
@@ -370,6 +418,7 @@ let failed = 0;
 try {
   await ask("admin", "POST", "/api/auth/signup", { username: ADMIN, password: PASSWORD });
   await ask("ann", "POST", "/api/auth/signup", { username: ANN, password: PASSWORD });
+  await ask("bob", "POST", "/api/auth/signup", { username: BOB, password: PASSWORD });
   // A slow emulator's home screen can stop responding, and the box about it covers the app.
   shell("settings put global hide_error_dialogs 1");
   adb("reverse", "tcp:3000", `tcp:${relay.address().port}`);

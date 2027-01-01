@@ -58,7 +58,7 @@ const GLOBE = [["globe_notes", "globeNotesTable"]] as const;
 // to be backed up or listed here, so a new table cannot be forgotten silently.
 export const EXCLUDED_TABLES = [
   "session", "storage_cleanup", "push_subscriptions", "expo_push_tokens",
-  "maxos_sync_codes", "pixel_board_cooldowns", "companion_voice_peers", "companion_voice_signals", "companion_calls",
+  "maxos_sync_codes", "pixel_board_cooldowns", "companion_voice_peers", "companion_voice_signals", "companion_calls", "companion_phones",
   // Worked out again from the posts themselves.
   "moderation_flags", "moderation_cursors",
 ];

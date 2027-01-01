@@ -25,7 +25,7 @@ if (/\bMaxNetApp\//.test(navigator.userAgent)) {
   });
 }
 
-interface Page { username: string | undefined; loaded: boolean; inCall: boolean; setView: (view: View) => void; leaveVoice: () => void; back: () => boolean; showPinboard: () => void; markRead: (id: string) => void }
+interface Page { username: string | undefined; loaded: boolean; inCall: boolean; setView: (view: View) => void; leaveVoice: () => void; back: () => boolean; showPinboard: () => void; markRead: (id: string) => void; answer: (call: string) => void }
 
 export function useAndroidApp(page: Page) {
   const current = useRef(page);
@@ -34,7 +34,7 @@ export function useAndroidApp(page: Page) {
   useEffect(() => { send({ type: "voice", on: page.inCall } as { type: string }); }, [page.inCall]);
   useEffect(() => {
     hear = (message) => {
-      const { setView, leaveVoice, back, showPinboard, markRead } = current.current;
+      const { setView, leaveVoice, back, showPinboard, markRead, answer } = current.current;
       if (message.type === "leaveVoice") leaveVoice();
       else if (message.type === "back") {
         const open = document.querySelector("[role=dialog][data-state=open],[role=alertdialog][data-state=open],[role=menu][data-state=open],[role=listbox][data-state=open]");
@@ -43,6 +43,7 @@ export function useAndroidApp(page: Page) {
       } else if (message.type === "open") {
         port?.postMessage('{"type":"opened"}');
         const { source, target, channel, id } = message;
+        if (source === "call") { if (id) answer(id); return; } // answered on the phone's own screen
         if (source === "news") setView({ kind: "pane", pane: "news" });
         else if (source === "dm" && target) setView({ kind: "chat", source, target });
         else if (source === "room" && target) setView({ kind: "chat", source, target, channel });

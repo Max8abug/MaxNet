@@ -8,10 +8,9 @@ What the app adds to the web page:
 
 - **Voice in the background.** A call goes on with the screen off or another app
   open, with a notification that has a Leave button.
-- **Notifications** for direct messages, mentions, invitations and news. The app
-  asks the site about every 15 minutes while it is closed; Android can make that
-  longer to save battery. Nothing goes through Google or anyone else. Instant
-  notifications would need a push service.
+- **Notifications** within seconds for direct messages, mentions, invitations and
+  news, and **calls that ring** while the app is closed or the phone is locked.
+  See "Waking the phone" below.
 - Photo and video uploads, full-screen YouTube, and the Back button.
 
 Only Social and the account page open inside. Other links open in the browser.
@@ -58,4 +57,22 @@ GitHub runs it for every change here and keeps the test app and screenshots
   signed in (`Updates.java`). It installs the update itself. Android asks before the first one.
 - After someone allows notifications, the app asks once to be exempt from Android's battery saving. Otherwise Android checks
   for messages ever more rarely in apps that are seldom opened.
-- Calls ring while MaxNet is open. While it is closed, a missed call is announced with the next check.
+
+## Waking the phone
+
+The site wakes phones through Google's push service, Firebase Cloud Messaging
+(`PushService.java`, and `artifacts/api-server/src/lib/phone-push.ts` on the site).
+The push says only "look": not who wrote or called, nor what. The app then asks the
+site. Google learns which phone was woken, and when.
+
+- The app belongs to the Firebase project in `res/values/firebase.xml`. That is public.
+- The site needs that project's private key (Firebase console > Project settings >
+  Service accounts) as `~/.local/share/photo-desktop/firebase-key.json`, or wherever
+  `FIREBASE_KEY_FILE` says. Never commit or share it. The site finds it within a
+  minute, without a restart. `/companion/api/desktop/phone` then says `"ready":true`.
+- Without the key, or on phones without Google Play services, the app looks by
+  itself about every 15 minutes, and calls ring only while MaxNet is open.
+- A phone is known only while someone is signed in on it.
+- `RingService.java` rings, and stops when the call is over. On a locked phone
+  `CallActivity.java` fills the screen; answering needs the phone unlocked, because
+  the app opens on people's messages.

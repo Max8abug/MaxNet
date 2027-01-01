@@ -371,6 +371,7 @@ public class MainActivity extends Activity {
         web.onResume();
         web.resumeTimers();
         AlertsJob.clear(this);
+        RingService.stop(this); // the page rings now
         checkForUpdate(false);
     }
 

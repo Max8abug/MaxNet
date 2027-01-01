@@ -121,3 +121,10 @@ export const appCalls = pgTable("companion_calls", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   answeredAt: timestamp("answered_at", { withTimezone: true }),
 }, (t) => [index("companion_call_people").on(t.calleeId, t.callerId, t.createdAt)]);
+
+/** Phones with the Android app, and where Google's push service reaches them. */
+export const appPhones = pgTable("companion_phones", {
+  token: text("token").primaryKey(),
+  userId: integer("user_id").notNull(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("companion_phone_owner").on(t.userId)]);

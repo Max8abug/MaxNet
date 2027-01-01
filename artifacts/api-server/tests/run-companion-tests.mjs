@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 
 process.env.KLIPY_APP_KEY = "";
+process.env.FIREBASE_KEY_FILE = "/nowhere/firebase-key.json";
 const directory = await mkdtemp(path.join(tmpdir(), "maxnet-companion-"));
 let server;
 let postgresStarted = false;
@@ -73,6 +74,11 @@ export const pool = {query: async (sql) => {
   assert.equal(res.headers.get("x-maxnet-service"), "companion");
   res = await request("/companion/api/desktop/gif-config");
   assert.deepEqual(await res.json(), { enabled: false, appKey: null });
+  // Phones: nobody can be woken without a key, and only members' phones are kept.
+  assert.deepEqual(await (await request("/companion/api/desktop/phone")).json(), { ready: false });
+  const phone = (body) => request("/companion/api/desktop/phone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  assert.equal((await phone({ token: "x".repeat(40), on: true })).status, 401);
+  for (const body of [{}, { token: "short", on: true }, { token: "x".repeat(40) }, { token: "no spaces here please, thank you", on: false }]) assert.equal((await phone(body)).status, 400);
   // GIFs for old Macs: only for members, and only from KLIPY.
   assert.equal((await request("/companion/api/desktop/gifs?q=cat")).status, 401);
   for (const url of ["https://evil.example/a.gif", "http://static.klipy.com/a.gif", "https://static.klipy.com/a.html", "http://127.0.0.1/a.gif"])
@@ -321,7 +327,7 @@ export const pool = {query: async (sql) => {
   const psql = ["-h", directory, "-p", "55487", "-U", "companion_test", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"];
   command("psql", psql, `CREATE TABLE website_sentinel (value text); INSERT INTO website_sentinel VALUES ('preserved');\nBEGIN;\n${companionSchema}\nCOMMIT;\nBEGIN;\n${companionSchema}\nCOMMIT;`);
   const rows = command("psql", psql, "SELECT value FROM website_sentinel; SELECT count(*) FROM pg_tables WHERE tablename LIKE 'companion_%';");
-  assert.equal(rows.trim(), "preserved\n13");
+  assert.equal(rows.trim(), "preserved\n14");
   command("psql", psql, `INSERT INTO companion_rooms (id,name,owner_id,owner,avatar_media_key,avatar_media_type)
     VALUES ('room-test','Test room',1,'owner','companion-room-avatar/test.png','image/png');
     INSERT INTO companion_members (room_id,user_id,username) VALUES
