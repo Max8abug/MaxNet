@@ -620,3 +620,6 @@ background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .03
 .call-control:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px;}
 .call-bar{border:2px solid hsl(var(--foreground) / .6);background:hsl(var(--card));color:hsl(var(--card-foreground));}
 @media (prefers-reduced-motion:reduce){.talking .meter i{animation:none}}
+
+/* On an iPhone's Home Screen: clear of the bar at the bottom, and of the camera when it lies on its side. Zero everywhere else. */
+.phone-layout{padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}

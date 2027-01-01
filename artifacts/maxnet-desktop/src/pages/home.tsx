@@ -12,6 +12,8 @@ import { VoiceBar } from "@/components/voice-bar";
 import { LoginDialog } from "@/components/login-dialog";
 import { IN_ANDROID_APP, IN_BROWSER, useSharedAccount } from "@/lib/account";
 import { useAndroidApp } from "@/lib/android";
+import { INSTALLED, useHomeScreen } from "@/lib/home-screen";
+import { HomeScreenHint } from "@/components/home-screen-card";
 import { CreateRoomDialog, JoinRoomDialog } from "@/components/room-dialogs";
 import { MxAvatar } from "@/components/mx-avatar";
 import { NewsPane } from "@/components/panes/news-pane";
@@ -102,6 +104,7 @@ export default function Home() {
   const online = !!state?.connected && !st.isError;
   const status = st.isLoading ? "connecting" : !health.isError && online ? "online" : "offline";
   const unreadN = (state?.notifications ?? []).filter((n) => !n.read).length;
+  useHomeScreen({ username: user?.username, loaded: !!state?.connected && (!!user || !state.notice) && !st.isError, unread: unreadN, refresh: () => void st.refetch() });
   const navItems = capabilities?.canOpen
     ? [...TOP, { id: "moderation" as const, label: "Staff tools", icon: ShieldCheck }]
     : TOP;
@@ -150,7 +153,7 @@ export default function Home() {
     const current = screen !== "view" ? screen : onYou ? "you" : tab;
     const inChat = screen === "view" && view.kind === "chat";
     return (
-      <CallContext.Provider value={caller}><div className="flex h-[100dvh] flex-col overflow-hidden bg-card" data-testid="phone-layout">
+      <CallContext.Provider value={caller}><div className="phone-layout flex h-[100dvh] flex-col overflow-hidden bg-card" data-testid="phone-layout">
         {screen !== "view" && (
           <header className="titlebar flex shrink-0 items-center gap-3 border-b-2 border-foreground px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -158,14 +161,14 @@ export default function Home() {
               {statusLine}
             </div>
             {!user && <button onClick={login} className="flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-foreground bg-card px-3 text-sm font-bold text-foreground" data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>}
-            {IN_BROWSER && !IN_ANDROID_APP && (
+            {IN_BROWSER && !IN_ANDROID_APP && !INSTALLED && (
               <a href="/" title="Quit to the monitor room" className="flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-foreground bg-card px-3 text-sm font-bold text-foreground" data-testid="link-quit"><Power className="h-4 w-4 text-destructive" strokeWidth={3} aria-hidden="true" />Quit</a>
             )}
           </header>
         )}
         {notice}
         <div className="min-h-0 flex-1">
-          {screen === "chats" ? <div className="h-full bg-sidebar pt-2">{picker}</div>
+          {screen === "chats" ? <div className="flex h-full flex-col bg-sidebar pt-2"><HomeScreenHint signedIn={!!user} /><div className="min-h-0 flex-1">{picker}</div></div>
             : screen === "pinboard" ? <div className="h-full bg-sidebar" data-testid="column-notifications"><NotificationsColumn state={state} setView={setView} signedIn={!!user} /></div>
             : screen === "explore" ? (
               <div className="scroll-thin h-full overflow-y-auto overscroll-contain p-3">
@@ -241,7 +244,7 @@ export default function Home() {
         ) : (
           <button onClick={login} className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-foreground bg-card px-2 py-2 text-xs font-bold text-foreground transition " data-testid="button-open-login"><LogIn className="h-4 w-4" />Sign in</button>
         )}
-        {IN_BROWSER && !IN_ANDROID_APP && (
+        {IN_BROWSER && !IN_ANDROID_APP && !INSTALLED && (
           <a href="/" title="Quit to the monitor room" className="flex flex-col items-center gap-0.5 rounded-xl border-2 border-foreground bg-card px-2.5 py-1.5 text-xs font-bold text-foreground transition " data-testid="link-quit"><Power className="h-5 w-5 text-destructive" strokeWidth={3} aria-hidden="true" />Quit</a>
         )}
       </section>

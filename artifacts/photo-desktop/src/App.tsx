@@ -20,6 +20,9 @@ import { MaxOsSetupSync } from "@/components/MaxOsSetupSync";
 import { NEW_GAME_PORTS } from "@/lib/game-ports";
 
 /** Stands in when a room or the account terminal cannot be downloaded, so visitors still get the desktop. */
+/** In MaxNet Social on a phone's Home Screen, where this page belongs to it and there is no monitor room. */
+const onHomeScreen = () => (navigator as { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+
 function RoomUnavailable({ onEnter, onGone }: { onEnter: () => void; onGone?: () => void; onAccount?: () => void; onHidden?: () => void; onVideos?: () => void; onModerate?: () => void; onQuit?: () => void; onDoor?: () => void }) {
   useEffect(() => { onEnter(); onGone?.(); }, []);
   return <></>;
@@ -259,7 +262,7 @@ function SiteEntry() {
   if (location === "/account") {
     return (
       <Suspense key="account" fallback={<div className="fixed inset-0 bg-black" />}>
-        <AccountTerminal onEnter={enterDesktop} onQuit={() => navigate(ROOM_PATH)} />
+        <AccountTerminal onEnter={enterDesktop} onQuit={() => { if (onHomeScreen()) window.location.assign("/companion/"); else navigate(ROOM_PATH); }} />
       </Suspense>
     );
   }

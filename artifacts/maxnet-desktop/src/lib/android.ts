@@ -10,6 +10,9 @@ let port: MessagePort | null = null;
 let hear: ((message: Heard) => void) | null = null;
 const latest = new Map<string, object>();
 
+/** For a notification tapped in the app on a Home Screen (home-screen.ts), which means the same. */
+export const hearFrom = (message: Heard) => hear?.(message);
+
 export const APP_VERSION = /\bMaxNetApp\/([\w.]+)/.exec(navigator.userAgent)?.[1] ?? null;
 let canUpdate = false;
 const askers = new Set<(result: UpdateResult | null) => void>();

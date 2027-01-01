@@ -145,6 +145,13 @@ export function DesktopDownloadDialog({ onClose }: Props) {
                   <span className="text-xs opacity-70">Open this on your phone. Allow installing apps from your browser when it asks.</span>
                 </> : <span className="text-xs opacity-60">The phone app isn't ready yet. Try again in a few minutes.</span>}
             </section>
+            <section className="win98-inset bg-[#fffdf7] p-2 flex flex-col gap-1.5" aria-label="iPhone and iPad">
+              <div className="flex items-baseline justify-between gap-2">
+                <strong>iPhone and iPad</strong>
+                <span className="text-xs opacity-70">iOS 16.4 or newer for notifications</span>
+              </div>
+              <span className="text-xs">Nothing to download. Open <a className="underline break-all" href="/companion/">{window.location.host}/companion/</a> in Safari on it, tap Share, then "Add to Home Screen".</span>
+            </section>
             {platforms.map((platform) => {
               const assets = release?.assets.filter((asset) => matchesPlatform(asset, platform.id)) ?? [];
               return (

@@ -13,6 +13,16 @@
     <meta name="twitter:title" content="MaxNet Desktop" />
     <meta name="twitter:description" content="Your MaxNet community, on your desktop." />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
+    <meta name="theme-color" content="#020a04" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MaxNet" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <script>
+      // On an iPhone's Home Screen the page reaches under the bar at the bottom. index.css keeps clear of it.
+      if (navigator.standalone) document.querySelector("meta[name=viewport]").content += ", viewport-fit=cover";
+    </script>
   </head>
   <body>
     <div id="root"></div>

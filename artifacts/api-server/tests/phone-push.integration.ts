@@ -4,10 +4,11 @@ import { createVerify, generateKeyPairSync } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import webpush from "web-push";
 import { pool } from "@workspace/db";
 import { ensureCompanionSchema } from "../src/companion/schema";
 import { ensureSchema } from "../src/lib/ensure-schema";
-import { addPhone, phonePushReady, removePhone, wakePhones } from "../src/lib/phone-push";
+import { addPhone, browserToken, phonePushReady, removePhone, wakePhones } from "../src/lib/phone-push";
 import { sendPushToUser } from "../src/lib/push";
 
 const file = path.join(tmpdir(), `firebase-${process.pid}.json`);
@@ -30,6 +31,7 @@ globalThis.fetch = async (url: any, options: any) => {
 };
 const settled = async () => { for (let last = -1; last !== sent.length;) { last = sent.length; await new Promise((done) => setTimeout(done, 150)); } };
 const tokens = async () => (await pool.query("SELECT token,user_id FROM companion_phones ORDER BY token")).rows;
+let identity = ""; const details = webpush.setVapidDetails; (webpush as any).setVapidDetails = (who: string, ...keys: [string, string]) => { identity = who; details(who, ...keys); };
 try {
   await ensureSchema(); await ensureCompanionSchema();
   const person = async (name: string) => (await pool.query("INSERT INTO users (username,password_hash) VALUES ($1,'x') RETURNING id", [name])).rows[0].id as number;
@@ -69,5 +71,21 @@ try {
   await removePhone(phone(1));
   for (let n = 1; n <= 12; n++) await addPhone(ann, phone(n));
   assert.equal((await tokens()).length, 10); assert.equal((await tokens())[0].token, phone(3), "the oldest go");
+
+  // MaxNet Social on a Home Screen, woken through its browser. The push service is played by this test too.
+  const browser = (endpoint: string) => ({ endpoint, expirationTime: null, keys: { p256dh: Buffer.alloc(65, 4).toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") } });
+  const apple = "https://web.push.apple.com/QGuQyavXutnMH-abcdef";
+  for (const bad of ["http://web.push.apple.com/abcdefghijkl", "https://web.push.apple.com.evil.example/abcdefghijkl", "https://127.0.0.1/abcdefghijklmn", "https://evil.example/web.push.apple.com/abcdef", "https://web.push.apple.com@evil.example/abcdefgh"]) assert.equal(browserToken(browser(bad)), null, bad);
+  assert.equal(browserToken({ endpoint: apple, keys: { p256dh: "short", auth: "x" } }), null); assert.equal(browserToken(null), null);
+  const woken: any[] = []; let refuse = 0;
+  (webpush as any).sendNotification = async (subscription: any, text: string, options: any) => { woken.push({ subscription, text, options }); if (refuse) throw Object.assign(new Error("gone"), { statusCode: refuse }); };
+  await addPhone(bob, browserToken(browser(apple))!);
+  const before = sent.length;
+  await sendPushToUser("PushBob", { title: "New message from PushAnn", body: "a secret", kind: "dm", tag: "dm:PushAnn" }); await settled();
+  assert.equal(sent.length, before, "Google isn't asked for a browser"); assert.equal(woken.length, 1);
+  assert.equal(woken[0].subscription.endpoint, apple); assert.equal(woken[0].options.urgency, "high"); assert.doesNotMatch(woken[0].text, /secret|Push/);
+  assert.match(identity, /^(https:|mailto:(?!.*\.local$))/, "Apple refuses made-up addresses");
+  refuse = 500; await wakePhones({ id: bob }, true); assert.equal((await tokens()).filter((one) => one.user_id === bob).length, 1, "a hiccup doesn't forget it");
+  refuse = 410; await wakePhones({ id: bob }, true); assert.equal((await tokens()).filter((one) => one.user_id === bob).length, 0, "taken off the Home Screen");
   console.log("PASS: phones are woken without telling Google what for, and only while they are known");
 } finally { globalThis.fetch = real; Date.now = clock; rmSync(file, { force: true }); await pool.end(); }
