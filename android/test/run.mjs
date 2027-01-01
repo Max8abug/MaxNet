@@ -72,7 +72,8 @@ const calling = () => /isForeground=true/.test(shell(`dumpsys activity services 
 const ringing = () => /isForeground=true/.test(shell(`dumpsys activity services ${APP}/net.moonbat.maxnet.RingService`));
 /** What the phone does when Google's push arrives. Sending a real one needs the site owner's key, so this hands the app the same thing Google's part of Android would. */
 let pushes = 0;
-const push = () => shell(`su 0 am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver --es google.message_id test-${Date.now()}-${++pushes} --es google.delivered_priority high --es google.original_priority high --es look 1`);
+// In the background: it ends only once the app has dealt with it, for which this test has to pass on what the app asks the site.
+const push = () => shell(`su 0 am broadcast -a com.google.android.c2dm.intent.RECEIVE -n ${APP}/com.google.firebase.iid.FirebaseInstanceIdReceiver --es google.message_id test-${Date.now()}-${++pushes} --es google.delivered_priority high --es google.original_priority high --es look 1 >/dev/null 2>&1 &`);
 const press = (key) => shell(`input keyevent ${key}`);
 const allow = (id) => device.tap({ res: `com.android.permissioncontroller:id/${id}` }, { timeout: 20_000 });
 const picture = (name) => device.screenshot({ path: path.join(output, `${name}.png`) });
@@ -100,7 +101,7 @@ test("signs in, asks about notifications once and starts looking for them", asyn
   await id("input-username").fill(ANN); await id("input-password").fill(PASSWORD);
   await id("button-login").click();
   await allow("permission_allow_button");
-  await device.wait({ text: "Get messages on time?" }, { timeout: 20_000 }); await picture("2-on-time");
+  await device.wait({ text: "Get messages and calls on time?" }, { timeout: 20_000 }); await picture("2-on-time");
   await device.tap({ text: /^(Continue|CONTINUE)$/ }, { timeout: 15_000 });
   await device.tap({ text: /^(Allow|ALLOW)$/ }, { timeout: 20_000 });
   await until("the exemption", () => shell("dumpsys deviceidle whitelist").includes(APP));
@@ -236,7 +237,7 @@ test("a call rings while the app is closed, and can be declined there", async ()
   const call = await callAnn(); push();
   await until("ringing", () => ringing() && notes().join().includes(BOB), 15);
   await wait(1500); await picture("6c-rings");
-  await device.tap({ text: "Decline" }, { timeout: 15_000 });
+  await device.tap({ text: /Decline/ }, { timeout: 15_000 });
   await until("declined", async () => (await callState(call)) === "declined");
   await until("quiet", () => !ringing() && !notes().some((note) => note.includes("channel=ring")));
   assert(!inFront(), "nothing opens");
@@ -259,7 +260,7 @@ test("it lights up a locked phone, and answering there starts the call", async (
   await until("the call", calling, 40); assert.equal(await callState(call), "answered");
   assert(!ringing());
   await id("text-call-with").waitFor(); await picture("6e-answered");
-  await id("button-voice-disconnect").click();
+  await wait(1000); await id("button-voice-disconnect").click();
   await until("the end", async () => !calling() && (await callState(call)) === "ended");
 });
 test("attaching opens the phone's picker", async () => {
@@ -448,7 +449,7 @@ try {
       console.log(`FAIL  ${name}\n      ${String(error.stack).split("\n").slice(0, 8).join("\n      ")}`);
       console.log("      in front: " + shell("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true").trim().replace(/\s+/g, " "));
       await picture(`fail-${failed}`).catch(() => {});
-      shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
+      press("WAKEUP"); shell("wm dismiss-keyguard"); shell("cmd statusbar collapse"); launch(); await Promise.race([attach().catch(() => {}), wait(60_000)]);
     } finally { clearTimeout(late); }
   }
   console.log(shell("logcat -d -s maxnet:I | tail -200"));
