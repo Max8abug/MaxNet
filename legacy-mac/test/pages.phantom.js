@@ -66,6 +66,10 @@ var steps = [
   ["finds people", function () { click("#menu .item", "Users"); type("#field-find", given.friend.toLowerCase()); page.evaluate(function () { document.querySelector("#field-find").onkeyup(); }); }, function () { return page.evaluate(function () { return document.querySelectorAll("#userlist .card").length; }) === 1; }, "9-users"],
   ["opens someone's profile, and a conversation from there", function () { click("#userlist .card"); }, function () { return has("No bio yet", "#page") && has(given.friend, "#title"); }, "10-profile"],
   ["", function () { click("#page button", "Message"); }, function () { return has("are you around?", "#page"); }],
+  ["a problem with a picture stays readable while the conversation refreshes", function () { page.evaluate(function () {
+    var app = window.MaxNetApp; window.MaxNetApp = { picture: function () {} }; document.querySelector("#extras button").onclick(); window.MaxNetApp = app; window.takePicture("", "This Mac can't read that picture.");
+  }); }, function () { return +new Date() - began > 7000 && has("can't read that picture", "#notice"); }],
+  ["and goes away later", function () {}, function () { return !has("can't read that picture", "#notice"); }],
   ["sends a picture", function () { click("#extras button"); }, function () { return count("#attached img") === 1; }],
   ["", function () { type("#words", "look at this"); click("#writer button"); }, function () { return !count("#attached img") && arrived() && arrived()[0] === 320; }, "11-picture"],
   ["shows a message at once, and leaves everything else on the screen alone", function () { type("#words", "nothing should blink"); page.evaluate(function () {

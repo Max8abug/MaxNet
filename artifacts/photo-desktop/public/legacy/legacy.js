@@ -239,7 +239,9 @@
   function act(data, done) { call("POST", "action", data, done || function () {}); }
   function site(path, done) { call("GET", "site?path=" + encodeURIComponent(path), null, done); }
   function change(method, path, payload, done) { call("POST", "site", { method: method, path: path, payload: payload }, done); }
-  function notice(text) {
+  var noticed = 0; // until when what it says should stay readable
+  function notice(text, passing) { // passing: about the connection, so the next answer takes it away
+    noticed = text && !passing ? +new Date() + 10000 : 0;
     $("notice").style.display = text ? "block" : "none";
     fill($("notice"), [document.createTextNode(text || "")]);
     dress();
@@ -565,8 +567,8 @@
     ask(function (problem, answer) {
       if (turn !== asked) return;
       if (problem === "password required") { locked(); return; }
-      if (problem) { if (!drawn) fill($("page"), [empty("No answer.", problem)]); else notice(problem); return; }
-      if (drawn && $("notice").style.display !== "none") notice("");
+      if (problem) { if (!drawn) fill($("page"), [empty("No answer.", problem)]); else if (+new Date() > noticed) notice(problem, true); return; }
+      if (drawn && $("notice").style.display !== "none" && +new Date() > noticed) notice("");
       latest = function () {
         var now = JSON.stringify([answer, can, finding, queued()]) + minute(), place = $("page"), top = place.scrollTop, mark = place.firstChild, from;
         if (now === drawn) return;
