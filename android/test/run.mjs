@@ -410,6 +410,8 @@ if (process.env.NEWER_APKS) {
   /** Agrees in the app, then to whatever Android itself wants to know. Returns what that was. */
   const update = async (version) => {
     shell(`am force-stop ${APP}`); shell(`run-as ${APP} rm -f shared_prefs/maxnet.xml`); // as if an hour had passed
+    // The page from the last time can lie under the app, and would show when the update closes that, looking like a new question.
+    shell("am force-stop com.android.settings");
     offer(version); launch();
     await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture(`11-update-${version}`);
     await device.tap({ text: /^(Update|UPDATE)$/, clazz: "android.widget.Button" }, { timeout: 15_000 });
