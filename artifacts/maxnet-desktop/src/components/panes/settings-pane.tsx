@@ -3,6 +3,7 @@ import type { DesktopState } from "@workspace/api-client-react";
 import { Settings2, Loader2, LogOut, Globe, RotateCw } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { PaneFrame } from "./pane-frame";
+import { HomeScreenCard } from "@/components/home-screen-card";
 import { ProfileAvatar } from "@/components/mx-avatar";
 import { useSite, useAct, errMsg, getPrefs, setPrefs, SCREENS } from "@/lib/maxnet";
 import { ACCOUNT_URL, IN_BROWSER } from "@/lib/account";
@@ -74,6 +75,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
            <Row label="Compact messages" sub="Tighter spacing in chats."><Switch checked={prefs.compact} onCheckedChange={(v) => upd({ compact: v })} data-testid="switch-compact" /></Row>
         </section>
         {APP_VERSION && <AppVersion />}
+        <HomeScreenCard signedIn={!!user} />
         {state?.siteUrl && <p className="text-center font-mono text-xs text-muted-foreground">connected to {state.siteUrl}</p>}
       </div>
     </PaneFrame>
