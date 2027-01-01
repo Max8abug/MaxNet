@@ -315,6 +315,10 @@ public class MainActivity extends Activity {
         switch (message.optString("type")) {
             case "ready":
                 lineReady = true;
+                tell(message("canUpdate")); // versions before 0.1.4 had no way to look by hand
+                break;
+            case "checkUpdate":
+                checkForUpdate(true, true);
                 break;
             case "user":
                 boolean signedIn = !message.isNull("name");
@@ -508,11 +512,20 @@ public class MainActivity extends Activity {
             .setNegativeButton(R.string.awake_no, null).show();
     }
 
-    private void checkForUpdate(boolean now) {
+    private void checkForUpdate(boolean now) { checkForUpdate(now, false); }
+    /** What came of a look someone asked for on the page: "none", "found" or "failed". */
+    private void foundUpdate(boolean asked, String result) {
+        if (!asked) return;
+        main.post(() -> {
+            try { tell(message("update").put("result", result)); } catch (JSONException error) { throw new IllegalStateException(error); }
+        });
+    }
+    private void checkForUpdate(boolean now, boolean byHand) {
         if (asking || (!now && !Updates.mayAsk(this))) return;
         new Thread(() -> {
             try {
                 JSONObject found = Updates.newer(getApplicationContext(), now, "updateChecked");
+                foundUpdate(byHand, found == null ? "none" : "found");
                 if (found == null) return;
                 String version = found.getString("version");
                 main.post(() -> {
@@ -524,7 +537,7 @@ public class MainActivity extends Activity {
                         .setOnCancelListener(dialog -> Updates.later(this))
                         .setOnDismissListener(dialog -> asking = false).show();
                 });
-            } catch (Exception error) { note("no update: " + error); } // tries again next time
+            } catch (Exception error) { note("no update: " + error); foundUpdate(byHand, "failed"); } // tries again next time
         }).start();
     }
     private void update() {

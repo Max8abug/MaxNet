@@ -38,11 +38,11 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
   useEffect(() => {
     if (!selected || !username) return;
     runRef.current({ action: "markRead", source: "room", target: room.id, channel: selected }).catch(() => {});
-  }, [room.id, selected, username]);
+  }, [room.id, selected, username, room.unread > 0]);
 
   return (
     <>
-    <aside className="flex min-h-[270px] min-w-0 flex-col border-t-2 border-foreground bg-card/35 lg:min-h-0 lg:border-l-2 lg:border-t-0" data-testid="voice-text-sidebar">
+    <aside className="flex min-h-[270px] min-w-0 flex-col bg-card/35 lg:min-h-0 lg:border-l-2 lg:border-foreground" data-testid="voice-text-sidebar">
       <header className="flex items-center gap-2 border-b border-foreground/20 px-3 py-2.5">
         <Hash className="h-4 w-4 shrink-0 text-muted-foreground" />
         {channels.length > 1 ? (

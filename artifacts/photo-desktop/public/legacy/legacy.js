@@ -124,13 +124,66 @@
     return make("div", { className: "text " + (className || "") }, out);
   }
   function local(url) { return url && url.indexOf(SITE + "/") === 0 ? url.slice(SITE.length) : url; }
-  function whole(src) { var it = make("div", { id: "whole", click: function () { document.body.removeChild(it); } }, make("img", { src: src })); document.body.appendChild(it); }
+  /* A phone saves a photo as the camera saw it, with a note saying which way is up. Browsers this old don't read the note. */
+  var turns = {}, upright = null;
+  function ownTurn(then) { // newer browsers turn the picture themselves, which a tiny one shows: it lies on its side
+    if (upright !== null) { then(upright); return; }
+    var it = new Image();
+    it.onload = it.onerror = function () { upright = it.width < it.height; then(upright); };
+    it.src = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAFA3PEY8MlBGQUZaVVBfeMiCeG5uePWvuZHI////////////////////////////////////////////////////2wBDAVVaWnhpeOuCguv/////////////////////////////////////////////////////////////////////////wAARCAABAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALQAf//Z";
+  }
+  function noted(text) {
+    var start = text.indexOf("Exif\0\0") + 6, little = text.charAt(start) === "I", at, count, i;
+    function number(at, bytes) { var all = 0, i; for (i = 0; i < bytes; i++) all = all * 256 + (text.charCodeAt(at + (little ? bytes - 1 - i : i)) & 255); return all; }
+    if (start < 6) return 1;
+    at = start + number(start + 4, 4); count = number(at, 2);
+    for (i = 0; i < count && at + 14 <= text.length; i++, at += 12) if (number(at + 2, 2) === 274) return number(at + 10, 2);
+    return 1;
+  }
+  function turnOf(src, then) {
+    if (/^(data|blob):|[?&]url=/.test(src)) return;
+    if (turns[src]) { then(turns[src]); return; }
+    ownTurn(function (does) {
+      if (does) return;
+      var ask = new XMLHttpRequest();
+      ask.open("GET", src, true);
+      if (ask.overrideMimeType) ask.overrideMimeType("text/plain; charset=x-user-defined");
+      ask.setRequestHeader("Range", "bytes=0-8191");
+      ask.onreadystatechange = function () {
+        if (ask.readyState !== 4 || (ask.status !== 200 && ask.status !== 206)) return;
+        try { turns[src] = noted(ask.responseText.slice(0, 8192)); } catch (problem) { turns[src] = 1; }
+        then(turns[src]);
+      };
+      ask.send(null);
+    });
+  }
+  /** Turns a picture that has loaded, in a frame of the size it then has. */
+  function turn(image, wide, high, then) {
+    var tall = image.naturalHeight, broad = image.naturalWidth, src = image.src;
+    if (image.turned || !broad) return;
+    turnOf(src, function (note) {
+      if (!(note > 1 && note < 9) || image.turned || !image.parentNode || image.src !== src) return;
+      var side = note > 4, angle = note === 3 || note === 4 ? 180 : note === 6 || note === 7 ? 90 : note === 5 || note === 8 ? 270 : 0, mirrored = note === 2 || note === 4 || note === 5 || note === 7;
+      var scale = Math.min(1, wide() / (side ? tall : broad), high / (side ? broad : tall)), w = Math.round(broad * scale), h = Math.round(tall * scale), how = "rotate(" + angle + "deg)" + (mirrored ? " scaleX(-1)" : "");
+      var frame = make("span", { className: "turned", css: "width:" + (side ? h : w) + "px;height:" + (side ? w : h) + "px" });
+      image.turned = true;
+      image.parentNode.replaceChild(frame, image); frame.appendChild(image);
+      image.style.cssText = "width:" + w + "px;height:" + h + "px;left:" + ((side ? h : w) - w) / 2 + "px;top:" + ((side ? w : h) - h) / 2 + "px;-webkit-transform:" + how + ";-moz-transform:" + how + ";transform:" + how;
+      if (then) then();
+    });
+  }
+  function whole(src) {
+    var image = make("img", {}), it = make("div", { id: "whole", click: function () { document.body.removeChild(it); } }, image);
+    document.body.appendChild(it);
+    image.onload = function () { turn(image, function () { return it.offsetWidth; }, it.offsetHeight); };
+    image.src = src;
+  }
   function picture(url) {
     if (!url) return null;
     // Old Macs can't reach KLIPY, whose GIFs come through the site for them.
     var it = make("img", { className: "picture", src: /^https:\/\/static\.klipy\.com\//.test(url) ? API + "gif?url=" + encodeURIComponent(url) : local(url), alt: "" });
     it.onclick = function () { whole(it.src); };
-    it.onload = follow;
+    it.onload = function () { follow(); turn(it, function () { return (it.parentNode.offsetWidth || 400) - 4; }, 260, follow); };
     it.onerror = function () { if (it.parentNode) it.parentNode.replaceChild(make("div", { className: "soft" }, "[A picture this computer can't show]"), it); };
     return it;
   }

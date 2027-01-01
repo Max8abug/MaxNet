@@ -601,3 +601,22 @@ background:repeating-linear-gradient(to bottom,transparent 0 2px,rgb(0 0 0 / .03
 
 /* A row that scrolls sideways by touch needs no bar. */
 .scroll-none{scrollbar-width:none;}
+
+/* CALLS */
+.call-stage{background:hsl(var(--background));color:hsl(var(--foreground));}
+.call-tile{border:2px solid hsl(var(--foreground) / .35);background:hsl(var(--muted));container-type:size;}
+.call-tile .call-face{width:min(46cqmin,11rem);height:min(46cqmin,11rem);margin-bottom:8cqmin;}
+.call-tile .call-face [class*="bg-accent"]{font-size:min(17cqmin,4rem)!important;}
+.talking{--talk:#00a33c;border-color:var(--talk);box-shadow:0 0 0 2px var(--talk),0 0 14px 1px rgb(0 190 70 / .55);}
+:is([data-screen="green"],[data-screen="dark"]) .talking{--talk:#5dff88;box-shadow:0 0 0 2px var(--talk),0 0 18px 2px rgb(60 255 110 / .6);}
+.meter{display:inline-flex;align-items:flex-end;gap:2px;width:14px;height:14px;flex-shrink:0;}
+.meter i{width:3px;height:3px;background:currentColor;opacity:.5;}
+.talking .meter i{height:100%;opacity:1;background:var(--talk);transform-origin:bottom;animation:meter .5s ease-in-out infinite alternate;}
+.talking .meter i:nth-child(2){animation-duration:.34s;}
+.talking .meter i:nth-child(3){animation-duration:.43s;}
+@keyframes meter{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+.call-control{display:flex;min-height:3.5rem;min-width:0;flex:1 1 0;max-width:5.5rem;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;border:2px solid hsl(var(--foreground) / .5);padding:.25rem .125rem;font-size:11px;font-weight:700;line-height:1;}
+.call-control:hover{border-color:hsl(var(--foreground));}
+.call-control:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px;}
+.call-bar{border:2px solid hsl(var(--foreground) / .6);background:hsl(var(--card));color:hsl(var(--card-foreground));}
+@media (prefers-reduced-motion:reduce){.talking .meter i{animation:none}}

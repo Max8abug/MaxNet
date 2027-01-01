@@ -14,6 +14,8 @@ interface Peer {
   notes: RTCDataChannel;
 }
 const MAX_RETRIES = 3;
+/** How loud someone has to be to count as talking, and how long that lasts after they stop. */
+const LOUD = 0.018, LINGER = 450;
 
 /**
  * Small-group audio mesh. Signaling is membership-checked server-side; microphone
@@ -28,6 +30,10 @@ export function useVoice(username: string | undefined) {
   const [deafened, setDeafened] = useState(false);
   const [localScreen, setLocalScreen] = useState<MediaStream | null>(null);
   const [remoteScreens, setRemoteScreens] = useState<{ username: string; stream: MediaStream }[]>([]);
+  const [speaking, setSpeaking] = useState<string[]>([]);
+  const [silenced, setSilenced] = useState<string[]>([]);
+  const [since, setSince] = useState<number | null>(null);
+  const volumes = useRef(new Map<string, number>());
   const current = useRef<Active | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const screenStream = useRef<MediaStream | null>(null);
@@ -39,6 +45,10 @@ export function useVoice(username: string | undefined) {
 
   const tellScreen = useCallback((peer: Peer) => {
     if (peer.notes.readyState === "open") peer.notes.send(screenStream.current ? "screen on" : "screen off");
+  }, []);
+
+  const tellMicrophone = useCallback((peer: Peer) => {
+    if (peer.notes.readyState === "open") peer.notes.send(mutedRef.current || deafenedRef.current ? "mic off" : "mic on");
   }, []);
 
   const removeRemoteScreen = useCallback((name: string) => {
@@ -91,7 +101,7 @@ export function useVoice(username: string | undefined) {
     screenStream.current?.getTracks().forEach(t => { t.onended = null; t.stop(); });
     screenStream.current = null;
     current.current = null;
-    setActive(null); setParticipants([]); setConnecting(false); setLocalScreen(null); setRemoteScreens([]);
+    setActive(null); setParticipants([]); setSilenced([]); setSince(null); setConnecting(false); setLocalScreen(null); setRemoteScreens([]);
   }, []);
 
   const leave = useCallback(async () => {
@@ -124,7 +134,7 @@ export function useVoice(username: string | undefined) {
       joined = true;
       if (generation.current !== run) { audioStream.getTracks().forEach(t => t.stop()); await voiceAction({ ...selection, kind: "leave" }); return; }
       current.current = selection;
-      setActive(selection); setParticipants([username]); setConnecting(false);
+      setActive(selection); setParticipants([username]); setSince(Date.now()); setConnecting(false);
       let after = 0;
       let cancelled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -145,6 +155,7 @@ export function useVoice(username: string | undefined) {
         peers.current.delete(name);
         peer.pc.close(); peer.audio.pause(); peer.audio.srcObject = null; peer.audio.remove();
         removeRemoteScreen(name);
+        setSilenced(names => names.filter(one => one !== name));
       };
       const retries = new Map<string, number>();
       // Only one side of each pair makes offers, preventing colliding offers
@@ -156,7 +167,7 @@ export function useVoice(username: string | undefined) {
         dropPeer(name);
         const pc = new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] });
         const audio = document.createElement("audio");
-        audio.autoplay = true; audio.muted = deafenedRef.current;
+        audio.autoplay = true; audio.muted = deafenedRef.current; audio.volume = volumes.current.get(name) ?? 1;
         document.body.appendChild(audio);
         for (const track of audioStream.getAudioTracks()) pc.addTrack(track, audioStream);
         const notes = pc.createDataChannel("notes", { negotiated: true, id: 0 });
@@ -170,8 +181,14 @@ export function useVoice(username: string | undefined) {
           const shown = { username: name, stream: screen };
           setRemoteScreens(items => [...items.filter(item => item.username !== name), shown]);
         };
-        notes.onopen = () => tellScreen(peer);
-        notes.onmessage = ({ data }) => { sharing = data === "screen on"; showScreen(); };
+        notes.onopen = () => { tellMicrophone(peer); tellScreen(peer); };
+        notes.onmessage = ({ data }) => {
+          if (data === "mic on" || data === "mic off") {
+            if (isCurrent()) setSilenced(names => [...names.filter(one => one !== name), ...(data === "mic off" ? [name] : [])]);
+            return;
+          }
+          sharing = data === "screen on"; showScreen();
+        };
         pc.onicecandidate = ({ candidate }) => {
           if (candidate) void signal(name, "ice", { ...candidate.toJSON(), call }).catch(() => undefined);
         };
@@ -290,19 +307,59 @@ export function useVoice(username: string | undefined) {
         : (e as { data?: { error?: string } }).data?.error || (e instanceof Error ? e.message : "Could not join voice.");
       setError(message);
     }
-  }, [username, closeMedia, leave, removeRemoteScreen, tellScreen]);
+  }, [username, closeMedia, leave, removeRemoteScreen, tellScreen, tellMicrophone]);
 
   const toggleMute = useCallback(() => {
     mutedRef.current = !mutedRef.current;
     setMuted(mutedRef.current);
     stream.current?.getAudioTracks().forEach(t => { t.enabled = !mutedRef.current && !deafenedRef.current; });
-  }, []);
+    peers.current.forEach(tellMicrophone);
+  }, [tellMicrophone]);
   const toggleDeafen = useCallback(() => {
     deafenedRef.current = !deafenedRef.current;
     setDeafened(deafenedRef.current);
-    peers.current.forEach(p => { p.audio.muted = deafenedRef.current; });
+    peers.current.forEach(p => { p.audio.muted = deafenedRef.current; tellMicrophone(p); });
     stream.current?.getAudioTracks().forEach(t => { t.enabled = !mutedRef.current && !deafenedRef.current; });
+  }, [tellMicrophone]);
+  const volumeOf = useCallback((name: string) => volumes.current.get(name) ?? 1, []);
+  const setVolume = useCallback((name: string, volume: number) => {
+    volumes.current.set(name, volume);
+    const peer = peers.current.get(name);
+    if (peer) peer.audio.volume = volume;
   }, []);
+
+  // Who is talking. The others' loudness comes with their sound; only our own has to be measured.
+  useEffect(() => {
+    if (!active || !username || !stream.current) return undefined;
+    let context: AudioContext | null = null, own: AnalyserNode | null = null;
+    try {
+      context = new AudioContext();
+      own = context.createAnalyser();
+      own.fftSize = 1024;
+      context.createMediaStreamSource(stream.current).connect(own);
+      void context.resume().catch(() => undefined);
+    } catch { own = null; }
+    const wave = new Float32Array(1024), loud = new Map<string, number>(), packets = new Map<string, { stamp: number; seen: number }>();
+    const look = () => {
+      const now = Date.now();
+      if (own && !mutedRef.current && !deafenedRef.current) {
+        own.getFloatTimeDomainData(wave);
+        if (Math.sqrt(wave.reduce((sum, value) => sum + value * value, 0) / wave.length) > LOUD) loud.set(username, now);
+      }
+      for (const [name, peer] of peers.current) {
+        const source = peer.pc.getReceivers().find(one => one.track.kind === "audio")?.getSynchronizationSources?.()[0];
+        if (!source) continue;
+        const last = packets.get(name);
+        if (last?.stamp !== source.rtpTimestamp) packets.set(name, { stamp: source.rtpTimestamp, seen: now });
+        else if (now - last.seen > 400) continue; // nothing new arrives
+        if ((source.audioLevel ?? 0) > LOUD) loud.set(name, now);
+      }
+      const names = [...loud].filter(([, at]) => now - at < LINGER).map(([name]) => name).sort();
+      setSpeaking(before => before.join("\n") === names.join("\n") ? before : names);
+    };
+    const timer = setInterval(look, 120);
+    return () => { clearInterval(timer); setSpeaking([]); void context?.close().catch(() => undefined); };
+  }, [active, username]);
 
   useEffect(() => {
     return () => {
@@ -332,6 +389,7 @@ export function useVoice(username: string | undefined) {
 
   return {
     active, participants, muted, deafened, connecting, error, join, leave, toggleMute, toggleDeafen,
+    speaking, silenced, since, volumeOf, setVolume,
     localScreen, remoteScreens, startScreenShare, stopScreenShare,
   };
 }

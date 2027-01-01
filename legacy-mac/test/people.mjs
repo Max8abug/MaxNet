@@ -32,6 +32,8 @@ export async function setUp(site) {
   await act("friend", { action: "send", source: "dm", target: names.user, body: "are you around?" });
   return { ...names, password, adminPassword, room, ask, act };
 }
+/** A photo as phones save them: 60 wide and 40 high, red on the left, with a note that it has to be turned to the right. */
+export const sidewaysPhoto = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAoADwDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAQF/8QAFxABAAMAAAAAAAAAAAAAAAAAAARCgf/EABcBAAMBAAAAAAAAAAAAAAAAAAAFBgf/xAAaEQEAAQUAAAAAAAAAAAAAAAAAAQIFNIGx/9oADAMBAAIRAxEAPwDBALFymmU1KqmU1Ks7Th0b7KOuuXXrkABiXgADTAZ20FNMpqVVMpqVZ2nDo32UddcuvXIADEvAAGmAztoKaZTUoLO04dG+yjrrl165AAYl4AA//9k=";
 /** A PNG larger than the site accepts, so that it has to be made smaller first. */
 export function largePicture(wide, high) {
   const rows = Buffer.alloc((wide * 3 + 1) * high);

@@ -239,7 +239,7 @@ test("someone calls, and answering starts the call", async () => {
   const call = await ring("accept");
   await until("the call", calling); assert.equal(await state(call), "answered");
   await id("text-call-with").waitFor(); await picture("6b-on-a-call");
-  await id("button-voice-disconnect").click();
+  await id("button-voice-leave").click();
   await until("the end", async () => !calling() && (await state(call)) === "ended");
 });
 let bobs;
@@ -283,7 +283,7 @@ test("it lights up a locked phone, and answering there starts the call", async (
     await until("the call", calling, 40); assert.equal(await callState(call), "answered");
     assert(!ringing());
     await id("text-call-with").waitFor(); await picture("6e-answered");
-    await wait(1000); await id("button-voice-disconnect").click();
+    await wait(1000); await id("button-voice-leave").click();
     await until("the end", async () => !calling() && (await callState(call)) === "ended");
   } finally { shell("locksettings clear --old 2580"); }
 });
@@ -423,6 +423,14 @@ if (process.env.NEWER_APKS) {
     }, 90).finally(() => console.log(`      ${version}: Android asked ${asked.join(", ") || "nothing"}`));
     return asked;
   };
+  test("looks for a newer version when someone asks", async () => {
+    offered = null; await id("tab-you").click();
+    assert.match(await id("text-app-version").textContent(), /^Version \d+\.\d+\.\d+/);
+    await id("button-check-update").click(); await page.getByText("You have the newest version.").waitFor(); await picture("11-no-update");
+    offer("0.2.0"); await id("button-check-update").click();
+    await device.wait({ text: "Update available" }, { timeout: 30_000 }); await picture("11-asked-update");
+    press("BACK"); await id("tab-chats").click();
+  });
   test("a newer version is offered and installs", async () => {
     await update("0.2.0");
     await until("a notification to open it again", () => notes().join().includes("now version 0.2.0")); await picture("11-updated");

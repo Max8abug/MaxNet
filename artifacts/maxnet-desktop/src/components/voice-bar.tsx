@@ -1,12 +1,19 @@
 import type { DesktopState } from "@workspace/api-client-react";
-import { Mic, MicOff, Headphones, HeadphoneOff, PhoneOff, Loader2, ScreenShare } from "lucide-react";
+import { Mic, MicOff, PhoneOff, Loader2, ScreenShare, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { View } from "@/lib/maxnet";
 import { CALL_ROOM, type Calls } from "@/lib/use-calls";
+import { MxAvatar } from "@/components/mx-avatar";
+import { Clock } from "@/components/call-stage";
 
 export interface VoiceApi {
   active: { room: string; channel: string } | null;
   participants: string[];
+  /** Who can be heard right now, and who has their microphone off. */
+  speaking: string[]; silenced: string[];
+  /** When this call began. */
+  since: number | null;
+  volumeOf(name: string): number; setVolume(name: string, volume: number): void;
   localScreen: MediaStream | null;
   remoteScreens: { username: string; stream: MediaStream }[];
   muted: boolean; deafened: boolean; connecting: boolean; error: string | null;
@@ -16,33 +23,35 @@ export interface VoiceApi {
   startScreenShare(): Promise<void>; stopScreenShare(): Promise<void>;
 }
 
+/** The call in small, for everywhere but its own screen. */
 export function VoiceBar({ voice, calls, state, setView }: { voice: VoiceApi; calls: Calls; state?: DesktopState; setView: (v: View) => void }) {
   const call = calls.current;
   if (!voice.active && !voice.connecting && !voice.error) return null;
   const room = state?.rooms.find((r) => r.id === voice.active?.room);
   const ch = room?.channels.find((c) => c.id === voice.active?.channel);
-  return (
-    <div className="pop mx-2 mb-2 rounded-xl border-2 border-foreground bg-secondary p-2.5 text-secondary-foreground" data-testid="voice-bar">
-      <button className="block w-full text-left" onClick={() => call ? setView({ kind: "chat", source: "dm", target: call.with }) : voice.active && voice.active.room !== CALL_ROOM && setView({ kind: "chat", source: "room", target: voice.active.room, channel: voice.active.channel })}>
-        <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-widest">
-          {voice.active ? <><span className="h-2 w-2 rounded-full bg-accent pulse-dot" />{!call ? "Voice connected" : call.state === "ringing" ? "Calling" : voice.participants.length > 1 ? "On a call" : "Connecting"}</> : voice.connecting ? <><Loader2 className="h-3 w-3 animate-spin" />Connecting</> : "Voice error"}
-        </div>
-        {call && <div className="truncate text-sm font-bold" data-testid="text-call-with">{call.with}</div>}
-        {voice.active && !call && <div className="truncate text-sm font-bold">{ch?.name ?? "voice"} <span className="font-normal opacity-80">/ {room?.name ?? ""}</span></div>}
-        {voice.active && !call && <div className="truncate text-xs opacity-80">{voice.participants.length} in call</div>}
-        {voice.localScreen && <div className="mt-1 flex items-center gap-1 text-xs font-semibold"><ScreenShare className="h-3 w-3" />Screen sharing</div>}
-        {voice.error && <div className="text-xs text-accent">{voice.error}</div>}
-      </button>
-      {voice.active && (
-        <div className="mt-2 flex gap-1.5">
-          <Ctl on={voice.muted} onClick={voice.toggleMute} label={voice.muted ? "Unmute" : "Mute"} testid="button-voice-mute">{voice.muted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</Ctl>
-          <Ctl on={voice.deafened} onClick={voice.toggleDeafen} label={voice.deafened ? "Undeafen" : "Deafen"} testid="button-voice-deafen">{voice.deafened ? <HeadphoneOff className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}</Ctl>
-          <button onClick={() => call ? void calls.hangUp() : voice.leave()} title="Disconnect" className="ml-auto grid h-8 flex-1 max-lg:h-10 place-items-center rounded-lg bg-destructive text-destructive-foreground transition hover:brightness-110" data-testid="button-voice-disconnect"><PhoneOff className="h-4 w-4" /></button>
-        </div>
-      )}
+  const open = () => call ? setView({ kind: "chat", source: "dm", target: call.with }) : voice.active && voice.active.room !== CALL_ROOM && setView({ kind: "chat", source: "room", target: voice.active.room, channel: voice.active.channel });
+  if (!voice.active) return (
+    <div className="pop call-bar mx-2 mb-2 flex items-center gap-2 p-2.5 text-sm" data-testid="voice-bar">
+      {voice.connecting ? <><Loader2 className="h-4 w-4 animate-spin" />Connecting…</> : <><p className="min-w-0 flex-1 text-destructive" role="alert">{voice.error}</p><button type="button" onClick={() => void voice.leave()} aria-label="Dismiss" className="grid h-9 w-9 shrink-0 place-items-center"><X className="h-4 w-4" /></button></>}
     </div>
   );
-}
-function Ctl({ on, onClick, label, testid, children }: { on: boolean; onClick: () => void; label: string; testid: string; children: React.ReactNode }) {
-  return <button title={label} onClick={onClick} data-testid={testid} className={cn("grid h-8 flex-1 max-lg:h-10 place-items-center rounded-lg border-2 transition", on ? "border-accent bg-accent text-accent-foreground" : "border-secondary-foreground/40 hover:bg-secondary-foreground/15")}>{children}</button>;
+  const shown = voice.participants.slice(0, 5);
+  return (
+    <div className="pop call-bar mx-2 mb-2 p-2" data-testid="voice-bar">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={open} className="min-w-0 flex-1 text-left" title="Open the call" data-testid="button-voice-open">
+          <span className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#00d050] pulse-dot" /><span className="truncate">{!call ? room?.name ?? "Voice" : call.state === "ringing" ? "Calling" : voice.participants.length > 1 ? "On a call" : "Connecting"}</span><span className="ml-auto"><Clock since={voice.since} /></span>
+          </span>
+          <span className="mt-0.5 flex items-center gap-1.5 font-bold"><span className="truncate" data-testid={call ? "text-call-with" : undefined}>{call ? call.with : ch?.name ?? "voice"}</span>{(voice.localScreen || voice.remoteScreens.length > 0) && <ScreenShare className="h-3.5 w-3.5 shrink-0" aria-label="A screen is shared" />}</span>
+        </button>
+        <button type="button" aria-pressed={voice.muted} title={voice.muted ? "Unmute" : "Mute"} aria-label={voice.muted ? "Unmute" : "Mute"} onClick={voice.toggleMute} data-testid="button-voice-mute" className={cn("grid h-11 w-11 shrink-0 place-items-center border-2", voice.muted ? "border-destructive text-destructive" : "border-foreground/50")}>{voice.muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}</button>
+        <button type="button" onClick={() => void (call ? calls.hangUp() : voice.leave())} title="Leave the call" aria-label="Leave the call" className="grid h-11 w-11 shrink-0 place-items-center bg-destructive text-destructive-foreground" data-testid="button-voice-disconnect"><PhoneOff className="h-5 w-5" /></button>
+      </div>
+      <div className="mt-2 flex items-center gap-2.5 px-0.5 pb-0.5">
+        {shown.map((name) => <span key={name} className={cn("inline-flex", voice.speaking.includes(name) && "talking")} title={name}><MxAvatar name={name} url={state?.users.find((one) => one.username === name)?.avatarUrl} size={26} className="block" /></span>)}
+        {voice.participants.length > shown.length && <span className="text-xs font-bold">+{voice.participants.length - shown.length}</span>}
+      </div>
+    </div>
+  );
 }

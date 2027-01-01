@@ -152,5 +152,5 @@ export function useCalls(username: string | undefined, voice: VoiceApi): Calls {
 }
 
 /** How any part of Social calls someone. Nothing when that isn't possible, such as signed out. */
-export const CallContext = createContext<{ me: string; start: (name: string) => void } | null>(null);
+export const CallContext = createContext<{ me: string; start: (name: string) => void; current: Call | null; hangUp: () => void } | null>(null);
 export const useCall = () => useContext(CallContext);
