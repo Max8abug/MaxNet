@@ -105,7 +105,7 @@ ENVEOF
     # Setup can regenerate database/session settings, but launcher-managed API
     # keys belong to the owner and must survive that rewrite.
     if [ -f "$ENV_FILE" ]; then
-      grep -E '^(SPOTIFY_CLIENT_ID|SPOTIFY_CLIENT_SECRET|YOUTUBE_DATA_API_KEY)=' "$ENV_FILE" || true
+      grep -E '^(SPOTIFY_CLIENT_ID|SPOTIFY_CLIENT_SECRET|YOUTUBE_DATA_API_KEY|KLIPY_APP_KEY|RESEND_API_KEY|RESEND_FROM_EMAIL|PUBLIC_SITE_URL)=' "$ENV_FILE" || true
     fi
   } > "$ENV_TMP"
   chmod 600 "$ENV_TMP"

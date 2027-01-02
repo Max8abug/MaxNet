@@ -46,6 +46,7 @@ API_KEY_SETTINGS = (
     ("Spotify Client ID", "SPOTIFY_CLIENT_ID"),
     ("Spotify Client Secret", "SPOTIFY_CLIENT_SECRET"),
     ("YouTube Data API Key", "YOUTUBE_DATA_API_KEY"),
+    ("KLIPY App Key (GIFs)", "KLIPY_APP_KEY"),
     ("Resend API Key", "RESEND_API_KEY"),
     ("Resend From Address", "RESEND_FROM_EMAIL"),
     ("Public Site URL (HTTPS)", "PUBLIC_SITE_URL"),
@@ -484,11 +485,10 @@ class App(tk.Tk):
         env = load_env()
         win = tk.Toplevel(self)
         win.title("API key settings")
-        win.geometry("560x250")
         win.resizable(False, False)
         tk.Label(
             win,
-            text="These server-side keys enable public Spotify playlist imports.",
+            text="Optional. Each key turns on one thing: Spotify imports, YouTube search, GIF search or emails.",
             anchor="w",
         ).pack(fill="x", padx=10, pady=(10, 4))
 

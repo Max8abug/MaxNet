@@ -123,8 +123,8 @@ The Android app's calls and instant notifications need a private key from Fireba
 `~/.local/share/photo-desktop/firebase-key.json` (see `android/README.md`). It is not in
 the site's backups.
 
-Companion GIF search is optional. After KLIPY issues a partner app key, set
-`KLIPY_APP_KEY` in `selfhost/.env` and restart the site. Search requests and GIF
+Companion GIF search is optional. After KLIPY issues a partner app key, enter
+it under **API keys** in the launcher (or set `KLIPY_APP_KEY` in `selfhost/.env`) and restart the site. Search requests and GIF
 media load directly from KLIPY in the user's app; MaxNet does not proxy or cache
 those requests, except for old Macs, which can't reach KLIPY themselves. Without the key, file attachments continue to work and the GIF
 search control explains that setup is pending.
@@ -529,7 +529,7 @@ repository does not contain its multi-gigabyte game files.
 The files are served directly, without duplicating them into the frontend build.
 Downloads finish before the updater stops the running site.
 
-The launcher’s **API keys** button stores Spotify and YouTube credentials in
+The launcher’s **API keys** button stores Spotify, YouTube, KLIPY and Resend credentials in
 the ignored `selfhost/.env` file. Setup preserves those entries if it needs to
 regenerate database settings; updates do not rewrite `.env`. The launcher writes
 the file atomically with owner-only permissions, and the updater has a
