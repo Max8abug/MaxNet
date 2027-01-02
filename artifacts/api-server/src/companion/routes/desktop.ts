@@ -12,6 +12,7 @@ import {
 } from "../lib/maxnet";
 import { inBackground } from "../lib/site-connection";
 import { appStorage } from "../../lib/app-storage";
+import { rankColors } from "../lib/rank-color";
 import { isKlipyGifUrl, newChatMediaKey, parseChatAttachment } from "../../lib/chat-attachments";
 import {
   registerProfile, roomsFor, createRoom, roomAccess, channelAccess, ensureRoomNotMuted, roomAvatarFor,
@@ -385,13 +386,14 @@ router.get("/desktop/alerts", async (req, res): Promise<void> => {
 router.get("/desktop/state", async (req, res): Promise<void> => {
   const results = await Promise.allSettled([
     publicSite("/news", 60000), publicSite("/users", 30000),
-    identity(req), publicSite("/chat?room=lobby&limit=100", 15000),
+    identity(req), publicSite("/chat?room=lobby&limit=100", 15000), publicSite("/ranks", 30000),
   ]);
   const newsOk = results[0]!.status === "fulfilled";
   const rawNews: any[] = newsOk ? (results[0] as PromiseFulfilledResult<any[]>).value : [];
   const rawUsers: any[] = results[1]!.status === "fulfilled" ? results[1]!.value : [];
   const user = results[2]!.status === "fulfilled" ? results[2]!.value : null;
   const chat: any[] = results[3]!.status === "fulfilled" ? results[3]!.value : [];
+  const rankColor = rankColors(results[4]!.status === "fulfilled" ? results[4]!.value : []);
   const news = rawNews.map(newsItem);
   let conversations: any[] = [];
   let notifications: any[] = [];
@@ -413,8 +415,8 @@ router.get("/desktop/state", async (req, res): Promise<void> => {
   const notice = !connected ? "MaxNet could not be reached. Please retry; no offline data is being presented as live."
     : results[2]!.status === "rejected" ? "Your account could not be refreshed. Please try again." : privateError;
   res.json(GetDesktopStateResponse.parse({
-    connected, notice, siteUrl: SITE_URL, user: user ? { ...normalizedUser(user), online: true } : null,
-    users: rawUsers.map(normalizedUser), news, rooms, conversations, notifications,
+    connected, notice, siteUrl: SITE_URL, user: user ? { ...normalizedUser(user), online: true, rankColor: rankColor(user) } : null,
+    users: rawUsers.map((one) => ({ ...normalizedUser(one), rankColor: rankColor(one) })), news, rooms, conversations, notifications,
   }));
 });
 

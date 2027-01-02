@@ -37,6 +37,7 @@ function clickIn(piece, words, where, text) { page.evaluate(function () { var ol
 function press(where) { page.evaluate(function (where) { document.querySelector(where).onkeyup({}); }, where); }
 /** The last picture of a conversation, once it has arrived. */
 function arrived(where) { return page.evaluate(function (where) { var all = document.querySelectorAll(where || "#page .picture"), it = all[all.length - 1]; return it && it.complete && it.naturalWidth ? [it.naturalWidth, it.naturalHeight, it.src] : null; }, where || ""); }
+function nameColor(name) { return page.evaluate(function (name) { var all = document.querySelectorAll("#page .message .who"), i; for (i = all.length - 1; i >= 0; i--) if (all[i].textContent === name) return all[i].style.color || "none"; return "nobody"; }, name); }
 function signIn(name, password) { click("#me button"); type("#field-name", name); type("#field-password", password); click("#page button.main"); }
 function picture(name) { page.render(given.output + "/" + name + ".png"); }
 /** Each step is something to do, then something to wait for. */
@@ -121,6 +122,9 @@ var steps = [
   ["", function () { type("#field-again", given.password + "2"); clickIn("#page form", "New password", "button.main"); }, function () { return has("Your password is changed", "#mine"); }],
   ["changes the screen to grey", function () { click("#menu .item", "Settings"); click("#page button", "Grey"); }, function () { return page.evaluate(function () { return document.body.className; }).indexOf("grey") === 0; }],
   ["", function () { click("#chats .item", "Global"); }, function () { return has("hello from 2009, " + given.user, "#page"); }, "20-grey"],
+  ["names in chats have no color at first", function () { click("#chats .item", "Global"); }, function () { return nameColor(given.friend) === "none"; }],
+  ["shows the colors of ranks once that is on", function () { click("#menu .item", "Settings"); click("#field-ranks"); click("#chats .item", "Global"); }, function () { return /^rgb/.test(nameColor(given.friend)); }, "27-ranks"],
+  ["they go again when it is off", function () { click("#menu .item", "Settings"); click("#field-ranks"); click("#chats .item", "Global"); }, function () { return nameColor(given.friend) === "none"; }],
   ["changes the screen to dark, and remembers it", function () { click("#menu .item", "Settings"); click("#page button", "Dark"); page.reload(); }, function () { return page.evaluate(function () { return document.body.className; }).indexOf("dark") === 0 && has("Sign out", "#me") && has("hello from 2009, " + given.user, "#page"); }, "21-dark"],
   ["marks everything read", function () { click("#allread button"); }, function () { return !page.evaluate(function () { return document.querySelector("#allread button"); }); }],
   ["fits a small screen", function () { page.viewportSize = { width: 1024, height: 680 }; }, function () { return page.evaluate(function () { return document.querySelector("#page").offsetWidth > 330 && document.documentElement.scrollWidth <= 1024; }); }, "22-small"],

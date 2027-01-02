@@ -194,7 +194,11 @@
     return null;
   }
   function visit(name) { return function (event) { if (event && event.stopPropagation) event.stopPropagation(); go({ kind: "profile", target: name }); }; }
-  function who(name, className) { return make("span", { className: "who " + (className || ""), title: "Open the profile of " + name, click: visit(name) }, name); }
+  function who(name, className, color) { return make("span", { className: "who " + (className || ""), title: "Open the profile of " + name, click: visit(name), css: color ? "color:" + color + (saved("screen") === "grey" || saved("screen") === "dark" ? "" : ";text-shadow:0 0 6px rgba(" + [1, 3, 5].map(function (at) { return parseInt(color.slice(at, at + 2), 16); }).join() + ",.38)") : "" }, name); }
+  function rankColor(name) { // for names in chats, while that is switched on
+    var color = saved("ranks") === "1" && (person(name) || {}).rankColor;
+    return color ? saved("screen") === "grey" ? color.light : color.dark : "";
+  }
   function facing(name, kind) { var it = face(name, kind); it.className += " open"; it.onclick = visit(name); return it; }
   function initials(name) {
     var parts = String(name || "").replace(/[^a-zA-Z0-9 _\-]/g, "").split(/[ _\-]+/), out = [], i;
@@ -640,9 +644,9 @@
       }, 2, true);
       function erase(one) { return bin("this message from " + one.author, view.source === "global" ? gone("/chat/" + one.id) : function (done) { act({ action: "deleteMessage", source: "room", target: here.id, channel: channel.id, messageId: one.id }, done); }); }
       function message(one, first) {
-        var mine = !!user && one.author === user.username, it = keep([one, first, canDelete, mine, first && (person(one.author) || {}).avatarUrl], function () {
+        var mine = !!user && one.author === user.username, it = keep([one, first, canDelete, mine, first && (person(one.author) || {}).avatarUrl, first && [saved("screen"), rankColor(one.author)]], function () {
           var age = first ? make("small", {}, "") : null;
-          var made = make("div", { className: "message" + (first ? " first" : "") }, [canDelete ? erase(one) : null, first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, mine ? "mine" : ""), " ", age]) : null,
+          var made = make("div", { className: "message" + (first ? " first" : "") }, [canDelete ? erase(one) : null, first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, mine ? "mine" : "", rankColor(one.author)), " ", age]) : null,
             one.roomInvite ? invitation(one.roomInvite, mine) : one.body ? words(one.body) : null, picture(one.imageUrl && ours[one.id] || one.imageUrl), one.videoUrl ? make("div", { className: "soft" }, "[A video, for newer computers]") : null]);
           made.age = age;
           return made;
@@ -651,8 +655,8 @@
         return it;
       }
       function unsaid(one, first) {
-        return keep([one.id, first, one.problem], function () {
-          return make("div", { className: "message waiting" + (first ? " first" : "") }, [first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, "mine"), " ", make("small", {}, "just now")]) : null, one.text ? words(one.text) : null,
+        return keep([one.id, first, one.problem, first && [saved("screen"), rankColor(one.author)]], function () {
+          return make("div", { className: "message waiting" + (first ? " first" : "") }, [first ? facing(one.author) : null, first ? make("div", { className: "top" }, [who(one.author, "mine", rankColor(one.author)), " ", make("small", {}, "just now")]) : null, one.text ? words(one.text) : null,
             one.more.media || one.more.gif ? picture(one.more.media || one.more.gif) : null,
             one.problem ? make("div", { className: "error" }, ["Not sent. " + one.problem + " ", press("Try again", function () { one.problem = ""; deliver(); latest(); }), " ", press("Discard", function () { drop(one); latest(); })]) : null]);
         });
@@ -1014,9 +1018,10 @@
       return make("button", { className: "switch" + (on ? " main" : ""), id: "field-" + name, title: on ? "On" : "Off", click: function () { saved(name, on ? "0" : "1"); clock(); page(); } }, make("span", { css: "background:currentColor" }));
     }
     for (i = 0; i < screens.length; i++) row.push(screen(screens[i]));
-    unless("computer", [now, saved("h24"), saved("global")], function () {
+    unless("computer", [now, saved("h24"), saved("ranks"), saved("global")], function () {
       return [make("h2", {}, "This computer"), make("div", { className: "soft", css: "font-size:12px;margin-bottom:12px" }, "Stored locally, just for this app."),
         option("Screen", "Green monitor, grey Windows 98, or its dark mode.", row), option("24-hour clock", "Switch the desk clock off AM/PM.", check("h24")),
+        option("Rank colors", "Show names in chats in the color of their rank.", check("ranks")),
         window.MaxNetApp ? option("Every message in Global", "Announce those too.", check("global")) : null,
         option("Notifications", window.MaxNetApp ? "Direct messages, mentions, invitations and news always show. The View menu has the sound, and one to try." : "These need the MaxNet app for old Macs. In a browser, the Pinboard and the window's title show what is new.")];
     });

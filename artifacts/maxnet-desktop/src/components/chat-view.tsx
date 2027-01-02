@@ -10,7 +10,7 @@ import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { InviteDialog, ChannelDialog, RenameRoomDialog } from "@/components/room-dialogs";
 import { RoomManagementDialog } from "@/components/room-management-dialog";
 import { DeleteButton, useStaff } from "@/components/staff";
-import { useAct, useSite, errMsg, ago, getPrefs, type View } from "@/lib/maxnet";
+import { useAct, useSite, errMsg, ago, getPrefs, useRankColor, type View } from "@/lib/maxnet";
 import { CALL_ROOM, useCall } from "@/lib/use-calls";
 import { useToast } from "@/hooks/use-toast";
 import { FullscreenImage } from "@/components/fullscreen-image";
@@ -60,6 +60,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
   const { toast } = useToast();
   const scroller = useRef<HTMLDivElement>(null);
   const compact = getPrefs().compact;
+  const rankColor = useRankColor(state);
 
   const all = useWithWaiting(params, msgs.data, me);
   const list = useMemo(() => {
@@ -110,7 +111,7 @@ export function ChatView({ view, state, setView, onLogin, voice }: { view: Extra
                 <div key={m.id} className={cn("group flex gap-3 rounded-xl px-2 transition-colors hover:bg-card/70", grouped ? "py-0.5" : compact ? "mt-1 py-1" : "mt-3 py-1.5")} data-waiting={"waiting" in m || undefined} data-testid={"message-" + m.id}>
                    <div className="w-9 shrink-0">{!grouped && <button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-label={`Open ${m.author || "member"} profile`} aria-haspopup="dialog" className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={"button-member-avatar-" + m.id}><MxAvatar name={m.author} url={u?.avatarUrl} size={36} /></button>}</div>
                   <div className="min-w-0 flex-1">
-                     {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
+                     {!grouped && <div className="flex items-baseline gap-2"><button type="button" onClick={() => setProfileUsername(m.author)} disabled={!m.author} aria-haspopup="dialog" className={cn("font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", mine && "text-primary")} style={rankColor(m.author)} data-testid={"button-member-name-" + m.id}>{m.author}</button>{u?.isAdmin && <span className="rounded bg-accent px-1 font-mono text-[9px] font-bold uppercase">admin</span>}<span className="font-mono text-[10px] text-muted-foreground">{ago(m.createdAt)}</span></div>}
                     {m.roomInvite ? <InviteCard invite={m.roomInvite} mine={mine} other={"target" in view ? view.target : ""} setView={setView} /> : m.body && <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.body}</p>}
                      {m.imageUrl && <><FullscreenImage src={m.imageUrl} alt={"picture from " + m.author} className="mt-1"><img src={m.imageUrl} alt="" className="max-h-64 rounded-xl border-2 border-foreground" loading="lazy" /></FullscreenImage>{m.imageUrl.includes("static.klipy.com/") && <span className="mt-1 block font-mono text-[9px] uppercase tracking-wider text-muted-foreground">GIF · KLIPY</span>}</>}
                      {m.videoUrl && <video src={m.videoUrl} controls playsInline preload="metadata" className="mt-1 max-h-64 max-w-full rounded-xl border-2 border-foreground" />}

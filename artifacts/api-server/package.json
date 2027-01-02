@@ -21,7 +21,7 @@
     "test:chat-attachments": "node --experimental-strip-types --test ./tests/chat-attachments.test.mjs",
     "test:moderation": "node --experimental-strip-types --test ./tests/moderation-rules.test.mjs && node ./tests/run-rename-tests.mjs moderation",
     "test:moderation-access": "node --experimental-strip-types --test ./tests/moderation-access.test.mjs",
-    "test:companion": "node ./tests/run-companion-tests.mjs && node --experimental-strip-types --test ./tests/room-moderation.test.mjs",
+    "test:companion": "node ./tests/run-companion-tests.mjs && node --experimental-strip-types --test ./tests/room-moderation.test.mjs ./tests/rank-color.test.mjs",
     "test:activities": "node --test ./tests/activities.test.mjs",
     "test:rename": "node ./tests/run-rename-tests.mjs",
     "test:phone-push": "node ./tests/run-rename-tests.mjs phone-push",

@@ -20,6 +20,11 @@ export interface User {
   timeZone?: string | null;
   servicePreference?: 'website' | 'companion_app' | 'both' | null;
   isAdmin?: boolean;
+  /**
+   * The colour of their rank, readable on light and on dark screens.
+   * @nullable
+   */
+  rankColor?: { light: string; dark: string } | null;
 }
 
 export type ChannelKind = typeof ChannelKind[keyof typeof ChannelKind];

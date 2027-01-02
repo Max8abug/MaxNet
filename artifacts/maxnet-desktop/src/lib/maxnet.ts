@@ -1,3 +1,4 @@
+import { useEffect, useState, type CSSProperties } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { announceAccountChange } from "./account-sync";
 import { forgetMessages } from "./sending";
@@ -118,7 +119,7 @@ export function useSite() {
 
 export const SCREENS = ["green", "grey", "dark"] as const;
 export type Screen = (typeof SCREENS)[number];
-export type LocalPreferences = { h24: boolean; compact: boolean; screen: Screen };
+export type LocalPreferences = { h24: boolean; compact: boolean; rankColors: boolean; screen: Screen };
 
 export function applyTheme(screen: Screen) {
   if (typeof document !== "undefined") {
@@ -133,14 +134,29 @@ export function getPrefs(): LocalPreferences {
     return {
       h24: typeof stored.h24 === "boolean" ? stored.h24 : false,
       compact: typeof stored.compact === "boolean" ? stored.compact : false,
+      rankColors: stored.rankColors === true,
       screen: SCREENS.find((screen) => screen === stored.screen) ?? "green",
     };
   } catch {
-    return { h24: false, compact: false, screen: "green" };
+    return { h24: false, compact: false, rankColors: false, screen: "green" };
   }
 }
 export function setPrefs(p: LocalPreferences) {
   localStorage.setItem("maxnet-prefs", JSON.stringify(p));
   applyTheme(p.screen);
   window.dispatchEvent(new Event("maxnet-prefs"));
+}
+
+/** Gives the colour of someone's rank for their name in a chat, while that is switched on. */
+export function useRankColor(state?: DesktopState): (name: string) => CSSProperties | undefined {
+  const [prefs, setP] = useState(getPrefs);
+  useEffect(() => {
+    const changed = () => setP(getPrefs());
+    window.addEventListener("maxnet-prefs", changed);
+    return () => window.removeEventListener("maxnet-prefs", changed);
+  }, []);
+  return (name) => {
+    const color = prefs.rankColors && (state?.user?.username === name ? state.user : state?.users.find((one) => one.username === name))?.rankColor;
+    return color ? { color: prefs.screen === "grey" ? color.light : color.dark, textShadow: prefs.screen === "green" ? `0 0 6px ${color.dark}61` : undefined } : undefined;
+  };
 }
