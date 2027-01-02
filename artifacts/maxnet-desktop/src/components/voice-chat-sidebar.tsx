@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getGetMessagesQueryKey, useGetMessages, type DesktopState, type GetMessagesParams } from "@workspace/api-client-react";
 import { Hash } from "lucide-react";
-import { useAct, ago } from "@/lib/maxnet";
+import { useAct, useRankColor, ago } from "@/lib/maxnet";
 import { MxAvatar } from "@/components/mx-avatar";
 import { MemberProfileDialog } from "@/components/member-profile-dialog";
 import { FullscreenImage } from "@/components/fullscreen-image";
@@ -14,6 +14,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
   const channels = room.channels.filter(channel => channel.kind === "text");
   const [selected, setSelected] = useState(() => channels[0]?.id ?? "");
   const [profileUsername, setProfileUsername] = useState<string | null>(null);
+  const rankColor = useRankColor(state);
   const scroller = useRef<HTMLDivElement>(null);
   const { run } = useAct();
   const runRef = useRef(run);
@@ -79,7 +80,7 @@ export function VoiceChatSidebar({ room, state, onLogin }: { room: DesktopState[
                   <button type="button" onClick={() => setProfileUsername(message.author)} disabled={!message.author} aria-label={`Open ${message.author || "member"} profile`} aria-haspopup="dialog" className="h-fit shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" data-testid={"button-voice-member-avatar-" + message.id}><MxAvatar name={message.author} url={author?.avatarUrl} size={28} /></button>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5">
-                      <button type="button" onClick={() => setProfileUsername(message.author)} disabled={!message.author} aria-haspopup="dialog" className={cn("truncate text-left text-xs font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", message.author === state?.user?.username && "text-primary")} data-testid={"button-voice-member-name-" + message.id}>{message.author}</button>
+                      <button type="button" onClick={() => setProfileUsername(message.author)} disabled={!message.author} aria-haspopup="dialog" className={cn("truncate text-left text-xs font-bold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", message.author === state?.user?.username && "text-primary")} style={rankColor(message.author)} data-testid={"button-voice-member-name-" + message.id}>{message.author}</button>
                       <time className="shrink-0 font-mono text-[9px] text-muted-foreground">{ago(message.createdAt)}</time>
                     </div>
                     {message.body && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">{message.body}</p>}

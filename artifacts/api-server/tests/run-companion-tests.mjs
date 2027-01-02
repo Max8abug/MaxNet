@@ -150,7 +150,11 @@ export const pool = {query: async (sql) => {
   }
   app.patch("/api/forum/threads/:id/pin", express.json(), (_req, res) => res.json({ ok: true }));
   app.patch("/api/youtube/queue", express.json(), (_req, res) => res.status(403).json({ error: "Need YouTube Master" }));
-  app.get("/api/users", (_req, res) => res.json([]));
+  app.get("/api/users", (_req, res) => res.json([
+    { username: "boss", isAdmin: true, rank: "vip" }, { username: "vee", isAdmin: false, rank: "vip" },
+    { username: "plain", isAdmin: false, rank: null }, { username: "gone", isAdmin: false, rank: "deleted-rank" },
+  ]));
+  app.get("/api/ranks", (_req, res) => res.json([{ name: "admin", color: "#ff3030" }, { name: "vip", color: "#a040ff" }, { name: "bad", color: "red;x" }]));
   app.get("/api/chat", (_req, res) => res.json([]));
   app.get("/api/moderation/capabilities", (_req, res) => res.json({ canOpen: false }));
   app.get("/api/bans", (_req, res) => res.status(403).json({ error: "Admin only" }));
@@ -195,6 +199,12 @@ export const pool = {query: async (sql) => {
     const state = await (await request("/cohost/api/desktop/state")).json();
     assert.equal(state.connected, true);
     assert.equal(state.siteUrl, "https://moonbat.ddns.net");
+    const rankColor = Object.fromEntries(state.users.map(one => [one.username, one.rankColor]));
+    assert.equal(rankColor.plain, null);
+    assert.equal(rankColor.gone, null, "a rank that no longer exists has no colour");
+    assert.match(rankColor.vee.light, /^#[0-9a-f]{6}$/);
+    assert.match(rankColor.vee.dark, /^#[0-9a-f]{6}$/);
+    assert.notDeepEqual(rankColor.boss, rankColor.vee, "an administrator has the administrators' colour, whatever their rank");
     for (const ip of ["198.51.100.11", "198.51.100.22"]) {
       const login = await request("/cohost/api/desktop/action", {
         method: "POST",

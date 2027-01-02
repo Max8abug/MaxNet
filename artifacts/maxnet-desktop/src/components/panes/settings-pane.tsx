@@ -73,6 +73,7 @@ export function SettingsPane({ state, onLogin }: { state?: DesktopState; onLogin
            </div>
            <Row label="24-hour clock" sub="Switch the desk clock off AM/PM."><Switch checked={prefs.h24} onCheckedChange={(v) => upd({ h24: v })} data-testid="switch-24h" /></Row>
            <Row label="Compact messages" sub="Tighter spacing in chats."><Switch checked={prefs.compact} onCheckedChange={(v) => upd({ compact: v })} data-testid="switch-compact" /></Row>
+           <Row label="Rank colors" sub="Show names in chats in the color of their rank."><Switch checked={prefs.rankColors} onCheckedChange={(v) => upd({ rankColors: v })} data-testid="switch-rank-colors" /></Row>
         </section>
         {APP_VERSION && <AppVersion />}
         <HomeScreenCard signedIn={!!user} />

@@ -25,7 +25,8 @@ export const GetDesktopStateResponse = zod.object({
   "bio": zod.string().nullish(),
   "timeZone": zod.string().nullish(),
   "servicePreference": zod.enum(['website', 'companion_app', 'both']).nullish(),
-  "isAdmin": zod.boolean().optional()
+  "isAdmin": zod.boolean().optional(),
+  "rankColor": zod.object({ "light": zod.string(), "dark": zod.string() }).nullish()
 }),zod.null()]),
   "users": zod.array(zod.object({
   "username": zod.string(),
@@ -34,7 +35,8 @@ export const GetDesktopStateResponse = zod.object({
   "bio": zod.string().nullish(),
   "timeZone": zod.string().nullish(),
   "servicePreference": zod.enum(['website', 'companion_app', 'both']).nullish(),
-  "isAdmin": zod.boolean().optional()
+  "isAdmin": zod.boolean().optional(),
+  "rankColor": zod.object({ "light": zod.string(), "dark": zod.string() }).nullish()
 })),
   "news": zod.array(zod.object({
   "id": zod.string(),
